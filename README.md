@@ -186,9 +186,9 @@ Database changes (migrations) are applied automatically at start-up.
 | See the logs | `docker compose logs -f app` |
 | Status of each app's data | `docker compose exec app node src/cli.js status` |
 | Forgotten admin password | `docker compose exec app node src/cli.js reset-admin` (prints a temporary password) |
-| Someone forgot their password | Users page → *Reset password* |
-| Someone left | Users page → *Disable* (signs them out at once, keeps their name in the history) |
-| Download a backup of one app | Users page → *Backups & import* → *Download* |
+| Someone forgot their password | Users → the person → *New temporary password* |
+| Someone left | Users → the person → *Disable account* (signs them out at once, keeps their name in the history) |
+| Download a backup of one app | *Backups & import* → *Download* |
 | Restore one app from a backup | download the backup, then *Import and replace* it (the current data is kept as a backup first) |
 | Restore the whole database | see below |
 

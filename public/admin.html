@@ -3,518 +3,150 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Portal Administration</title>
+<title>Administration - GES Operations Portal</title>
 <link rel="icon" href="/favicon.ico">
-<style>
-  :root{--blue:#1d4ed8;--text:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f1f5f9;--red:#dc2626;--green:#059669}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--text);background:var(--bg);font-size:14px}
-  header{background:linear-gradient(100deg,#0b1f45,#1d4ed8);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  header h1{font-size:17px;margin:0;flex:1}
-  header a{color:#fff;text-decoration:none;font-weight:600;font-size:13px;background:rgba(255,255,255,.15);padding:7px 12px;border-radius:8px}
-  main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
-  .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
-  .tab{padding:8px 14px;border-radius:8px;background:#fff;border:1px solid var(--line);cursor:pointer;font-weight:600;font-size:13px;font-family:inherit;color:inherit}
-  .tab[aria-selected="true"]{background:var(--blue);color:#fff;border-color:var(--blue)}
-  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
-  .card h2{font-size:15px;margin:0 0 12px}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-  .field{display:flex;flex-direction:column;gap:4px}
-  label{font-size:12px;font-weight:600;color:#334155}
-  input,select{padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;background:#fff}
-  input[type=checkbox]{width:16px;height:16px;padding:0}
-  .btn{padding:8px 13px;border-radius:8px;border:1.5px solid transparent;font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;text-decoration:none;white-space:nowrap}
-  .btn-blue{background:var(--blue);color:#fff}
-  .btn-ghost{background:#fff;color:var(--text);border-color:#cbd5e1}
-  .btn-red{background:#fff;color:var(--red);border-color:#fca5a5}
-  .btn-sm{padding:5px 9px;font-size:12px}
-  .btn:disabled{opacity:.5;cursor:not-allowed}
-  .tbl{overflow-x:auto}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
-  th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
-  td.wrap{white-space:normal}
-  .chip{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700}
-  .c-off{background:#f1f5f9;color:#64748b}.c-on{background:#dcfce7;color:#15803d}.c-warn{background:#fef3c7;color:#92400e}.c-admin{background:#fee2e2;color:#b91c1c}
-  .note{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.5}
-  .secret{margin-top:14px;padding:14px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;display:none}
-  .secret code{font-size:18px;font-weight:700;letter-spacing:1px;background:#fff;padding:4px 10px;border-radius:6px;border:1px solid #fcd34d}
-  .msg{margin-top:10px;font-size:13px;min-height:1em}
-  .msg.err{color:var(--red)}.msg.ok{color:var(--green)}
-  [hidden]{display:none!important}
-  .roles{font-size:12.5px;line-height:1.7;color:#334155;margin:0;padding-left:18px}
-  .scope{display:block;margin-top:4px;font-size:11.5px;color:var(--muted);max-width:200px;white-space:normal}
-  .dlg-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
-  .dlg{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 50px rgba(2,6,23,.3)}
-  .dlg h3{margin:0 0 4px;font-size:16px}
-  .dlg label.ck{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;margin-top:8px;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--text)}
-  .dlg label.ck:hover{background:#f8fafc}
-  .dlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
-</style>
+<link rel="stylesheet" href="/shared/portal-shell.css">
+<link rel="stylesheet" href="/shared/admin.css">
 </head>
 <body>
-<header>
-  <h1>⚙ Portal administration</h1>
-  <a href="/">← All apps</a>
-</header>
-<main>
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" aria-selected="true" data-t="users">👥 Users</button>
-    <button class="tab" role="tab" aria-selected="false" data-t="camps">🏕 Camps</button>
-    <button class="tab" role="tab" aria-selected="false" data-t="backups">🗄 Backups &amp; import</button>
-    <button class="tab" role="tab" aria-selected="false" data-t="activity">🕘 Activity log</button>
-  </div>
+<aside class="side" id="side" aria-label="Menu"></aside>
+<div class="scrim" id="scrim"></div>
+<div class="wrap">
+  <header>
+    <div class="head-row">
+      <button type="button" class="menu-btn" id="menuBtn" aria-label="Open the menu">☰</button>
+      <div class="hello"><h1 id="pageTitle">Users</h1><p id="pageSub"></p></div>
+      <div class="head-act" id="headAct"></div>
+    </div>
+  </header>
 
-  <section id="t-users">
-    <div class="card">
-      <h2>Add a user</h2>
-      <form id="addForm" autocomplete="off">
-        <div class="row">
-          <div class="field"><label for="nu">Username</label><input id="nu" required pattern="[a-z0-9._\-]{3,32}" placeholder="e.g. ahmed.k" autocapitalize="none" spellcheck="false"></div>
-          <div class="field"><label for="nn">Full name</label><input id="nn" placeholder="e.g. Ahmed Khan"></div>
-          <div id="newRoles" class="row"></div>
-          <div class="field"><label>Camps</label><div id="newCamps" class="row"></div></div>
-          <div class="field"><label for="na">Portal admin</label><input type="checkbox" id="na"></div>
-          <div class="field"><button class="btn btn-blue" type="submit">＋ Create user</button></div>
-        </div>
-      </form>
-      <p class="note">A temporary password is created; the person chooses their own at first sign-in. A portal admin manages users and backups and is Admin in every app and every camp.
-        Everyone else only sees the <b>camps you tick</b>, in every app.</p>
-      <div class="secret" id="secret" role="status"></div>
-      <div class="msg" id="addMsg" role="alert"></div>
-    </div>
-    <div class="card">
-      <h2>Accounts</h2>
-      <div class="tbl"><table id="userTbl"><thead></thead><tbody></tbody></table></div>
-      <div class="msg" id="userMsg" role="alert"></div>
-    </div>
-    <div class="card">
-      <h2>Roles inside each app</h2>
-      <ul class="roles">
-        <li><b>No access</b> – the app is not shown to the person.</li>
-        <li><b>Viewer</b> – can look at everything (in Camp: except Location Profit) but cannot change anything.</li>
-        <li><b>Operator</b> – Camp: check in/out, reservations, resident details, room sizes, bathrooms, housekeeping. Manpower and Costing: can change data.</li>
-        <li><b>Admin</b> – everything inside that app (Camp: blocks, rooms, capacity, companies, camps, deleting log records, profit; Costing: clearing a day).</li>
-        <li><b>Camps</b> – a person only sees the <b>camps ticked for them</b>, in every app: Camp Management shows only those camps' blocks, rooms and records;
-          Manpower, Costing, Duty Board and Dining Halls let them open only those camps' data. Their role in an app is the same in all their camps.</li>
-        <li><b>Duty Board</b> – an Admin sees and manages <b>all departments</b>. An Operator (department head) or Viewer only sees the
-          <b>departments you tick</b> with the <b>Departments</b> button: Operators edit them, Viewers only look.</li>
-      </ul>
-    </div>
-  </section>
+  <main>
+    <div class="banner bad" id="loadError" role="alert" hidden></div>
 
-  <section id="t-camps" hidden>
-    <div class="card">
-      <h2>Camps</h2>
-      <p class="note">Every app uses this list. <b>Camp Management</b> keeps all camps together (each block belongs to a camp);
-        <b>Manpower, Daily Costing, Duty Board and Dining Halls</b> keep separate data for each camp: a new camp starts empty there
-        (its Admin sets it up, or imports a file in Backups &amp; import). People only see the camps ticked for them on the Users tab.</p>
-      <div class="tbl" style="margin-top:10px"><table id="campTbl"><thead><tr><th>Camp</th><th>Id</th><th>People with access</th><th></th></tr></thead><tbody></tbody></table></div>
-      <form id="campForm" class="row" style="margin-top:12px" autocomplete="off">
-        <div class="field"><label for="campName">New camp name</label><input id="campName" maxlength="60" placeholder="e.g. DYCC" required></div>
-        <div class="field"><button class="btn btn-blue" type="submit">＋ Add camp</button></div>
-      </form>
-      <div class="msg" id="campMsg" role="alert"></div>
-    </div>
-    <div class="card" id="delCard" hidden>
-      <h2>Deleted camps</h2>
-      <p class="note">A deleted camp is hidden from every app and from everyone, but <b>nothing is erased</b>: its data is kept.
-        <b>Restore</b> brings it back exactly as it was, with the same people's access.</p>
-      <div class="tbl" style="margin-top:10px"><table id="delTbl"><thead><tr><th>Camp</th><th>Deleted</th><th>By</th><th></th></tr></thead><tbody></tbody></table></div>
-    </div>
-  </section>
-
-  <section id="t-backups" hidden>
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <div class="row">
-          <div class="field"><label for="bkApp">App</label><select id="bkApp"></select></div>
-          <div class="field" id="bkCampF"><label for="bkCamp">Camp</label><select id="bkCamp"></select></div>
+    <!-- ================================================= USERS -->
+    <section id="p-users">
+      <div class="stats" id="userStats" role="group" aria-label="Show only"></div>
+      <div class="panel">
+        <div class="tools">
+          <label class="search"><span id="searchIcon"></span><input type="search" id="uSearch" placeholder="Search name or username" aria-label="Search name or username"></label>
+          <select id="uCamp" aria-label="Camp"></select>
+          <select id="uApp" aria-label="System"></select>
+          <button type="button" class="btn ghost" id="guideBtn">What each role can do</button>
         </div>
-        <div class="row">
-          <button class="btn btn-ghost" id="bkNow">💾 Back up now</button>
-          <a class="btn btn-ghost" id="bkExport" href="#">⬇ Download current data</a>
-        </div>
+        <table class="list users">
+          <thead><tr><th>Person</th><th>Camps</th><th>Systems and roles</th><th>Status</th><th>Last sign-in</th><th><span class="sr">Actions</span></th></tr></thead>
+          <tbody id="userRows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+        </table>
+        <div class="panel-foot" id="userCount" aria-live="polite"></div>
       </div>
-      <p class="note">Every change is saved in the database permanently. In addition, a full copy is kept at the start of each day (last 60 days), before every import, and whenever you click “Back up now”. The server also makes a nightly database dump (see README).</p>
-      <div class="tbl" style="margin-top:10px"><table id="bkTbl"><thead><tr><th>When</th><th>Type</th><th>Note</th><th>By</th><th>Revision</th><th title="Compressed size inside the database">Stored size</th><th></th></tr></thead><tbody></tbody></table></div>
-      <div class="msg" id="bkMsg" role="alert"></div>
-    </div>
-    <div class="card">
-      <h2>Import data from a desktop program</h2>
-      <p class="note">On the PC with the desktop program, open <b>%APPDATA%\&lt;program name&gt;\</b> and choose <b>app_data.json</b>
-        (folder <b>global-village-camp-management</b> for Camp, <b>ges-manpower-system</b> for Manpower, <b>ges-daily-costing-stock</b> for Costing,
-        <b>duty-board</b> for Duty Board).
-        For Costing, a backup made with its “Export JSON” button also works.<br>
-        This <b>replaces all data of the chosen app</b>. The current data is kept as a backup first, and everyone using that app reloads.</p>
-      <div class="row" style="margin-top:12px">
-        <div class="field"><label for="impApp">App</label><select id="impApp"></select></div>
-        <div class="field" id="impCampF"><label for="impCamp">Camp</label><select id="impCamp"></select></div>
-        <div class="field"><label for="impFile">File</label><input type="file" id="impFile" accept=".json,application/json"></div>
-        <div class="field"><button class="btn btn-red" id="impBtn">⬆ Import and replace</button></div>
-      </div>
-      <div class="msg" id="impMsg" role="alert"></div>
-    </div>
-  </section>
+    </section>
 
-  <section id="t-activity" hidden>
-    <div class="card">
-      <h2>Recent activity</h2>
-      <p class="note">Sign-ins, account changes, blocked changes, imports and downloads. Every data change itself is kept in the database journal with who made it.</p>
-      <div class="tbl"><table id="auditTbl"><thead><tr><th>Time</th><th>User</th><th>App</th><th>Action</th><th>Details</th></tr></thead><tbody></tbody></table></div>
+    <!-- ================================================= CAMPS -->
+    <section id="p-camps" hidden>
+      <div id="hiddenBlocks"></div>
+      <div class="camp-grid" id="campCards"></div>
+      <p class="hint">Camp Management keeps all camps together, and each block belongs to one camp. Manpower, Daily Costing, Duty Board and
+        Dining Halls keep separate data for each camp, so a new camp starts empty there.</p>
+      <div class="panel" id="deletedPanel" hidden>
+        <div class="panel-head"><div><h2>Deleted camps</h2><p>Hidden from everyone, but nothing is erased. Restore brings a camp back with its data and the same people.</p></div></div>
+        <table class="list"><thead><tr><th>Camp</th><th>Deleted</th><th>By</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="deletedRows"></tbody></table>
+      </div>
+    </section>
+
+    <!-- ================================================= BACKUPS -->
+    <section id="p-backups" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2>Backups</h2><p>A full copy is kept at the first change of each day (60 days), before every import, and when you click "Back up now".</p></div>
+        </div>
+        <div class="tools">
+          <label class="pick">System<select id="bkApp"></select></label>
+          <label class="pick" id="bkCampF">Camp<select id="bkCamp"></select></label>
+          <span class="grow"></span>
+          <a class="btn ghost" id="bkExport" href="#"></a>
+          <button type="button" class="btn blue" id="bkNow"></button>
+        </div>
+        <div class="banner info" id="bkDining" hidden>
+          <span>These copies hold the Dining Halls people, cards and settings, but <b>not the scan records</b>. To save the scans too, open
+          <a href="/dining/" id="bkDiningLink">Dining Halls → Settings → Download backup</a>.</span>
+        </div>
+        <table class="list">
+          <thead><tr><th>When</th><th>Type</th><th>Note</th><th>By</th><th class="num">Revision</th><th class="num">Size</th><th><span class="sr">Actions</span></th></tr></thead>
+          <tbody id="bkRows"></tbody>
+        </table>
+        <div class="panel-foot">Every single change is also saved in the database. To protect the database itself, keep the PostgreSQL backups switched on in Railway.</div>
+      </div>
+
+      <div class="panel danger-zone">
+        <div class="panel-head"><div><h2>Import from a desktop program</h2>
+          <p>Replaces <b>all</b> data of the chosen system. The current data is backed up first, and everyone using that system reloads.</p></div></div>
+        <div class="tools">
+          <label class="pick">System<select id="impApp"></select></label>
+          <label class="pick" id="impCampF">Camp<select id="impCamp"></select></label>
+          <label class="pick grow">File<input type="file" id="impFile" accept=".json,application/json"></label>
+          <button type="button" class="btn red" id="impBtn"></button>
+        </div>
+        <div class="banner info" id="impDining" hidden>
+          <span>For old Mess Hall backups use <a href="/dining/" id="impDiningLink">Dining Halls → Settings → Bring in backups</a>. Importing here brings in the people and cards, but <b>not the scan records</b>.</span>
+        </div>
+        <details class="how"><summary>Where do I find the file?</summary>
+          <p>On the PC with the desktop program, open <code>%APPDATA%</code>, then the program's folder, and choose <code>app_data.json</code>:</p>
+          <ul>
+            <li>Camp Management: <code>global-village-camp-management</code></li>
+            <li>Manpower: <code>ges-manpower-system</code></li>
+            <li>Daily Costing: <code>ges-daily-costing-stock</code> (a file from its "Export JSON" button also works)</li>
+            <li>Duty Board: <code>duty-board</code></li>
+          </ul>
+        </details>
+        <div class="form-msg" id="impMsg" role="status"></div>
+      </div>
+    </section>
+
+    <!-- ================================================= ACTIVITY -->
+    <section id="p-activity" hidden>
+      <div class="panel">
+        <div class="tools">
+          <label class="search"><span id="actSearchIcon"></span><input type="search" id="aSearch" placeholder="Search person, action or detail" aria-label="Search the activity"></label>
+          <select id="aGroup" aria-label="Type of activity">
+            <option value="">All activity</option><option value="signin">Sign-ins</option><option value="security">Security</option>
+            <option value="people">Users and camps</option><option value="data">Backups and data</option>
+          </select>
+          <select id="aApp" aria-label="System"></select>
+        </div>
+        <div id="actRows"></div>
+        <button type="button" class="btn ghost wide" id="actMore" hidden>Show more</button>
+        <div class="panel-foot" id="actCount" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- add or edit a user -->
+<dialog class="drawer" id="editor" aria-labelledby="edTitle">
+  <form id="edForm" autocomplete="off" novalidate>
+    <div class="dr-head">
+      <span class="av" id="edAv"></span>
+      <div><h2 id="edTitle"></h2><p id="edSub"></p></div>
+      <button type="button" class="x" id="edClose" aria-label="Close"></button>
     </div>
-  </section>
-</main>
+    <div class="dr-body" id="edBody"></div>
+    <div class="dr-foot">
+      <div class="form-msg bad" id="edErr" role="alert"></div>
+      <button type="button" class="btn ghost" id="edCancel">Cancel</button>
+      <button type="submit" class="btn blue" id="edSave"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- questions and messages -->
+<dialog class="box" id="ask" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2>
+  <div id="askBody"></div>
+  <div class="box-foot" id="askFoot"></div>
+</dialog>
+
 <script src="/shared/portal-bar.js"></script>
-<script>
-(function () {
-  'use strict';
-  var Portal = window.GESPortal, esc = Portal.esc, api = Portal.api;
-  var $ = function (id) { return document.getElementById(id); };
-  var me = null, apps = [], userList = [], camps = [];
-  var ROLES = ['', 'viewer', 'operator', 'admin'];
-
-  function when(iso) {
-    if (!iso) return '—';
-    var d = new Date(iso);
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  }
-  function msg(id, text, ok) { var m = $(id); m.textContent = text || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
-  function roleSelect(appId, value, attrs) {
-    return '<select data-app="' + esc(appId) + '" ' + (attrs || '') + '>' + ROLES.map(function (r) {
-      return '<option value="' + r + '"' + (r === (value || '') ? ' selected' : '') + '>' + (r ? Portal.ROLE_LABEL[r] : 'No access') + '</option>';
-    }).join('') + '</select>';
-  }
-  /** 'duty' -> Duty Board; 'duty~alfarah' -> Duty Board · Alfarah Asab */
-  function appName(id) {
-    var parts = String(id || '').split('~');
-    var a = apps.find(function (x) { return x.id === parts[0]; });
-    var name = a ? a.name : (parts[0] || '');
-    if (parts[1]) { var c = camps.find(function (x) { return x.id === parts[1]; }); name += ' · ' + (c ? c.name : parts[1]); }
-    return name;
-  }
-  function campName(id) { var c = camps.find(function (x) { return x.id === id; }); return c ? c.name : id; }
-  function showSecret(user, pw, what) {
-    var s = $('secret');
-    s.innerHTML = '<b>' + esc(what) + ' for ' + esc(user) + ':</b> <code>' + esc(pw) + '</code>' +
-      '<p class="note">Give this to the person privately. It is shown only once. They choose their own password at sign-in.</p>';
-    s.style.display = 'block';
-    s.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  // ---------- tabs (#camps, #backups, #activity in the address open that tab) ----------
-  document.querySelectorAll('.tab').forEach(function (t) {
-    t.addEventListener('click', function () {
-      try { history.replaceState(null, '', '#' + t.dataset.t); } catch (e) { /* not allowed */ }
-      document.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', String(x === t)); });
-      ['users', 'camps', 'backups', 'activity'].forEach(function (k) { $('t-' + k).hidden = k !== t.dataset.t; });
-      if (t.dataset.t === 'camps') renderCamps();
-      if (t.dataset.t === 'activity') loadAudit();
-      if (t.dataset.t === 'backups') loadBackups();
-    });
-  });
-
-  // ---------- users ----------
-  function renderUsers() {
-    $('userTbl').querySelector('thead').innerHTML = '<tr><th>User</th><th>Camps</th>' + apps.map(function (a) { return '<th>' + esc(a.name) + '</th>'; }).join('') +
-      '<th>Portal admin</th><th>Status</th><th>Last sign-in</th><th></th></tr>';
-    $('userTbl').querySelector('tbody').innerHTML = userList.map(function (u) {
-      var self = u.username === me.username;
-      var status = u.disabled ? '<span class="chip c-off">Disabled</span>' : (u.online ? '<span class="chip c-on">Online</span>' : '<span class="chip c-off">Offline</span>');
-      if (u.mustChange && !u.disabled) status += ' <span class="chip c-warn">Temporary password</span>';
-      return '<tr data-u="' + esc(u.username) + '">' +
-        '<td class="wrap"><b>' + esc(u.name || u.username) + '</b><br><span class="note">' + esc(u.username) + (self ? ' (you)' : '') + '</span></td>' +
-        '<td class="wrap">' + campsCell(u) + '</td>' +
-        apps.map(function (a) { return '<td>' + roleSelect(a.id, u.apps[a.id], u.isAdmin ? 'disabled title="Portal admins are Admin in every app"' : 'data-act="role"') + scopeCell(a, u) + '</td>'; }).join('') +
-        '<td><input type="checkbox" data-act="admin"' + (u.isAdmin ? ' checked' : '') + (self ? ' disabled title="You cannot change your own admin rights"' : '') + '></td>' +
-        '<td>' + status + '</td><td>' + when(u.lastLoginAt) + '</td>' +
-        '<td style="text-align:right"><button class="btn btn-ghost btn-sm" data-act="reset">🔑 Reset password</button> ' +
-        (self ? '' : '<button class="btn btn-ghost btn-sm" data-act="toggle">' + (u.disabled ? '▶ Enable' : '⏸ Disable') + '</button> ' +
-          '<button class="btn btn-red btn-sm" data-act="del" title="Delete">🗑</button>') + '</td></tr>';
-    }).join('');
-  }
-  // ---------- camps ----------
-  function userCamps(u) { return (u.camps || []).filter(function (id) { return camps.some(function (c) { return c.id === id; }); }); }
-  function campsCell(u) {
-    if (u.isAdmin) return '<span class="scope">All camps</span>';
-    var ids = userCamps(u);
-    return '<button class="btn btn-ghost btn-sm" data-act="camps">🏕 Camps (' + ids.length + ')</button>' +
-      '<span class="scope">' + (ids.length ? esc(ids.map(campName).join(', ')) : '<b style="color:#b91c1c">None yet: sees nothing</b>') + '</span>';
-  }
-  function campChecks(chosen) {
-    return camps.map(function (c) {
-      return '<label class="ck"><input type="checkbox" value="' + esc(c.id) + '"' + (chosen.has(c.id) ? ' checked' : '') + '> ' + esc(c.name) + '</label>';
-    }).join('');
-  }
-  function chooseCamps(u) {
-    var bg = document.createElement('div'); bg.className = 'dlg-bg';
-    bg.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgC"><h3 id="dlgC">Camps for ' + esc(u.name || u.username) + '</h3>' +
-      '<p class="note">' + esc(u.username) + ' will only see the camps you tick, in every app they have a role in.</p>' +
-      campChecks(new Set(userCamps(u))) +
-      '<div class="btns"><button class="btn btn-ghost" type="button" data-x="cancel">Cancel</button><button class="btn btn-blue" type="button" data-x="save">Save</button></div></div>';
-    document.body.appendChild(bg);
-    var close = function () { bg.remove(); };
-    bg.addEventListener('click', function (e) {
-      if (e.target === bg || e.target.dataset.x === 'cancel') return close();
-      if (e.target.dataset.x !== 'save') return;
-      var ids = [].slice.call(bg.querySelectorAll('input:checked')).map(function (c) { return c.value; });
-      close();
-      update(u, { camps: ids }, 'Camps of ' + u.username + ' saved (' + (ids.map(campName).join(', ') || 'none') + ').');
-    });
-    var first = bg.querySelector('input'); if (first) first.focus();
-  }
-  var deletedCamps = [];
-  function renderCamps() {
-    $('campTbl').querySelector('tbody').innerHTML = camps.map(function (c) {
-      var n = userList.filter(function (u) { return !u.isAdmin && (u.camps || []).indexOf(c.id) >= 0; }).length;
-      var del = c.id === 'gv' ? '<span class="note">First camp (holds the data from before camps)</span>'
-        : '<button class="btn btn-red btn-sm" data-del-camp="' + esc(c.id) + '">🗑 Delete</button>';
-      return '<tr><td><b>' + esc(c.name) + '</b></td><td><code>' + esc(c.id) + '</code></td><td>' + n + ' + portal admins</td><td style="text-align:right">' + del + '</td></tr>';
-    }).join('');
-    $('delCard').hidden = !deletedCamps.length;
-    $('delTbl').querySelector('tbody').innerHTML = deletedCamps.map(function (c) {
-      return '<tr><td><b>' + esc(c.name) + '</b> <code>' + esc(c.id) + '</code></td><td>' + when(c.deletedAt) + '</td><td>' + esc(c.deletedBy || '') + '</td>' +
-        '<td style="text-align:right"><button class="btn btn-ghost btn-sm" data-restore-camp="' + esc(c.id) + '">↩ Restore</button></td></tr>';
-    }).join('');
-  }
-  $('campTbl').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-del-camp]'); if (!b) return;
-    var c = camps.find(function (x) { return x.id === b.dataset.delCamp; }); if (!c) return;
-    if (!confirm('Delete the camp "' + c.name + '"?\n\nIt disappears from every app and from everyone\'s access.\nNothing is erased: its data is kept, and "Restore" brings it back as it was.\n\n' +
-      'A camp that still has blocks in Camp Management cannot be deleted: move or delete those blocks first.')) return;
-    api('DELETE', '/api/admin/camps/' + encodeURIComponent(c.id)).then(function () {
-      msg('campMsg', 'Camp "' + c.name + '" deleted. Its data is kept (see Deleted camps).', true);
-      return refreshCamps();
-    }).catch(function (err) { msg('campMsg', err.message); });
-  });
-  $('delTbl').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-restore-camp]'); if (!b) return;
-    var c = deletedCamps.find(function (x) { return x.id === b.dataset.restoreCamp; }); if (!c) return;
-    if (!confirm('Restore the camp "' + c.name + '" with all its data?')) return;
-    api('POST', '/api/admin/camps/' + encodeURIComponent(c.id) + '/restore', {}).then(function () {
-      msg('campMsg', 'Camp "' + c.name + '" restored.', true);
-      return refreshCamps();
-    }).catch(function (err) { msg('campMsg', err.message); });
-  });
-  function refreshCamps() { return loadCamps().then(loadDepts).then(loadUsers).then(renderCamps); }
-  function loadCamps() {
-    return Promise.all([api('GET', '/api/admin/camps'), api('GET', '/api/admin/camps/deleted')]).then(function (r) {
-      var list = r[0];
-      deletedCamps = r[1];
-      camps = list;
-      $('newCamps').innerHTML = campChecks(new Set());
-      var opts = camps.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join('');
-      ['bkCamp', 'impCamp'].forEach(function (id) { var keep = $(id).value; $(id).innerHTML = opts; if (keep) $(id).value = keep; });
-      renderCamps();
-    });
-  }
-  $('campForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var name = $('campName').value.trim();
-    if (!name) return;
-    if (!confirm('Add the camp "' + name + '"?\n\nIt appears in every app. In Manpower, Daily Costing, Duty Board and Dining Halls it starts empty.')) return;
-    api('POST', '/api/admin/camps', { name: name }).then(function (c) {
-      $('campName').value = '';
-      msg('campMsg', 'Camp "' + c.name + '" added. Tick it for the people who should use it (Users tab).', true);
-      return refreshCamps();
-    }).catch(function (err) { msg('campMsg', err.message); });
-  });
-
-  // ---------- departments (Duty Board) ----------
-  var SCOPED = { duty: true };
-  var deptList = [];   // [{id, name}] of Duty Board
-  /** Departments of every camp's Duty Board ("Camp · Department" when there are several camps). */
-  function loadDepts() {
-    return Promise.all(camps.map(function (c) {
-      return api('GET', '/api/apps/duty/data?camp=' + encodeURIComponent(c.id)).then(function (d) {
-        return ((d.doc && d.doc.depts) || []).map(function (x) { return { id: x.id, name: (camps.length > 1 ? c.name + ' · ' : '') + x.name }; });
-      }, function () { return []; });
-    })).then(function (lists) { deptList = [].concat.apply([], lists); });
-  }
-  function userDepts(u) { return ((u.scopes || {}).duty || {}).depts || []; }
-  function scopeCell(a, u) {
-    if (!SCOPED[a.id]) return '';
-    var role = u.apps[a.id];
-    if (!role) return '';
-    if (u.isAdmin || role === 'admin') return '<span class="scope">All departments</span>';
-    var ids = userDepts(u);
-    var names = ids.map(function (id) { var d = deptList.find(function (x) { return x.id === id; }); return d ? d.name : null; }).filter(Boolean);
-    return '<button class="btn btn-ghost btn-sm" style="margin-top:4px" data-act="depts">🏷 Departments (' + names.length + ')</button>' +
-      '<span class="scope">' + (names.length ? esc(names.join(', ')) : '<b style="color:#b91c1c">None yet: sees nothing</b>') + '</span>';
-  }
-  function chooseDepts(u) {
-    if (!deptList.length) { alert('Duty Board has no departments yet. Import its data first (Backups & import), then come back.'); return; }
-    var chosen = new Set(userDepts(u));
-    var bg = document.createElement('div'); bg.className = 'dlg-bg';
-    bg.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h3 id="dlgT">Duty Board departments for ' + esc(u.name || u.username) + '</h3>' +
-      '<p class="note">' + esc(u.username) + ' will only see and ' + (u.apps.duty === 'operator' ? 'work on' : 'look at') + ' the departments you tick.</p>' +
-      deptList.map(function (d) {
-        return '<label class="ck"><input type="checkbox" value="' + esc(d.id) + '"' + (chosen.has(d.id) ? ' checked' : '') + '> ' + esc(d.name) + '</label>';
-      }).join('') +
-      '<div class="btns"><button class="btn btn-ghost" type="button" data-x="cancel">Cancel</button><button class="btn btn-blue" type="button" data-x="save">Save</button></div></div>';
-    document.body.appendChild(bg);
-    var close = function () { bg.remove(); };
-    bg.addEventListener('click', function (e) {
-      if (e.target === bg || e.target.dataset.x === 'cancel') return close();
-      if (e.target.dataset.x !== 'save') return;
-      var ids = [].slice.call(bg.querySelectorAll('input:checked')).map(function (c) { return c.value; });
-      var scopes = Object.assign({}, u.scopes || {}, { duty: { depts: ids } });
-      close();
-      update(u, { scopes: scopes }, 'Departments of ' + u.username + ' saved (' + ids.length + ').');
-    });
-    document.addEventListener('keydown', function esc_(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc_); } });
-    var first = bg.querySelector('input'); if (first) first.focus();
-  }
-
-  function loadUsers() {
-    return api('GET', '/api/admin/users').then(function (list) { userList = list; renderUsers(); }).catch(function (e) { msg('userMsg', e.message); });
-  }
-  function userOf(el) { var u = el.closest('tr').dataset.u; return userList.find(function (x) { return x.username === u; }); }
-  function update(u, changes, okText) {
-    return api('POST', '/api/admin/users/' + encodeURIComponent(u.username), changes).then(function (r) {
-      if (r.tempPassword) showSecret(u.username, r.tempPassword, 'New temporary password');
-      msg('userMsg', okText + (r.signedOut ? ' They were signed out.' : ''), true);
-      return loadUsers();
-    }).catch(function (e) { msg('userMsg', e.message); return loadUsers(); });
-  }
-  $('userTbl').addEventListener('change', function (e) {
-    var t = e.target, u = userOf(t);
-    if (t.dataset.act === 'role') {
-      var roles = Object.assign({}, u.apps);
-      if (t.value) roles[t.dataset.app] = t.value; else delete roles[t.dataset.app];
-      var app = t.dataset.app, newRole = t.value;
-      update(u, { apps: roles }, 'Roles of ' + u.username + ' changed.').then(function () {
-        // a department head needs departments: ask right away
-        if (SCOPED[app] && (newRole === 'operator' || newRole === 'viewer') && !userDepts(u).length) {
-          var fresh = userList.find(function (x) { return x.username === u.username; });
-          if (fresh) chooseDepts(fresh);
-        }
-      });
-    }
-    if (t.dataset.act === 'admin') {
-      if (!confirm((t.checked ? 'Make ' + u.username + ' a portal admin (Admin in every app, manages users and backups)?' : 'Remove portal admin rights from ' + u.username + '?'))) { t.checked = !t.checked; return; }
-      update(u, { isAdmin: t.checked, apps: t.checked ? undefined : u.apps }, 'Admin rights of ' + u.username + ' changed.');
-    }
-  });
-  $('userTbl').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-act]'); if (!b) return;
-    var u = userOf(b);
-    if (b.dataset.act === 'depts') { chooseDepts(u); return; }
-    if (b.dataset.act === 'camps') { chooseCamps(u); return; }
-    if (b.dataset.act === 'reset' && confirm('Give ' + u.username + ' a new temporary password? Their current password stops working.')) update(u, { resetPassword: true }, 'Password of ' + u.username + ' reset.');
-    if (b.dataset.act === 'toggle') update(u, { disabled: !u.disabled }, u.username + (u.disabled ? ' enabled.' : ' disabled.'));
-    if (b.dataset.act === 'del' && confirm('Delete the account ' + u.username + '? This cannot be undone.\n\nTip: “Disable” blocks sign-in but keeps the account.')) {
-      api('DELETE', '/api/admin/users/' + encodeURIComponent(u.username)).then(function () { msg('userMsg', u.username + ' deleted.', true); loadUsers(); })
-        .catch(function (err) { msg('userMsg', err.message); });
-    }
-  });
-  $('addForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    msg('addMsg', '');
-    var roles = {};
-    $('newRoles').querySelectorAll('select').forEach(function (s) { if (s.value) roles[s.dataset.app] = s.value; });
-    var campIds = [].slice.call($('newCamps').querySelectorAll('input:checked')).map(function (c) { return c.value; });
-    if (!$('na').checked && Object.keys(roles).length && !campIds.length) return msg('addMsg', 'Tick at least one camp: without a camp the person sees nothing.');
-    api('POST', '/api/admin/users', { username: $('nu').value.trim().toLowerCase(), name: $('nn').value.trim(), isAdmin: $('na').checked, apps: roles, camps: campIds })
-      .then(function (r) {
-        showSecret(r.user.username, r.tempPassword, 'Temporary password'); $('addForm').reset(); $('newCamps').innerHTML = campChecks(new Set());
-        return loadUsers().then(function () {
-          var dutyRole = r.user.apps.duty;
-          if (!r.user.isAdmin && (dutyRole === 'operator' || dutyRole === 'viewer')) chooseDepts(userList.find(function (x) { return x.username === r.user.username; }));
-        });
-      })
-      .catch(function (err) { msg('addMsg', err.message); });
-  });
-
-  // ---------- backups ----------
-  var KIND = { daily: 'Start of day', 'pre-import': 'Before import', manual: 'Manual' };
-  function perCamp(appId) { var a = apps.find(function (x) { return x.id === appId; }); return !!(a && a.perCamp); }
-  /** '?camp=<id>' for apps with data per camp (shows / hides the camp choice next to the app). */
-  function campQ(appSel, campSel, field) {
-    var on = perCamp($(appSel).value);
-    $(field).hidden = !on;
-    return on ? '?camp=' + encodeURIComponent($(campSel).value) : '';
-  }
-  function backupTarget() { return appName($('bkApp').value + (perCamp($('bkApp').value) ? '~' + $('bkCamp').value : '')); }
-  function importTarget() { return appName($('impApp').value + (perCamp($('impApp').value) ? '~' + $('impCamp').value : '')); }
-  function loadBackups() {
-    var appId = $('bkApp').value, q = campQ('bkApp', 'bkCamp', 'bkCampF');
-    $('bkExport').href = '/api/admin/apps/' + encodeURIComponent(appId) + '/export' + q;
-    return api('GET', '/api/admin/apps/' + encodeURIComponent(appId) + '/snapshots' + q).then(function (list) {
-      $('bkTbl').querySelector('tbody').innerHTML = list.map(function (b) {
-        return '<tr><td>' + when(b.createdAt) + '</td><td>' + esc(KIND[b.kind] || b.kind) + '</td><td class="wrap">' + esc(b.label) + '</td><td>' + esc(b.createdBy) + '</td>' +
-          '<td>' + b.rev + '</td><td>' + (b.sizeBytes / 1048576).toFixed(2) + ' MB</td>' +
-          '<td style="text-align:right"><a class="btn btn-ghost btn-sm" href="/api/admin/apps/' + encodeURIComponent(appId) + '/snapshots/' + b.id + q + '">⬇ Download</a></td></tr>';
-      }).join('') || '<tr><td colspan="7">No backups yet. The first daily copy is made with the first change of the day.</td></tr>';
-    }).catch(function (e) { msg('bkMsg', e.message); });
-  }
-  $('bkApp').addEventListener('change', loadBackups);
-  $('bkCamp').addEventListener('change', loadBackups);
-  $('impApp').addEventListener('change', function () { campQ('impApp', 'impCamp', 'impCampF'); });
-  $('bkNow').addEventListener('click', function () {
-    var appId = $('bkApp').value, q = campQ('bkApp', 'bkCamp', 'bkCampF');
-    api('POST', '/api/admin/apps/' + encodeURIComponent(appId) + '/snapshots' + q, { label: 'Manual backup' })
-      .then(function () { msg('bkMsg', 'Backup of ' + backupTarget() + ' saved.', true); loadBackups(); })
-      .catch(function (e) { msg('bkMsg', e.message); });
-  });
-  $('impBtn').addEventListener('click', function () {
-    var appId = $('impApp').value, f = $('impFile').files[0], q = campQ('impApp', 'impCamp', 'impCampF'), target = importTarget();
-    if (!f) return msg('impMsg', 'Choose the file first.');
-    var reader = new FileReader();
-    reader.onload = function () {
-      var file;
-      try { file = JSON.parse(reader.result); } catch (e) { return msg('impMsg', 'This file is not valid JSON.'); }
-      if (!confirm('Replace ALL data of ' + target + ' with "' + f.name + '"?\n\nThe current data is backed up first. Everyone using ' + target + ' will reload.')) return;
-      msg('impMsg', 'Uploading…', true);
-      $('impBtn').disabled = true;
-      api('POST', '/api/admin/apps/' + encodeURIComponent(appId) + '/import' + q, { file: file, fileName: f.name })
-        .then(function (r) { msg('impMsg', '✓ Imported into ' + target + ' (revision ' + r.rev + '). The previous data is in the backup list.', true); $('impFile').value = ''; })
-        .catch(function (e) { msg('impMsg', e.message); })
-        .then(function () { $('impBtn').disabled = false; });
-    };
-    reader.readAsText(f);
-  });
-
-  // ---------- activity ----------
-  var ACTION = {
-    'login': 'Signed in', 'login-failed': 'Failed sign-in', 'login-disabled': 'Sign-in blocked (disabled)', 'logout': 'Signed out',
-    'change-password': 'Changed own password', 'user-create': 'Created user', 'user-update': 'Changed user', 'user-delete': 'Deleted user',
-    'change-denied': 'Change blocked', 'change-conflict': 'Change partly lost (same record changed by someone else)', 'import': 'Imported data',
-    'export': 'Downloaded current data', 'backup-create': 'Made a backup', 'backup-download': 'Downloaded a backup',
-    'file-upload': 'Uploaded a file', 'reset-admin': 'Admin reset (server console)', 'create-first-admin': 'First admin created', 'camp-add': 'Added a camp', 'camp-delete': 'Deleted a camp', 'camp-restore': 'Restored a camp', 'emergency-admin': 'Emergency admin account reset'
-  };
-  function details(d) {
-    if (!d) return '';
-    return Object.keys(d).map(function (k) { var v = d[k]; return k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v); }).join(' · ');
-  }
-  function loadAudit() {
-    api('GET', '/api/admin/audit').then(function (list) {
-      $('auditTbl').querySelector('tbody').innerHTML = list.map(function (a) {
-        return '<tr><td>' + when(a.at) + '</td><td>' + esc(a.username || '') + '</td><td>' + esc(appName(a.appId)) + '</td><td>' + esc(ACTION[a.action] || a.action) + '</td>' +
-          '<td class="wrap">' + esc(details(a.details)) + (a.ip ? ' <span class="note">(' + esc(a.ip) + ')</span>' : '') + '</td></tr>';
-      }).join('') || '<tr><td colspan="5">No activity yet.</td></tr>';
-    }).catch(function (e) { alert(e.message); });
-  }
-
-  // ---------- start ----------
-  api('GET', '/api/me').then(function (u) {
-    me = u;
-    return api('GET', '/api/apps');
-  }).then(function (list) {
-    apps = list;
-    var options = apps.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join('');
-    $('bkApp').innerHTML = options;
-    $('impApp').innerHTML = options;
-    $('newRoles').innerHTML = apps.map(function (a) {
-      return '<div class="field"><label>' + esc(a.name) + '</label>' + roleSelect(a.id, '') + '</div>';
-    }).join('');
-    return loadCamps().then(function () { campQ('bkApp', 'bkCamp', 'bkCampF'); campQ('impApp', 'impCamp', 'impCampF'); return loadDepts(); }).then(loadUsers).then(function () {
-      var want = location.hash.slice(1);
-      var tab = [].slice.call(document.querySelectorAll('.tab')).find(function (x) { return x.dataset.t === want; });
-      if (tab && location.hash.slice(1) !== 'users') tab.click();
-    });
-  }).catch(function (e) { if (e && e.status !== 401) msg('userMsg', e.message); });
-})();
-</script>
+<script src="/shared/portal-shell.js"></script>
+<script src="/shared/admin.js"></script>
 </body>
 </html>

@@ -424,7 +424,7 @@
       '<b>%APPDATA%\\global-village-camp-management\\app_data.json</b> and upload it on the admin page under <b>Backups &amp; import</b>.</p>' +
       '<p style="margin:0 0 4px;font-size:13px;color:#64748b">Or start with an empty camp (all blocks, no rooms) and add rooms yourself. ' +
       'An import later replaces it; the empty camp is kept as a backup.</p>' +
-      '<a href="/admin">Import desktop data</a> &nbsp; ' +
+      '<a href="/admin#backups">Import desktop data</a> &nbsp; ' +
       '<button type="button" id="gvcStartEmpty" style="background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8">Start an empty camp</button>' +
       '</div>');
     return new Promise(function (resolve) {

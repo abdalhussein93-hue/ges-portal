@@ -5,6 +5,8 @@
  */
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const Patch = require('../../src/domain/patch');
 const { acquireInstanceLock } = require('../../src/db/instance-lock');
 const { testDatabaseUrl, wipeDatabase, startPortal, ADMIN_PASSWORD } = require('./harness');
@@ -64,6 +66,13 @@ describe('GES Operations Portal (PostgreSQL)', () => {
     for (const p of ['/', '/admin', '/camp/', '/manpower/', '/costing/', '/shared/portal-bar.js', '/patch.js', '/shared/kv.js']) {
       const r = await P.request('GET', p, { cookie: admin });
       assert.equal(r.status, 200, p);
+    }
+    // every script and stylesheet these pages load exists
+    for (const page of ['index.html', 'admin.html']) {
+      const html = fs.readFileSync(path.join(__dirname, '..', '..', 'public', page), 'utf8');
+      const files = [...html.matchAll(/(?:src|href)="(\/shared\/[^"]+)"/g)].map(m => m[1]);
+      assert.ok(files.includes('/shared/portal-shell.js'), page);
+      for (const f of files) assert.equal((await P.request('GET', f, { cookie: admin })).status, 200, `${page}: ${f}`);
     }
     assert.equal((await P.request('GET', '/camp', { cookie: admin })).status, 302);
     assert.equal((await P.request('GET', '/camp/..%2f..%2fsrc%2fconfig.js', { cookie: admin })).status, 404);

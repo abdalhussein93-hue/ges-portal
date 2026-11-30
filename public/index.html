@@ -5,43 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GES Operations Portal</title>
 <link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/shared/portal-shell.css">
 <style>
-  :root{--bg:#f1f5f9;--card:#fff;--text:#0f172a;--muted:#64748b;--line:#e2e8f0;--blue:#1d4ed8}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--text);background:var(--bg);font-size:14px}
-  body{display:flex;min-height:100vh}
-  /* ===== sidebar ===== */
-  .side{width:284px;flex:none;background:linear-gradient(180deg,#0b1f45,#0f2a5e);color:#cbd5e1;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:18px 12px;overflow-y:auto;z-index:30}
-  .side .brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
-  .side .brand img{width:34px;height:34px;border-radius:8px}
-  .side .brand b{display:block;color:#fff;font-size:15px}
-  .side .brand span{font-size:11.5px;color:#94a3b8}
-  .nav-sec{font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:#7c8db5;font-weight:700;margin:18px 10px 6px}
-  .nav{display:flex;flex-direction:column;gap:2px}
-  .nav a,.nav button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;color:#e2e8f0;text-decoration:none;font:inherit;font-weight:600;font-size:13.5px;background:none;border:0;cursor:pointer;text-align:left;width:100%}
-  .nav a:hover,.nav button:hover{background:rgba(255,255,255,.08)}
-  .nav a.cur{background:rgba(96,165,250,.18);color:#fff}
-  .nav .ico{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none;background:color-mix(in srgb,var(--c) 30%,transparent);color:color-mix(in srgb,var(--c) 45%,#fff)}
-  .nav .ico svg{width:17px;height:17px}
-  .nav .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .nav .rl{font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.1);color:#cbd5e1}
-  .nav .on{width:7px;height:7px;border-radius:50%;background:#22c55e;flex:none}
-  .nav .locked{opacity:.42;cursor:default}
-  .nav .locked:hover{background:none}
-  .side-foot{margin-top:auto;padding:14px 10px 2px;border-top:1px solid rgba(255,255,255,.08);font-size:11.5px;color:#94a3b8;line-height:1.5}
-  .side-foot b{color:#e2e8f0}
-  .camp-chip{display:inline-block;background:rgba(255,255,255,.1);color:#e2e8f0;border-radius:999px;padding:1px 8px;margin:2px 2px 0 0;font-size:11px}
-  .scrim{display:none}
-  /* ===== main ===== */
-  .wrap{flex:1;min-width:0;display:flex;flex-direction:column}
-  header{background:linear-gradient(100deg,#0b1f45,#1d4ed8 70%,#0ea5e9);color:#fff;padding:20px 28px 66px}
-  .head-row{display:flex;align-items:center;gap:12px}
-  .menu-btn{display:none;background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:9px;width:38px;height:38px;font-size:18px;cursor:pointer}
-  .hello h1{margin:0;font-size:24px}
-  .hello p{margin:6px 0 0;opacity:.85}
+  /* the frame (sidebar, header) is in portal-shell.css */
   .today{margin-left:auto;text-align:right;font-size:12.5px;opacity:.9;white-space:nowrap}
   .today b{display:block;font-size:20px}
-  main{width:100%;max-width:1240px;margin:-44px auto 30px;padding:0 24px}
   .section-h{display:flex;align-items:baseline;gap:10px;margin:22px 2px 12px}
   .section-h h2{margin:0;font-size:16px}
   .section-h span{color:var(--muted);font-size:12.5px}
@@ -75,15 +43,10 @@
   .tip b{display:block;font-size:13.5px;color:var(--text);margin-bottom:3px}
   footer{width:100%;max-width:1240px;margin:0 auto 24px;padding:0 24px;color:var(--muted);font-size:12px}
   @media (max-width:900px){
-    .side{position:fixed;left:0;top:0;transform:translateX(-105%);transition:transform .2s;box-shadow:0 0 40px rgba(0,0,0,.35)}
-    .side.open{transform:none}
-    .scrim.open{display:block;position:fixed;inset:0;background:rgba(2,6,23,.45);z-index:20}
-    .menu-btn{display:inline-flex;align-items:center;justify-content:center}
-    header{padding:16px 16px 60px}
-    main{padding:0 14px}
     .today{display:none}
     .welcome,.tips{grid-template-columns:1fr}
-  }  /* ===== portal admin dashboard ===== */
+  }
+  /* ===== portal admin dashboard ===== */
   .dash{margin-bottom:22px;background:#f8fafc;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 10px 30px rgba(15,23,42,.08)}
   .dash-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
   .dash-top h2{margin:0;font-size:18px;letter-spacing:.2px}
@@ -142,20 +105,7 @@
   @media (max-width:560px){.tiles{grid-template-columns:1fr}.tile{border-left:0}.totals{grid-template-columns:1fr 1fr}.total{padding:10px}.total .ic{display:none}.dash{padding:12px}}</style>
 </head>
 <body>
-<aside class="side" id="side" aria-label="Systems">
-  <div class="brand"><img src="/favicon.ico" alt=""><div><b>GES Operations Portal</b><span>Global Emirates Services</span></div></div>
-  <div class="nav-sec">Home</div>
-  <nav class="nav"><a href="/" class="cur"><span class="ico" style="--c:#60a5fa">🏠</span><span class="nm" id="homeLabel">Home</span></a></nav>
-  <div class="nav-sec">Systems</div>
-  <nav class="nav" id="sideApps"><span style="padding:8px 10px;color:#94a3b8">Loading…</span></nav>
-  <div id="sideAdmin"></div>
-  <div class="nav-sec">Account</div>
-  <nav class="nav">
-    <a href="/login?change=1&amp;self=1"><span class="ico" style="--c:#94a3b8">🔑</span><span class="nm">Change password</span></a>
-    <button type="button" id="logout"><span class="ico" style="--c:#f87171">⎋</span><span class="nm">Sign out</span></button>
-  </nav>
-  <div class="side-foot" id="sideFoot"></div>
-</aside>
+<aside class="side" id="side" aria-label="Menu"></aside>
 <div class="scrim" id="scrim"></div>
 <div class="wrap">
   <header>
@@ -177,30 +127,14 @@
   <footer id="foot"></footer>
 </div>
 <script src="/shared/portal-bar.js"></script>
+<script src="/shared/portal-shell.js"></script>
 <script>
-/* Home page: sidebar with every system, the person's workspace, the app cards. */
+/* Home page: the person's workspace and the system cards (the sidebar is portal-shell.js). */
 (function () {
   'use strict';
-  var Portal = window.GESPortal, esc = Portal.esc;
+  var Portal = window.GESPortal, Shell = window.GESShell, esc = Portal.esc;
   var $ = function (id) { return document.getElementById(id); };
-  var ICONS = {
-    camp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/><path d="M9 10h.01M15 10h.01"/></svg>',
-    manpower: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/></svg>',
-    costing: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 15l3-3 2 2 4-5"/><path d="M8 8h.01"/></svg>',
-    duty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M12 14v3l2 1"/></svg>',
-    dining: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8a2 2 0 0 1-2 2v8"/><path d="M4 3v5a3 3 0 0 0 6 0V3"/><path d="M17 21V3c-2.2 1.3-3.5 4-3.5 7.5 0 2 1.2 3.5 3.5 3.5"/></svg>'
-  };
   var DENIED = { camp: 'Camp Management', manpower: 'GES Manpower', costing: 'Daily Costing & Stock', duty: 'Duty Board', dining: 'Dining Halls Management' };
-  var SHORT = { camp: 'Camp Management', manpower: 'Manpower', costing: 'Daily Costing', duty: 'Duty Board', dining: 'Dining Halls' };
-
-  // mobile menu
-  function menu(open) { $('side').classList.toggle('open', open); $('scrim').classList.toggle('open', open); }
-  $('menuBtn').onclick = function () { menu(true); };
-  $('scrim').onclick = function () { menu(false); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
-  $('logout').onclick = function () {
-    Portal.api('POST', '/api/logout', {}).catch(function () { }).then(function () { location.href = '/login'; });
-  };
 
   var denied = new URLSearchParams(location.search).get('denied');
   if (denied) {
@@ -216,7 +150,7 @@
   function card(a) {
     var tag = a.role ? 'a' : 'div';
     return '<' + tag + ' class="card' + (a.role ? '' : ' locked') + '" style="--c:' + esc(a.color) + '"' + (a.role ? ' href="' + esc(a.path) + '"' : ' aria-disabled="true"') + '>' +
-      '<div class="top"><div class="icon">' + (ICONS[a.id] || '') + '</div><h2>' + esc(a.name) + '</h2></div>' +
+      '<div class="top"><div class="icon">' + Shell.icon(a.id) + '</div><h2>' + esc(a.name) + '</h2></div>' +
       '<p>' + esc(a.description) + '</p>' +
       (a.role && a.scope ? '<div class="meta" style="color:var(--text)">🏷 ' + esc(a.scope) + '</div>' : '') +
       '<div class="meta">' +
@@ -224,16 +158,6 @@
         (a.online ? '<span class="online"><i></i>' + a.online + ' online</span>' : '') +
         '<span class="open">' + (a.role ? 'Open →' : 'Ask an admin') + '</span>' +
       '</div></' + tag + '>';
-  }
-
-  function sideApps(apps) {
-    $('sideApps').innerHTML = apps.map(function (a) {
-      var inner = '<span class="ico" style="--c:' + esc(a.color) + '">' + (ICONS[a.id] || '') + '</span><span class="nm" title="' + esc(a.name) + '">' + esc(SHORT[a.id] || a.name) + '</span>' +
-        (a.online ? '<span class="on" title="' + a.online + ' online"></span>' : '') +
-        '<span class="rl">' + (a.role ? Portal.ROLE_LABEL[a.role] : 'No access') + '</span>';
-      return a.role ? '<a href="' + esc(a.path) + '" title="Open ' + esc(a.name) + '">' + inner + '</a>'
-        : '<span class="locked" style="display:flex;align-items:center;gap:10px;padding:8px 10px" title="Ask a portal admin for access">' + inner + '</span>';
-    }).join('');
   }
 
   /** People who are not portal admins: their camps, their roles, and how to get help. */
@@ -256,28 +180,13 @@
       '</div>';
   }
 
-  Portal.api('GET', '/api/me').then(function (me) {
+  Shell.mount('home').then(function (r) {
+    var apps = r.apps, me = r.me;
     var hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
     $('hello').textContent = (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening') + ', ' + (me.name || me.username);
-    var camps = (me.camps || []).map(function (c) { return c.name; });
-    $('sideFoot').innerHTML = 'Signed in as <b>' + esc(me.name || me.username) + '</b>' + (me.isAdmin ? ' · portal admin' : '') + '<br>' +
-      (camps.length ? camps.map(function (n) { return '<span class="camp-chip">🏕 ' + esc(n) + '</span>'; }).join('') : 'No camp yet');
+    $('helloSub').textContent = me.isAdmin ? 'Here is what is happening across every camp and system today.'
+      : 'Choose a system to start. Your work is saved for everyone straight away.';
     $('foot').textContent = 'GES Operations Portal · signed in as ' + me.username + (me.isAdmin ? ' (portal admin)' : '');
-    if (me.isAdmin) {
-      $('homeLabel').textContent = 'Operations overview';
-      $('helloSub').textContent = 'Here is what is happening across every camp and system today.';
-      $('sideAdmin').innerHTML = '<div class="nav-sec">Administration</div><nav class="nav">' +
-        '<a href="/admin"><span class="ico" style="--c:#a78bfa">👥</span><span class="nm">Users &amp; camps</span></a>' +
-        '<a href="/admin#backups"><span class="ico" style="--c:#38bdf8">🗄</span><span class="nm">Backups &amp; import</span></a>' +
-        '<a href="/admin#activity"><span class="ico" style="--c:#fbbf24">🕘</span><span class="nm">Activity log</span></a></nav>';
-    } else {
-      $('helloSub').textContent = 'Choose a system to start. Your work is saved for everyone straight away.';
-    }
-    return Portal.api('GET', '/api/apps').then(function (apps) { return { me: me, apps: apps }; });
-  }).then(function (r) {
-    if (!r) return;
-    var apps = r.apps, me = r.me;
-    sideApps(apps);
     if (me.isAdmin) {
       $('appsTitle').textContent = 'Systems';
       $('apps').innerHTML = apps.map(card).join('');
@@ -296,11 +205,12 @@
     $('apps').innerHTML = '<div class="empty">Cannot reach the server. <a href="/">Try again</a></div>';
   });
 })();
-</script><script>
+</script>
+<script>
 /* Portal admin dashboard: what needs attention, totals, every camp's apps, latest activity (refreshes every minute). */
 (function () {
   'use strict';
-  var Portal = window.GESPortal, esc = Portal.esc;
+  var Portal = window.GESPortal, ACTIONS = window.GESShell.ACTIONS, esc = Portal.esc;
   var box = document.getElementById('summary');
   var APP = {
     camp: { name: 'Camp Management', color: '#1d4ed8', path: '/camp/' },
@@ -309,18 +219,6 @@
     manpower: { name: 'Manpower', color: '#059669', path: '/manpower/' },
     duty: { name: 'Duty Board', color: '#7c3aed', path: '/duty/' }
   };
-  var ACTION = {
-    'login': 'signed in', 'login-failed': 'failed sign-in', 'login-disabled': 'sign-in blocked (account disabled)', 'logout': 'signed out',
-    'change-password': 'changed own password', 'user-create': 'created a user', 'user-update': 'changed a user', 'user-delete': 'deleted a user',
-    'change-denied': 'change blocked', 'change-conflict': 'change partly lost', 'import': 'imported data', 'export': 'downloaded data',
-    'backup-create': 'made a backup', 'backup-download': 'downloaded a backup', 'file-upload': 'uploaded a file',
-    'camp-add': 'added a camp', 'camp-delete': 'deleted a camp', 'camp-restore': 'restored a camp',
-    'dining-release': 'let people in again (dining)', 'dining-import': 'imported dining backups', 'dining-backup': 'downloaded a dining backup',
-    'dining-export': 'downloaded dining records', 'emergency-admin': 'emergency admin account reset', 'reset-admin': 'admin reset (server console)',
-    'create-first-admin': 'first admin created'
-  };
-  var BAD = { 'login-failed': 1, 'login-disabled': 1, 'change-denied': 1, 'change-conflict': 1 };
-  var GOOD = { 'login': 1 };
   var fmtTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   var fmtDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   var fmtShort = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short' });
@@ -338,16 +236,16 @@
     var out = [], p = s.portal;
     (s.hiddenBlocks || []).forEach(function (h) {
       out.push({ lvl: 'red', html: '<b>' + num(h.blocks) + ' block' + (h.blocks > 1 ? 's' : '') + ' (' + num(h.beds) + ' beds, ' + num(h.occupied) + ' occupied)</b> belong to the camp "' + esc(h.name) + '", which is ' +
-        (h.deletedCampId ? 'deleted' : 'not in the camp list') + ': nobody can see them in Camp Management.', href: '/admin', go: h.deletedCampId ? 'Restore the camp →' : 'Check camps →' });
+        (h.deletedCampId ? 'deleted' : 'not in the camp list') + ': nobody can see them in Camp Management.', href: '/admin#camps', go: h.deletedCampId ? 'Restore the camp →' : 'Check camps →' });
     });
-    if (p.failedLogins) out.push({ lvl: 'red', html: '<b>' + num(p.failedLogins) + ' failed sign-in' + (p.failedLogins > 1 ? 's' : '') + '</b> in the last 24 hours.', href: '/admin', go: 'Activity log →' });
-    if (p.blockedChanges) out.push({ lvl: 'amber', html: '<b>' + num(p.blockedChanges) + ' change' + (p.blockedChanges > 1 ? 's were' : ' was') + ' blocked</b> by the permission rules in the last 24 hours.', href: '/admin', go: 'Activity log →' });
+    if (p.failedLogins) out.push({ lvl: 'red', html: '<b>' + num(p.failedLogins) + ' failed sign-in' + (p.failedLogins > 1 ? 's' : '') + '</b> in the last 24 hours.', href: '/admin#activity', go: 'Activity log →' });
+    if (p.blockedChanges) out.push({ lvl: 'amber', html: '<b>' + num(p.blockedChanges) + ' change' + (p.blockedChanges > 1 ? 's were' : ' was') + ' blocked</b> by the permission rules in the last 24 hours.', href: '/admin#activity', go: 'Activity log →' });
     s.camps.forEach(function (c) {
       if (c.camp && c.camp.pendingApprovals) out.push({ lvl: 'amber', html: '<b>' + c.camp.pendingApprovals + ' Camp Management request' + (c.camp.pendingApprovals > 1 ? 's' : '') + '</b> waiting for approval · ' + esc(c.name) + '.', href: link('camp', c.id), go: 'Review →' });
       if (c.costing && c.costing.pendingRequests) out.push({ lvl: 'amber', html: '<b>' + c.costing.pendingRequests + ' Costing change request' + (c.costing.pendingRequests > 1 ? 's' : '') + '</b> waiting · ' + esc(c.name) + '.', href: link('costing', c.id), go: 'Review →' });
       if (c.costing && c.costing.yesterday === 'in progress') out.push({ lvl: 'amber', html: '<b>Yesterday\'s Costing entry is not confirmed</b> · ' + esc(c.name) + '.', href: link('costing', c.id), go: 'Open →' });
     });
-    if (p.tempPasswords) out.push({ lvl: 'amber', html: '<b>' + p.tempPasswords + ' account' + (p.tempPasswords > 1 ? 's have' : ' has') + ' not signed in yet</b> (still on the temporary password).', href: '/admin', go: 'Users →' });
+    if (p.tempPasswords) out.push({ lvl: 'amber', html: '<b>' + p.tempPasswords + ' account' + (p.tempPasswords > 1 ? 's have' : ' has') + ' not signed in yet</b> (still on the temporary password).', href: '/admin#users', go: 'Users →' });
     if (!out.length) out.push({ lvl: 'green', html: '<b>All clear</b> — nothing needs your attention right now.' });
     return out.map(function (a) {
       var tag = a.href ? 'a' : 'div';
@@ -414,10 +312,10 @@
   }
 
   function activity(s) {
-    return '<div class="act"><div class="act-h">🕘 Latest activity<a href="/admin">Full activity log →</a></div><table>' +
+    return '<div class="act"><div class="act-h">🕘 Latest activity<a href="/admin#activity">Full activity log →</a></div><table>' +
       (s.recent.map(function (a) {
         return '<tr><td class="t">' + esc(fmtShort.format(new Date(a.at))) + ' ' + esc(fmtTime.format(new Date(a.at))) + '</td>' +
-          '<td><span class="ev' + (BAD[a.action] ? ' bad' : GOOD[a.action] ? ' good' : '') + '"></span><b>' + esc(a.username || 'system') + '</b> ' + esc(ACTION[a.action] || a.action) + '</td>' +
+          '<td><span class="ev' + ((ACTIONS[a.action] || [])[1] === 'security' ? ' bad' : a.action === 'login' ? ' good' : '') + '"></span><b>' + esc(a.username || 'system') + '</b> ' + esc((ACTIONS[a.action] || [a.action])[0]) + '</td>' +
           '<td class="app">' + esc(appLabel(s, a.appId)) + '</td></tr>';
       }).join('') || '<tr><td>No activity yet.</td></tr>') + '</table></div>';
   }
