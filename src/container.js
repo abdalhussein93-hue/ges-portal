@@ -30,7 +30,7 @@ async function createContainer(config, { log = console.log, migrate: runMigratio
   const files = new FilesRepository(db);
   const documentsRepo = new DocumentsRepository(db);
   const auth = new AuthService({ users, sessions, audit, config });
-  const userAdmin = new UserAdminService({ users, sessions, audit, appIds: apps.ids(), scopedAppIds: apps.list().filter(a => a.scoped).map(a => a.id) });
+  const userAdmin = new UserAdminService({ users, sessions, audit, appRoles: Object.fromEntries(apps.list().map(a => [a.id, Object.keys(a.roles)])), scopedAppIds: apps.list().filter(a => a.scoped).map(a => a.id) });
   const documents = new DocumentService({ db, documents: documentsRepo, apps, config, log });
   const live = new LiveHub();
   const dining = new DiningService({ scans: new DiningScansRepository(db), documents, live, audit });

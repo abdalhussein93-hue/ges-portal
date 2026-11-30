@@ -39,6 +39,15 @@ test('summary: Daily Costing today - not started, in progress, confirmed', () =>
   doc.dayLocks['2026-11-28'] = { by: 'Head Cook' };
   r = S.costingNumbers(doc, '2026-11-28');
   assert.deepEqual([r.today, r.confirmedBy], ['confirmed', 'Head Cook']);
+  // days sent to the Chef, whatever the month
+  doc.dayReviews = { '2026-11-27': { status: 'submitted' }, '2026-10-30': { status: 'submitted' }, '2026-11-26': { status: 'returned' }, '2026-11-28': { status: 'submitted' } };
+  r = S.costingNumbers(doc, '2026-11-28');
+  assert.deepEqual([r.today, r.yesterday, r.waitingChef, r.lateChef], ['confirmed', 'waiting', 2, 2], 'a confirmed day is not waiting');
+  assert.equal(S.costingStatus(doc, '2026-11-26'), 'returned');
+  delete doc.dayLocks['2026-11-28'];
+  r = S.costingNumbers(doc, '2026-11-28');
+  assert.deepEqual([r.today, r.waitingChef, r.lateChef], ['waiting', 3, 2], 'today is not late');
+  doc.dayLocks['2026-11-28'] = {};
   doc.months['2026-11'].cons = { '05': { i1: { g: 1 } } };
   assert.equal(S.costingNumbers(doc, '2026-11-05').itemsToday, 1, 'day keys may be padded');
 });

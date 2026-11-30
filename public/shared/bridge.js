@@ -6,6 +6,7 @@
  *     getLive:     function () { return liveDataObject; },   // LIVE mode: others' changes are applied in place
  *     applyLive:   function (ops) { ... },                    //   (Costing)
  *     rerender:    function () { ... },
+ *     onAdded:     function (ops) { ... },                    // optional: the server added records to our save
  *     isBusy:      function () { return true while the user is typing / a form is open; },
  *     events:      { name: function (data) { ... } }          // optional: other live events of this app
  *   });
@@ -120,7 +121,11 @@
           setConnected(true);
           if (r.reload) {
             if (r.conflicts) alert('Someone else changed or deleted the same record at the same moment, so part of your last change could not be saved.\n\nThe page will now reload with the latest data. Please check your last change.');
-            return reloadPage('The data was updated on the server.');
+            P.apply(s.known, ops); // saved: anything typed meanwhile is sent next, then the page reloads
+            s.rev = r.rev;
+            reloadPage('The data was updated on the server.');
+            done();
+            return;
           }
           var others = r.missed || [];
           if (live && others.length) {
@@ -128,7 +133,13 @@
             adapter.applyLive(ops); // ours were applied last on the server, so ours win here too
           }
           P.apply(s.known, ops);
+          var added = r.added || []; // records the server added to this change (e.g. who changed what)
+          if (added.length) {
+            if (live) adapter.applyLive(added);
+            P.apply(s.known, added);
+          }
           s.rev = r.rev;
+          if (added.length && adapter.onAdded) adapter.onAdded(added);
           if (others.length) { if (live) rerender(); else markStale(others); showUpdatedBy(others); }
           done();
         })
@@ -136,11 +147,16 @@
           if (e && e.status === 401) { s.busy = false; return; }
           if (e && e.data && e.data.denied) {
             alert('This change was NOT saved.\n\n' + e.message + '\n\nThe page will reload with the latest saved data.');
-            return reloadPage('');
+            s.pendingWanted = false; // it contains the refused change too
+            s.pendingDoc = null;
+            reloadPage('');
+            done();
+            return;
           }
           if (e && (e.status === 400 || e.status === 409 || e.status === 413)) {
             alert('This change was NOT saved: ' + e.message);
             s.busy = false;
+            if (s.reloading) location.reload();
             return;
           }
           // network or server problem: keep the change and try again
@@ -156,7 +172,10 @@
     function done() {
       s.busy = false;
       if (s.pendingWanted) run();
-      else { flushWaiters(); if (s.stale) maybeReload(); }
+      else {
+        flushWaiters();
+        if (s.reloading) location.reload(); else if (s.stale) maybeReload();
+      }
     }
 
     var waiters = [];
@@ -182,7 +201,7 @@
         }
         setConnected(true);
       }).catch(function (e) { if (!e || !e.status) setConnected(false); })
-        .then(function () { s.busy = false; if (s.pendingWanted) run(); });
+        .then(done);
     }
 
     var renderTimer = null;
@@ -219,11 +238,11 @@
       if (idle && !busyUi && !s.busy && !s.pendingWanted) { reloadPage(''); return; }
       setTimeout(maybeReload, 2000);
     }
+    /** Reloads now, or as soon as nothing is being saved (see done()). */
     function reloadPage(message) {
       if (s.reloading) return;
       s.reloading = true;
       if (message) Portal.notice('reload', message + ' Reloading...', { kind: 'info' });
-      engine.flush().then(function () { location.reload(); });
       if (!s.busy && !s.pendingWanted) location.reload();
     }
 

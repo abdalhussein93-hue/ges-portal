@@ -17,7 +17,8 @@
     activity: ['Activity log', 'Sign-ins, account changes, blocked changes, imports and downloads.']
   };
   var FIRST_CAMP = 'gv';
-  var ROLES = [['', 'No access'], ['viewer', 'Viewer'], ['operator', 'Operator'], ['admin', 'Admin']];
+  /** The choices for a person in one system: [['', 'No access'], ['viewer', 'Viewer'], ...] */
+  function rolesOf(a) { return [['', 'No access']].concat(a.roles.map(function (r) { return [r, Portal.roleLabel(a.id, r)]; })); }
   var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining' };
   /** What each role can do in each system (shown while choosing, and in the guide). */
   var CAN = {
@@ -29,8 +30,9 @@
     manpower: { viewer: 'Sees the staff list and reports.', operator: 'Adds and changes staff, leave and timesheets.', admin: 'Everything in Manpower.' },
     costing: {
       viewer: 'Sees stock, consumption and reports.',
-      operator: 'Enters and confirms days. Changes to a confirmed day go to an Admin.',
-      admin: 'Everything: approves change requests, unlocks and clears days.'
+      operator: 'Enters each day and sends it to the Chef; cannot confirm it. Also changes items, prices, budgets and settings.',
+      chef: 'Changes the amounts of days waiting for approval, then confirms or returns them. Changes nothing else.',
+      admin: 'Everything: confirms, returns, changes and unlocks days, and decides change requests.'
     },
     duty: { viewer: 'Sees the departments ticked below.', operator: 'Manages the departments ticked below.', admin: 'Manages every department.' },
     dining: { viewer: 'Sees records and meal reports.', operator: 'Gate guard: scans cards.', admin: 'Everything: people, cards, settings, reports and backups.' }
@@ -157,8 +159,10 @@
       html: '<table class="guide"><thead><tr><th>System</th><th>Viewer</th><th>Operator</th><th>Admin</th></tr></thead><tbody>' +
         S.apps.map(function (a) {
           var c = CAN[a.id] || {};
+          function text(r) { return esc((c[r] || '—').replace('ticked below', 'ticked for them')); }
           return '<tr><th scope="row">' + esc(Shell.SHORT[a.id] || a.name) + '</th>' + ['viewer', 'operator', 'admin'].map(function (r) {
-            return '<td data-l="' + Portal.ROLE_LABEL[r] + '">' + esc((c[r] || '—').replace('ticked below', 'ticked for them')) + '</td>';
+            if (r !== 'operator' || a.roles.indexOf('chef') < 0) return '<td data-l="' + Portal.ROLE_LABEL[r] + '">' + text(r) + '</td>';
+            return '<td data-l="' + Portal.ROLE_LABEL[r] + '">' + ['operator', 'chef'].map(function (x) { return '<p><b>' + esc(Portal.roleLabel(a.id, x)) + ':</b> ' + text(x) + '</p>'; }).join('') + '</td>';
           }).join('') + '</tr>';
         }).join('') + '</tbody></table>' +
         '<p style="margin-top:12px">A person only sees the camps ticked for them, and has the same role in all of those camps. ' +
@@ -246,7 +250,7 @@
     var camps = activeCamps(u);
     var bad = problems(u);
     var roles = S.apps.filter(function (a) { return u.apps[a.id]; }).map(function (a) {
-      return '<span class="chip r-' + esc(u.apps[a.id]) + '" title="' + esc(a.name) + '">' + icon(a.id) + esc(TINY[a.id] || a.name) + ' · ' + Portal.ROLE_LABEL[u.apps[a.id]] + '</span>';
+      return '<span class="chip r-' + esc(u.apps[a.id]) + '" title="' + esc(a.name) + '">' + icon(a.id) + esc(TINY[a.id] || a.name) + ' · ' + esc(Portal.roleLabel(a.id, u.apps[a.id])) + '</span>';
     }).join('');
     return '<tr data-u="' + esc(u.username) + '">' +
       '<td><div class="person">' + avatar(u) + '<div><b>' + esc(u.name || u.username) + (u.username === S.me.username ? ' (you)' : '') + '</b><small>' + esc(u.username) + '</small></div></div></td>' +
@@ -344,7 +348,7 @@
           S.apps.map(function (a) {
             var role = roles[a.id] || '';
             return '<div class="sys" data-app="' + esc(a.id) + '" role="radiogroup" aria-label="' + esc(a.name) + '"><span class="ico" style="--c:' + esc(a.color) + '">' + icon(a.id) + '</span>' +
-              '<b>' + esc(a.name) + '<small></small></b><div class="seg">' + ROLES.map(function (r) {
+              '<b>' + esc(a.name) + '<small></small></b><div class="seg' + (a.roles.length > 3 ? ' five' : '') + '">' + rolesOf(a).map(function (r) {
                 return '<label class="s-' + (r[0] || 'none') + '"><input type="radio" name="role-' + esc(a.id) + '" value="' + r[0] + '"' + (r[0] === role ? ' checked' : '') + '><span>' + r[1] + '</span></label>';
               }).join('') + '</div>' + (a.id === 'duty' ? deptBox(u ? userDepts(u) : []) : '') + '</div>';
           }).join('') + '<div class="note warn" id="accessNote" hidden></div></section>' +
@@ -707,7 +711,7 @@
     var d = a.details || {};
     switch (a.action) {
       case 'user-create': return d.target + (d.isAdmin ? ' (portal admin)' : '') +
-        (!d.isAdmin && d.apps && Object.keys(d.apps).length ? ': ' + Object.keys(d.apps).map(function (k) { return (Shell.SHORT[k] || k) + ' ' + (Portal.ROLE_LABEL[d.apps[k]] || d.apps[k]); }).join(', ') : '');
+        (!d.isAdmin && d.apps && Object.keys(d.apps).length ? ': ' + Object.keys(d.apps).map(function (k) { return (Shell.SHORT[k] || k) + ' ' + Portal.roleLabel(k, d.apps[k]); }).join(', ') : '');
       case 'user-update': return d.target + ((d.changed || []).length ? ': ' + d.changed.map(function (k) { return CHANGED[k] || k; }).join(', ') : '');
       case 'change-denied': return d.reason || '';
       case 'change-conflict': return plural(d.lost || 0, 'change') + ' could not be saved';

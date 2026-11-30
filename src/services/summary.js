@@ -9,6 +9,7 @@
 const Camps = require('../domain/camps');
 const Scope = require('../domain/camp-scope');
 const Dining = require('../domain/dining');
+const { dayState } = require('../domain/apps/costing');
 
 const ATTENTION = { 'login-failed': 'failedLogins', 'login-disabled': 'failedLogins', 'change-denied': 'blockedChanges', 'change-conflict': 'conflicts' };
 const RECENT = 12;
@@ -181,10 +182,12 @@ function lastDays(day, count) {
   return out;
 }
 
-/** Is a day's Daily Costing entry confirmed (locked), in progress (has figures) or not started? */
+/** A day's Daily Costing entry: confirmed, waiting (for the Chef), returned, in progress (has figures) or not started. */
 function costingStatus(doc, day) {
-  const locks = isObj(doc.dayLocks) ? doc.dayLocks : {};
-  return locks[day] ? 'confirmed' : itemsEntered(doc, day) ? 'in progress' : 'not started';
+  const state = dayState(doc, day);
+  if (state === 'submitted') return 'waiting';
+  if (state !== 'open') return state;
+  return itemsEntered(doc, day) ? 'in progress' : 'not started';
 }
 
 /** Daily Costing: today's and yesterday's entry, change requests waiting, last confirmed day. */
@@ -193,12 +196,15 @@ function costingNumbers(doc, day) {
   const locks = isObj(doc.dayLocks) ? doc.dayLocks : {};
   const lockedDays = Object.keys(locks).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
   const today = locks[day];
+  const waiting = Object.keys(isObj(doc.dayReviews) ? doc.dayReviews : {}).filter(k => dayState(doc, k) === 'submitted');
   return {
     today: costingStatus(doc, day),
     yesterday: costingStatus(doc, previousDay(day)),
     confirmedBy: today ? today.by || today.byUser || '' : '',
     itemsToday: itemsEntered(doc, day),
     pendingRequests: (Array.isArray(doc.dayRequests) ? doc.dayRequests : []).filter(r => r && r.status === 'pending').length,
+    waitingChef: waiting.length,
+    lateChef: waiting.filter(k => k < day).length, // from yesterday or earlier
     lastConfirmed: lockedDays.length ? lockedDays[lockedDays.length - 1] : null,
   };
 }

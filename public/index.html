@@ -25,7 +25,7 @@
   .card p{margin:0;color:var(--muted);line-height:1.5;flex:1}
   .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
   .chip{padding:3px 9px;border-radius:999px;font-weight:700;font-size:11.5px}
-  .r-admin{background:#fee2e2;color:#b91c1c}.r-operator{background:#dcfce7;color:#15803d}.r-viewer{background:#e0e7ff;color:#3730a3}
+  .r-admin{background:#fee2e2;color:#b91c1c}.r-operator{background:#dcfce7;color:#15803d}.r-viewer{background:#e0e7ff;color:#3730a3}.r-chef{background:#fef3c7;color:#92400e}
   .online{color:var(--muted);display:flex;align-items:center;gap:5px}
   .online i{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block}
   .open{margin-left:auto;font-weight:700;color:var(--c)}
@@ -101,7 +101,7 @@
       '<p>' + esc(a.description) + '</p>' +
       (a.role && a.scope ? '<div class="meta" style="color:var(--text)">🏷 ' + esc(a.scope) + '</div>' : '') +
       '<div class="meta">' +
-        (a.role ? '<span class="chip r-' + esc(a.role) + '">' + Portal.ROLE_LABEL[a.role] + '</span>' : '<span class="chip" style="background:#f1f5f9;color:#64748b">No access</span>') +
+        (a.role ? '<span class="chip r-' + esc(a.role) + '">' + esc(Portal.roleLabel(a.id, a.role)) + '</span>' : '<span class="chip" style="background:#f1f5f9;color:#64748b">No access</span>') +
         (a.online ? '<span class="online"><i></i>' + a.online + ' online</span>' : '') +
         '<span class="open">' + (a.role ? 'Open →' : 'Ask an admin') + '</span>' +
       '</div></' + tag + '>';

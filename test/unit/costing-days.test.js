@@ -19,13 +19,16 @@ function doc() {
 }
 const check = (role, op, user = oper, d = doc()) => costing.checkPermission(role, op, { doc: d, user });
 
-test('costing days: an Operator cannot change a confirmed day, in any way', () => {
+test('costing days: a Store Keeper cannot change a confirmed day, in any way', () => {
   assert.match(check('operator', { o: 's', p: ['months', '2026-11', 'cons', '5', 'i0', 'g_sen'], v: 9 }), /Day 5\/11\/2026 is confirmed/);
   assert.match(check('operator', { o: 'd', p: ['months', '2026-11', 'received', '5', 'i0'] }), /confirmed/);
   assert.match(check('operator', { o: 's', p: ['months', '2026-11', 'cons', '05'], v: {} }), /confirmed/, 'padded day key');
   assert.match(check('operator', { o: 'd', p: ['months', '2026-11', 'cons'] }), /confirmed/, 'whole section');
   assert.match(check('operator', { o: 's', p: ['months', '2026-11'], v: { cons: {}, received: { 5: { i0: 10 } } } }), /confirmed/, 'whole month');
   assert.match(check('operator', { o: 's', p: ['months'], v: {} }), /confirmed/, 'all months');
+  assert.match(check('operator', { o: 's', p: ['months', '2026-11', 'cons', '005'], v: {} }), /confirmed/, 'odd day key');
+  const twice = doc().months['2026-11']; twice.cons['05'] = { i0: { g_sen: 100 } };
+  assert.match(check('operator', { o: 's', p: ['months', '2026-11'], v: twice }), /confirmed/, 'the same day added a second time');
 });
 
 test('costing days: other days and other figures stay open', () => {
@@ -43,18 +46,16 @@ test('costing days: other days and other figures stay open', () => {
   assert.equal(check('operator', { o: 'd', p: ['months', '2026-11'] }, oper, open), null);
 });
 
-test('costing days: Operators confirm days but cannot unlock them; Admins can do both', () => {
-  assert.equal(check('operator', { o: 's', p: ['dayLocks', '2026-11-06'], v: {} }), null);
-  assert.match(check('operator', { o: 's', p: ['dayLocks', '2026-11-05'], v: {} }), /unlock or change/);
-  assert.match(check('operator', { o: 'd', p: ['dayLocks', '2026-11-05'] }), /unlock or change/);
-  assert.match(check('operator', { o: 's', p: ['dayLocks'], v: {} }), /unlock or change/);
-  assert.match(check('operator', { o: 's', p: ['dayLocks', 'tomorrow'], v: {} }), /unlock or change/);
-  assert.equal(check('operator', { o: 's', p: ['dayLocks'], v: { '2026-11-05': LOCK, '2026-11-06': {} } }), null);
+test('costing days: a Store Keeper never confirms or unlocks; an Admin can do both', () => {
+  for (const op of [{ o: 's', p: ['dayLocks', '2026-11-06'], v: {} }, { o: 's', p: ['dayLocks', '2026-11-05'], v: {} }, { o: 'd', p: ['dayLocks', '2026-11-05'] },
+    { o: 's', p: ['dayLocks'], v: { '2026-11-05': LOCK, '2026-11-06': {} } }]) {
+    assert.match(check('operator', op), /Only the Executive Chef or an Admin/);
+  }
+  assert.equal(check('admin', { o: 's', p: ['dayLocks', '2026-11-06'], v: {} }, admin), null);
   assert.equal(check('admin', { o: 'd', p: ['dayLocks', '2026-11-05'] }, admin), null);
   assert.equal(check('admin', { o: 's', p: ['months', '2026-11', 'cons', '5', 'i0', 'g_sen'], v: 9 }, admin), null);
   assert.match(check('viewer', { o: 's', p: ['dayLocks', '2026-11-06'], v: {} }), /only view/);
 });
-
 test('costing days: change requests', () => {
   const ok = { id: 'r2', day: '2026-11-05', changes: [{ s: 'cons', i: 'i0', g: 'g_sen', to: 5 }, { s: 'received', i: 'i0', to: 0 }] };
   assert.equal(check('operator', { o: 'ai', p: ['dayRequests'], v: ok }), null);
@@ -80,12 +81,12 @@ test('costing days: change requests', () => {
 test('costing days: the server writes who, when and the current figures', () => {
   const d = doc();
   const at = new Date().toISOString();
-  let r = costing.prepareOps('operator', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: { by: 'Someone else', byUser: 'x', at } }], d);
+  let r = costing.prepareOps('chef', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: { by: 'Someone else', byUser: 'x', at } }], d);
   assert.deepEqual(r.ops[0].v, { by: 'Cook One', byUser: 'cook', at });
   assert.equal(r.changed, true);
-  r = costing.prepareOps('operator', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: { by: 'Cook One', byUser: 'cook', at } }], d);
+  r = costing.prepareOps('chef', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: { by: 'Cook One', byUser: 'cook', at } }], d);
   assert.equal(r.changed, false, 'what a correct browser sends is kept as is');
-  r = costing.prepareOps('operator', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: { by: 'Cook One', byUser: 'cook', at: '2020-01-01T00:00:00.000Z' } }], d);
+  r = costing.prepareOps('chef', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: { by: 'Cook One', byUser: 'cook', at: '2020-01-01T00:00:00.000Z' } }], d);
   assert.notEqual(r.ops[0].v.at, '2020-01-01T00:00:00.000Z', 'a wrong clock is replaced');
 
   r = costing.prepareOps('operator', oper, [{ o: 'ai', p: ['dayRequests'], v: {
@@ -100,10 +101,11 @@ test('costing days: the server writes who, when and the current figures', () => 
 
   // data saved before this feature: the sections are created first
   const old = doc(); delete old.dayLocks; delete old.dayRequests;
-  r = costing.prepareOps('operator', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: {} }], old);
+  r = costing.prepareOps('chef', oper, [{ o: 's', p: ['dayLocks', '2026-11-06'], v: {} }], old);
   assert.deepEqual(r.ops[0], { o: 's', p: ['dayLocks'], v: {} });
   assert.deepEqual(costing.filterDoc(old).dayRequests, []);
   assert.deepEqual(costing.filterDoc(old).dayLocks, {});
+  assert.deepEqual(costing.filterDoc(old).dayReviews, {});
 });
 
 test('costing days: an approved request always reaches the figures', () => {

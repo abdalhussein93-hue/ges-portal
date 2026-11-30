@@ -1,22 +1,28 @@
 /*
- * Daily Costing: confirming a day's entry, and change requests for confirmed days.
+ * Daily Costing: approving each day's entry, and change requests for confirmed days.
  *
- *  - An Operator (or Admin) clicks "Confirm day" when the day's entry is finished.
- *  - A confirmed day is locked for Operators. To change it they click "Request a change",
- *    edit the figures in a draft (nothing is saved), and send it to the Admin with a reason.
- *  - An Admin approves (the figures are written into the day) or rejects each request, can
- *    still edit a confirmed day directly, and can unlock it.
- * The server enforces all of this (src/domain/apps/costing.js); this file is the screen part.
- * Loaded in <head> after costing-bridge.js; it wraps a few of the app's own functions once the
- * app's script has run.
- */
-(function () {
+ *  - The Store Keeper (role "operator") enters a day and clicks "Send to Chef": its amounts are then
+ *    locked for them.
+ *  - The Executive Chef changes any amount (the server records each change), then clicks
+ *    "Approve & confirm", or returns the day to the Store Keeper with a reason.
+ *  - A confirmed day is locked for both. To change it they click "Request a change", edit the
+ *    amounts in a draft (nothing is saved), and send it to the Admin with a reason.
+ *  - An Admin can do all of this, edits confirmed days directly, unlocks days, and approves (the
+ *    amounts are written into the day) or rejects each request.
+ * The server enforces all of this and writes the history (src/domain/apps/costing.js); this file is
+ * the screen part. Loaded in <head> after costing-bridge.js; it wraps a few of the app's own
+ * functions once the app's script has run.
+ */(function () {
   'use strict';
   /* global db, state, render, save, showModal, closeModal, toast, esc, item, priceFor, dayKey, monthLabel, ensureMonth */
   var me = null, role = null;
   var ORIG = {};
   var draft = null;          // {mk, day, cons:{item:{group:qty}}, received:{item:qty}} while requesting a change
-  var lastStatus = null;     // request id -> status, to tell people about news
+  var lastStatus = null;     // request id -> status, and lastDays: day -> status, to tell people about news
+  var lastDays = null;
+  var shown = { key: '', round: undefined }; // the day and round whose amounts are on the screen
+  // screens where the Chef could only change things they may not change
+  var NOT_FOR_CHEF = ['items', 'prices', 'mandays', 'budget', 'settings'];
 
   function pad(d) { return String(d).padStart(2, '0'); }
   function keyOf(mk, day) { return mk + '-' + pad(day); }
@@ -26,7 +32,35 @@
   function requests() { return db && Array.isArray(db.dayRequests) ? db.dayRequests : []; }
   function lockOf(mk, day) { return locks()[keyOf(mk, day)] || null; }
   function isAdmin() { return role === 'admin'; }
-  function canEdit() { return role === 'admin' || role === 'operator'; }
+  function isChef() { return role === 'chef'; }
+  function canEdit() { return role === 'admin' || role === 'operator' || role === 'chef'; }
+  function canRequest() { return role === 'operator' || role === 'chef'; }
+  function canApprove() { return role === 'admin' || role === 'chef'; }
+  function reviews() { return db && isObj(db.dayReviews) ? db.dayReviews : {}; }
+  function reviewOf(key) { return isObj(reviews()[key]) ? reviews()[key] : null; }
+  /** 'open', 'submitted' (waiting for the Chef), 'returned' or 'confirmed' - the same as the server's dayState(). */
+  function stateOf(key) {
+    if (locks()[key]) return 'confirmed';
+    var r = reviewOf(key);
+    return r && (r.status === 'submitted' || r.status === 'returned') ? r.status : 'open';
+  }
+  function daysWith(status) { return Object.keys(reviews()).filter(function (k) { return stateOf(k) === status; }).sort(); }
+  function lastLog(r, what) {
+    var list = (r && Array.isArray(r.log) ? r.log : []).filter(function (x) { return x.what === what; });
+    return list[list.length - 1] || null;
+  }
+  function byWhen(x) { return x ? 'by ' + esc(x.by || '') + ' · ' + esc(when(x.at)) : ''; }
+  /** One line for each amount changed in a round: what was sent, what it is now, and who changed it last. */
+  function roundEdits(r, round) {
+    var by = {}, order = [];
+    (r && Array.isArray(r.edits) ? r.edits : []).forEach(function (e) {
+      if (e.round !== round) return;
+      var id = JSON.stringify([e.s, e.i, e.g || '']);
+      if (!by[id]) { by[id] = { s: e.s, i: e.i, g: e.g, from: e.from }; order.push(id); }
+      by[id].to = e.to; by[id].by = e.by; by[id].at = e.at;
+    });
+    return order.map(function (id) { return by[id]; }).filter(function (e) { return e.from !== e.to; });
+  }
   function who() { return me ? (me.name || me.username) : ''; }
   function inDraft(mk, day) { return !!draft && draft.mk === mk && String(draft.day) === String(day); }
   function dayIn(section, dd) {
@@ -55,10 +89,9 @@
     var m = (db.months || {})[state.month] || {};
     var dd = pad(state.day);
     var cons = clone(dayIn(m.cons, dd)) || {}, received = clone(dayIn(m.received, dd)) || {};
-    // base: the figures when the draft started; only cells the Operator changes from these are sent
+    // base: the figures when the draft started; only cells the person changes from these are sent
     draft = { mk: state.month, day: String(state.day), cons: cons, received: received, base: { cons: clone(cons), received: clone(received) } };
-    ORIG.drawDaily();
-    afterDraw();
+    window.drawDaily();
     toast('Change request: edit the figures, then send it to the Admin', 'ok');
   }
   function dropDraft(say) {
@@ -68,9 +101,9 @@
   }
 
   /**
-   * The cells the Operator changed in the draft, in the format the server checks.
+   * The cells the person changed in the draft, in the format the server checks.
    * "from" is the figure saved now (it may have changed since the draft started, e.g. an Admin
-   * approved another request); cells the Operator did not touch are never sent.
+   * approved another request); cells the person did not touch are never sent.
    */
   function draftChanges() {
     var m = (db.months || {})[draft.mk] || {};
@@ -120,7 +153,8 @@
     var g = (db.groups || []).find(function (x) { return x.id === id; });
     return g ? g.name : id;
   }
-  function changesTable(req, liveFrom) {
+  /** who: the amounts the Chef or an Admin changed while the day was waiting (shows who changed each one) */
+  function changesTable(req, liveFrom, who) {
     var m = (db.months || {})[req.day.slice(0, 7)] || {};
     var dd = req.day.slice(8);
     var total = 0;
@@ -134,10 +168,11 @@
         '<td>' + (c.s === 'received' ? '<span class="dr-recv">Received</span>' : esc(groupName(c.g))) + '</td>' +
         '<td class="t-r">' + qty(c.from) + (changedSince ? ' <span class="dr-warn" title="Now ' + qty(nowVal) + '">⚠ now ' + qty(nowVal) + '</span>' : '') + '</td>' +
         '<td class="t-r"><b>' + qty(c.to) + '</b></td>' +
-        '<td class="t-r ' + (c.to > c.from ? 'dr-up' : 'dr-down') + '">' + (c.to > c.from ? '+' : '') + qty(c.to - c.from) + '</td></tr>';
+        '<td class="t-r ' + (c.to > c.from ? 'dr-up' : 'dr-down') + '">' + (c.to > c.from ? '+' : '') + qty(c.to - c.from) + '</td>' +
+        (who ? '<td>' + esc(c.by || '') + '<br><span class="dr-ref">' + esc(when(c.at)) + '</span></td>' : '') + '</tr>';
     }).join('');
-    return '<table class="mini dr-table"><thead><tr><th>Item</th><th>Group</th><th class="t-r">Was</th><th class="t-r">New</th><th class="t-r">Diff</th></tr></thead><tbody>' + rows + '</tbody>' +
-      '<tfoot><tr class="tot"><td colspan="4" class="t-r">Consumption cost impact</td><td class="t-r"><b>' + (total > 0 ? '+' : '') + money2(total) + '</b></td></tr></tfoot></table>';
+    return '<table class="mini dr-table"><thead><tr><th>Item</th><th>Group</th><th class="t-r">' + (who ? 'Sent' : 'Was') + '</th><th class="t-r">' + (who ? 'Changed to' : 'New') + '</th><th class="t-r">Diff</th>' + (who ? '<th>Changed by</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody>' +
+      '<tfoot><tr class="tot"><td colspan="4" class="t-r">Consumption cost impact</td><td class="t-r"><b>' + (total > 0 ? '+' : '') + money2(total) + '</b></td>' + (who ? '<td></td>' : '') + '</tr></tfoot></table>';
   }
   function currentValue(month, c, dd) {
     var day = dayIn(month[c.s], dd);
@@ -147,8 +182,14 @@
   }
 
   /* ------------------------------------------------------------------ actions */
-  function confirmDay() {
-    var mk = state.month, day = state.day;
+  /** Are the amounts on the screen those of the round that is waiting now? */
+  function upToDate() {
+    var key = keyOf(state.month, state.day), r = reviewOf(key);
+    return shown.key === key && (stateOf(key) !== 'submitted' || shown.round === r.round);
+  }
+
+  /** The totals of a day, shown before it is sent or confirmed. */
+  function daySummary(mk, day) {
     var m = (db.months || {})[mk] || {};
     var dd = pad(day);
     var cons = dayIn(m.cons, dd) || {}, recv = dayIn(m.received, dd) || {};
@@ -158,35 +199,127 @@
       Object.keys(cons[i] || {}).forEach(function (g) { var q = Number(cons[i][g]) || 0; if (q) { lines++; if (it) cost += q * priceFor(it, dayKey(mk, day)); } });
     });
     var recvLines = Object.keys(recv).filter(function (i) { return Number(recv[i]); }).length;
-    showModal('<h3>Confirm ' + esc(niceDay(keyOf(mk, day))) + '?</h3>' +
-      '<div class="msub">Confirm when the entry for this day is complete and correct.</div>' +
-      '<div class="body"><div class="dr-sum"><div><b>' + lines + '</b><span>consumption entries</span></div><div><b>' + money2(cost) + '</b><span>consumption cost</span></div><div><b>' + recvLines + '</b><span>items received</span></div></div>' +
-      (lines || recvLines ? '' : '<p class="dr-note warn">⚠ Nothing is recorded for this day.</p>') +
-      '<p class="dr-note">After confirming, ' + (isAdmin() ? 'Operators can no longer change this day. Changes they need are sent to an Admin for approval.' : 'you can no longer change this day yourself. If something needs correcting, use <b>Request a change</b> and an Admin will approve it.') + '</p></div>' +
-      '<div class="actions"><button class="btn ghost" id="drCancel">Cancel</button><button class="btn primary" id="drDoConfirm">✔ Confirm day</button></div>');
+    return '<div class="dr-sum"><div><b>' + lines + '</b><span>consumption entries</span></div><div><b>' + money2(cost) + '</b><span>consumption cost</span></div><div><b>' + recvLines + '</b><span>items received</span></div></div>' +
+      (lines || recvLines ? '' : '<p class="dr-note warn">⚠ Nothing is recorded for this day.</p>');
+  }
+  /** A question with a Cancel button; `go` runs once, and only if the day is still as it was. */
+  function askDay(key, title, sub, body, label, kind, go) {
+    var before = stateOf(key), round = (reviewOf(key) || {}).round;
+    showModal('<h3>' + title + '</h3><div class="msub">' + sub + '</div>' + (body ? '<div class="body">' + body + '</div>' : '') +
+      '<div class="actions"><button class="btn ghost" id="drCancel">Cancel</button><button class="btn ' + kind + '" id="drGo">' + label + '</button></div>');
     document.getElementById('drCancel').onclick = closeModal;
-    document.getElementById('drDoConfirm').onclick = function () {
-      if (lockOf(mk, day)) { closeModal(); return; }
-      if (!isObj(db.dayLocks)) db.dayLocks = {};
-      db.dayLocks[keyOf(mk, day)] = { by: who(), byUser: me.username, at: new Date().toISOString() };
-      save(); closeModal(); render();
-      toast(niceDay(keyOf(mk, day)) + ' confirmed', 'ok');
+    document.getElementById('drGo').onclick = function () {
+      if (stateOf(key) !== before || (reviewOf(key) || {}).round !== round) {
+        closeModal(); render();
+        toast('This day has just changed. Please check it again.', 'warn');
+        return;
+      }
+      go();
     };
+  }
+  function saved(text) { ORIG.save(); closeModal(); render(); toast(text, 'ok'); }
+
+  function sendDay() {
+    var key = keyOf(state.month, state.day);
+    askDay(key, 'Send ' + esc(niceDay(key)) + ' to the Executive Chef?', 'Send it when the entry for this day is complete.',
+      daySummary(state.month, state.day) + '<p class="dr-note">' + (isAdmin() ? 'The Store Keeper cannot change this day while it waits.' :
+        'You cannot change this day while it waits. The Chef checks it, can change the amounts, and confirms it or returns it to you.') + '</p>',
+      '📤 Send to Chef', 'primary', function () {
+        if (!isObj(db.dayReviews)) db.dayReviews = {};
+        if (reviewOf(key)) db.dayReviews[key].status = 'submitted'; else db.dayReviews[key] = { status: 'submitted' };
+        saved(niceDay(key) + ' sent to the Chef');
+      });
+  }
+
+  function confirmDay() {
+    var key = keyOf(state.month, state.day), r = reviewOf(key), waiting = stateOf(key) === 'submitted';
+    if (!upToDate()) {
+      render();
+      toast('This day was sent again. Please check the new amounts.', 'warn');
+      return;
+    }
+    var round = shown.round; // the server checks it too: never confirm amounts that were not on the screen
+    var n = waiting ? roundEdits(r, r.round).length : 0;
+    askDay(key, (waiting ? 'Approve and confirm ' : 'Confirm ') + esc(niceDay(key)) + '?',
+      waiting ? 'Sent ' + byWhen(lastLog(r, 'sent')) : 'This day was not sent for approval. As Admin, you can still confirm it.',
+      daySummary(state.month, state.day) + (n ? '<p class="dr-note"><b>' + n + '</b> amount' + (n > 1 ? 's were' : ' was') + ' changed after the day was sent.</p>' : '') +
+        '<p class="dr-note">After this, only an Admin can change the amounts or unlock the day. Others can send the Admin a change request.</p>',
+      '✔ ' + (waiting ? 'Approve &amp; confirm' : 'Confirm day'), 'primary', function () {
+        if (!isObj(db.dayLocks)) db.dayLocks = {};
+        db.dayLocks[key] = { by: who(), byUser: me.username, at: new Date().toISOString() };
+        if (waiting && round) db.dayLocks[key].round = round;
+        saved(niceDay(key) + ' confirmed');
+      });
+  }
+
+  function returnDay() {
+    var key = keyOf(state.month, state.day), r = reviewOf(key);
+    askDay(key, 'Return ' + esc(niceDay(key)) + ' to the Store Keeper?', 'Sent ' + byWhen(lastLog(r, 'sent')) + '. They correct it and send it again.',
+      '<label class="dr-label" for="drNote">What needs correcting? <span>(required)</span></label>' +
+        '<textarea id="drNote" class="dr-text" rows="3" maxlength="1000" placeholder="e.g. Please check the rice quantity for Senior lunch"></textarea>',
+      '↩ Return day', 'danger', function () {
+        var note = document.getElementById('drNote').value.trim();
+        if (!note) { toast('Please write what needs correcting', 'warn'); document.getElementById('drNote').focus(); return; }
+        db.dayReviews[key].status = 'returned';
+        db.dayReviews[key].note = note;
+        saved(niceDay(key) + ' returned to the Store Keeper');
+      });
+    document.getElementById('drNote').focus();
   }
 
   function unlockDay() {
     var key = keyOf(state.month, state.day);
-    showModal('<h3>Unlock ' + esc(niceDay(key)) + '?</h3>' +
-      '<div class="msub">Operators will be able to change this day again and confirm it once more.</div>' +
-      '<div class="actions"><button class="btn ghost" id="drCancel">Cancel</button><button class="btn danger" id="drDoUnlock">🔓 Unlock day</button></div>');
-    document.getElementById('drCancel').onclick = closeModal;
-    document.getElementById('drDoUnlock').onclick = function () {
-      delete db.dayLocks[key];
-      save(); closeModal(); render();
-      toast(niceDay(key) + ' unlocked', 'ok');
-    };
+    askDay(key, 'Unlock ' + esc(niceDay(key)) + '?', 'The Store Keeper can change this day again, and must send it to the Chef once more.', '',
+      '🔓 Unlock day', 'danger', function () {
+        delete db.dayLocks[key];
+        saved(niceDay(key) + ' unlocked');
+      });
   }
 
+  /* ------------------------------------------------------------------ approval list and history of a day */
+  var WHAT = { sent: '📤 Sent to the Chef', returned: '↩ Returned to the Store Keeper', confirmed: '✔ Confirmed', unlocked: '🔓 Unlocked' };
+  function openHistory(key) {
+    var r = reviewOf(key) || {}, log = Array.isArray(r.log) ? r.log : [], body = '';
+    for (var n = r.round || 0; n >= 0; n--) {
+      var steps = log.filter(function (x) { return x.round === n; });
+      var edits = roundEdits(r, n);
+      if (!steps.length && !edits.length) continue;
+      body += '<div class="dr-card"><div class="dr-sec">' + (n ? 'Round ' + n : 'Before the first approval') + '</div>' + steps.map(function (x) {
+        return '<div class="dr-step"><b>' + (WHAT[x.what] || esc(x.what)) + '</b> <span class="dr-meta">' + byWhen(x) + '</span>' +
+          (x.note ? '<div class="dr-reason">“' + esc(x.note) + '”</div>' : '') + '</div>';
+      }).join('') + (edits.length ? changesTable({ day: key, changes: edits }, false, true) : n ? '<p class="dr-empty">No amounts were changed in this round.</p>' : '') + '</div>';
+    }
+    showModal('<h3>' + esc(niceDay(key)) + ': approval history</h3><div class="msub">Amounts changed by the Chef or an Admin while the day was waiting for approval.</div>' +
+      '<div class="body dr-list">' + (body || '<p class="dr-empty">No history yet.</p>') + '</div>' +
+      '<div class="actions"><button class="btn primary" id="drClose">Close</button></div>');
+    document.getElementById('drClose').onclick = closeModal;
+  }
+
+  function openApprovals() {
+    function section(title, keys, empty) {
+      return '<div class="dr-sec">' + title + (keys.length ? ' (' + keys.length + ')' : '') + '</div>' + (keys.map(function (key) {
+        var r = reviewOf(key), st = stateOf(key), n = roundEdits(r, r.round).length;
+        var last = lastLog(r, st === 'submitted' ? 'sent' : st === 'confirmed' ? 'confirmed' : 'returned');
+        if (st === 'returned') { var un = lastLog(r, 'unlocked'); if (un && (!last || un.at > last.at)) last = un; }
+        return '<div class="dr-card dr-row"><div class="dr-txt"><b>' + esc(niceDay(key)) + '</b><span>' + (last ? WHAT[last.what] + ' ' + byWhen(last) : '') +
+          (n ? ' · ' + n + ' amount' + (n > 1 ? 's' : '') + ' changed' : '') + '</span>' + (st === 'returned' && r.note ? '<span class="dr-reason">“' + esc(r.note) + '”</span>' : '') +
+          '</div><button class="btn ' + (st === 'submitted' && canApprove() || st === 'returned' && role === 'operator' ? 'primary' : 'ghost') + ' sm" data-day="' + esc(key) + '">Open</button></div>';
+      }).join('') || '<p class="dr-empty">' + empty + '</p>');
+    }
+    showModal('<h3>Chef approval</h3><div class="msub">The Store Keeper enters each day and sends it. The Executive Chef checks and confirms it.</div>' +
+      '<div class="body dr-list">' + section('Waiting for the Chef', daysWith('submitted'), 'No day is waiting.') +
+      section('Returned to the Store Keeper', daysWith('returned'), 'No day was returned.') +
+      section('Last confirmed', daysWith('confirmed').reverse().slice(0, 10), 'No day has been through this approval yet.') +
+      '</div><div class="actions"><button class="btn primary" id="drClose">Close</button></div>');
+    document.getElementById('drClose').onclick = closeModal;
+    document.querySelectorAll('.dr-row [data-day]').forEach(function (b) {
+      b.onclick = function () {
+        var key = b.getAttribute('data-day');
+        state.month = key.slice(0, 7); state.day = String(Number(key.slice(8)));
+        closeModal(); go('daily');
+      };
+    });
+  }
   function sendDraft() {
     var changes = draftChanges();
     if (!changes.length) { toast('You have not changed anything yet', 'warn'); return; }
@@ -210,7 +343,7 @@
         reason: reason, status: 'pending', seen: true, changes: draftChanges()
       });
       draft = null;
-      save(); closeModal(); render();
+      ORIG.save(); closeModal(); render();
       toast('Change request sent to the Admin', 'ok');
     };
   }
@@ -225,7 +358,7 @@
       req.status = 'approved';
       req.decidedAt = new Date().toISOString();
       req.decidedBy = who();
-      save(); render(); openPanel();
+      ORIG.save(); render(); openPanel();
       toast('Approved — ' + niceDay(req.day) + ' updated', 'ok');
       return;
     }
@@ -239,7 +372,7 @@
       req.note = document.getElementById('drNote').value.trim().slice(0, 1000);
       req.decidedAt = new Date().toISOString();
       req.decidedBy = who();
-      save(); render(); openPanel();
+      ORIG.save(); render(); openPanel();
       toast('Request rejected', 'ok');
     };
   }
@@ -248,7 +381,7 @@
     if (!confirm('Withdraw this change request?')) return;
     req.status = 'withdrawn';
     req.decidedAt = new Date().toISOString();
-    save(); render(); openPanel();
+    ORIG.save(); render(); openPanel();
   }
 
   /* ------------------------------------------------------------------ requests panel */
@@ -270,11 +403,11 @@
         changesTable(r, r.status === 'pending') +
         (r.status !== 'pending' && r.decidedBy ? '<div class="dr-meta">' + (r.status === 'withdrawn' ? 'Withdrawn' : 'Decided by ' + esc(r.decidedBy)) + ' · ' + esc(when(r.decidedAt)) + (r.note ? ' — “' + esc(r.note) + '”' : '') + '</div>' : '') +
         (r.status === 'pending' && isAdmin() ? '<div class="dr-btns"><button class="btn danger sm" data-act="reject">✖ Reject</button><button class="btn primary sm" data-act="approve">✔ Approve</button></div>' : '') +
-        (r.status === 'pending' && !isAdmin() && mine ? '<div class="dr-btns"><button class="btn ghost sm" data-act="withdraw">Withdraw</button></div>' : '') +
+        (r.status === 'pending' && canRequest() && mine ? '<div class="dr-btns"><button class="btn ghost sm" data-act="withdraw">Withdraw</button></div>' : '') +
         '</div>';
     }
     showModal('<h3>' + (isAdmin() ? 'Day change requests' : 'My change requests') + (onlyDay ? ' — ' + esc(niceDay(onlyDay)) : '') + '</h3>' +
-      '<div class="msub">' + (isAdmin() ? 'Operators ask to change days that were already confirmed. Approving writes the new figures into the day.' : 'Changes you asked for on confirmed days, and the Admin’s answer.') + '</div>' +
+      '<div class="msub">' + (isAdmin() ? 'The Store Keeper or Chef asks to change a day that was already confirmed. Approving writes the new figures into the day.' : 'Changes you asked for on confirmed days, and the Admin’s answer.') + '</div>' +
       '<div class="body dr-list">' +
       (pending.length ? '<div class="dr-sec">Waiting (' + pending.length + ')</div>' + pending.map(card).join('') : '<p class="dr-empty">No requests waiting.</p>') +
       (done.length ? '<div class="dr-sec">Decided</div>' + done.map(card).join('') : '') +
@@ -289,10 +422,10 @@
         if (act === 'withdraw') withdraw(r); else decide(r, act === 'approve');
       };
     });
-    // the Operator has now seen the answers to their requests
+    // the person has now seen the answers to their requests
     if (!isAdmin() && canEdit()) {
       var unseen = requests().filter(function (r) { return me && r.byUser === me.username && r.status !== 'pending' && r.seen !== true; });
-      if (unseen.length) { unseen.forEach(function (r) { r.seen = true; }); save(); updateBadge(); }
+      if (unseen.length) { unseen.forEach(function (r) { r.seen = true; }); ORIG.save(); updateBadge(); }
     }
   }
 
@@ -304,77 +437,144 @@
     var bar = document.getElementById('drBar');
     if (!bar) { bar = document.createElement('div'); bar.id = 'drBar'; card.parentNode.insertBefore(bar, card); }
     var key = keyOf(state.month, state.day);
-    var lock = lockOf(state.month, state.day);
-    var waiting = requests().filter(function (r) { return r.day === key && r.status === 'pending' && (isAdmin() || (me && r.byUser === me.username)); }).length;
-    var waitHtml = waiting ? '<button class="dr-chip dr-p" id="drWaiting">⏳ ' + waiting + ' change request' + (waiting > 1 ? 's' : '') + ' waiting</button>' : '';
-    var locked = !!lock && !isAdmin() && !inDraft(state.month, state.day);
-    if (inDraft(state.month, state.day)) {
-      var n = draftChanges().length;
-      bar.className = 'dr-bar dr-draft';
-      bar.innerHTML = '<span class="dr-ic">✏️</span><div class="dr-txt"><b>Change request for ' + esc(niceDay(key)) + '</b><span>Edit the figures below. Nothing is saved until an Admin approves. ' + n + ' figure' + (n !== 1 ? 's' : '') + ' changed.</span></div>' +
-        '<button class="btn ghost sm" id="drCancelDraft">Cancel</button><button class="btn primary sm" id="drSend"' + (n ? '' : ' disabled') + '>Send to Admin…</button>';
-      document.getElementById('drCancelDraft').onclick = function () { dropDraft(false); ORIG.drawDaily(); afterDraw(); };
-      document.getElementById('drSend').onclick = sendDraft;
-    } else if (lock) {
-      bar.className = 'dr-bar dr-locked';
-      bar.innerHTML = '<span class="dr-ic">🔒</span><div class="dr-txt"><b>' + esc(niceDay(key)) + ' is confirmed</b><span>by ' + esc(lock.by || '') + ' · ' + esc(when(lock.at)) +
-        (isAdmin() ? ' — as Admin, your changes here are saved directly.' : role === 'operator' ? ' — to correct something, request a change.' : '') + '</span></div>' + waitHtml +
-        (role === 'operator' ? '<button class="btn primary sm" id="drRequest">✏️ Request a change</button>' : '') +
-        (isAdmin() ? '<button class="btn ghost sm" id="drUnlock">🔓 Unlock day</button>' : '');
-      var rq = document.getElementById('drRequest'); if (rq) rq.onclick = startDraft;
-      var ul = document.getElementById('drUnlock'); if (ul) ul.onclick = unlockDay;
-    } else {
-      bar.className = 'dr-bar dr-open';
-      bar.innerHTML = '<span class="dr-ic">📝</span><div class="dr-txt"><b>' + esc(niceDay(key)) + ' — not confirmed yet</b><span>' +
-        (canEdit() ? 'When the entry for this day is finished, confirm it.' : 'Entry still in progress.') + '</span></div>' + waitHtml +
-        (canEdit() ? '<button class="btn primary sm" id="drConfirm">✔ Confirm day</button>' : '');
-      var cf = document.getElementById('drConfirm'); if (cf) cf.onclick = confirmDay;
+    var lock = lockOf(state.month, state.day), st = stateOf(key), r = reviewOf(key);
+    var drafting = inDraft(state.month, state.day);
+    var name = esc(niceDay(key));
+    var waiting = requests().filter(function (q) { return q.day === key && q.status === 'pending' && (isAdmin() || (me && q.byUser === me.username)); }).length;
+    var edits = r ? roundEdits(r, r.round) : [];
+    var chips = (waiting ? '<button class="dr-chip dr-p" data-do="waiting">⏳ ' + waiting + ' change request' + (waiting > 1 ? 's' : '') + ' waiting</button>' : '') +
+      (r ? '<button class="dr-chip ' + (edits.length ? 'dr-c' : 'dr-w') + '" data-do="history">' + (edits.length ? '✏️ ' + edits.length + ' amount' + (edits.length > 1 ? 's' : '') + ' changed' : '🕘 History') + '</button>' : '');
+    function button(act, kind, label) { return '<button class="btn ' + kind + ' sm" data-do="' + act + '">' + label + '</button>'; }
+    function show(cls, ic, title, text, buttons) {
+      bar.className = 'dr-bar ' + cls;
+      bar.innerHTML = '<span class="dr-ic">' + ic + '</span><div class="dr-txt"><b>' + title + '</b>' + text + '</div>' + (drafting ? '' : chips) + (buttons || '');
     }
-    var w = document.getElementById('drWaiting'); if (w) w.onclick = function () { openPanel(key); };
-    // a confirmed day is read-only for Operators (outside a change request)
+    function line(text) { return '<span>' + text + '</span>'; }
+
+    if (drafting) {
+      var n = draftChanges().length;
+      show('dr-draft', '✏️', 'Change request for ' + name, line('Edit the figures below. Nothing is saved until an Admin approves. ' + n + ' figure' + (n !== 1 ? 's' : '') + ' changed.'),
+        button('cancelDraft', 'ghost', 'Cancel') + '<button class="btn primary sm" data-do="send"' + (n ? '' : ' disabled') + '>Send to Admin…</button>');
+    } else if (st === 'confirmed') {
+      show('dr-locked', '🔒', name + ' is confirmed', line(byWhen(lock) + (isAdmin() ? ' · as Admin, your changes here are saved directly.' : canRequest() ? ' · to correct something, request a change.' : '')),
+        (canRequest() ? button('request', 'primary', '✏️ Request a change') : '') + (isAdmin() ? button('unlock', 'ghost', '🔓 Unlock day') : ''));
+    } else if (st === 'submitted') {
+      show('dr-wait', '👨‍🍳', name + ': waiting for the Executive Chef', line('Sent ' + byWhen(lastLog(r, 'sent')) +
+        (canApprove() ? ' · check the amounts and change any that are wrong, then confirm or return the day.' : role === 'operator' ? ' · you cannot change the amounts while the day waits.' : '')),
+        canApprove() ? button('return', 'ghost', '↩ Return') + button('confirm', 'primary', '✔ Approve &amp; confirm') : '');
+    } else {
+      var can = role === 'operator' || isAdmin();
+      var buttons = can ? button('submit', isAdmin() ? 'ghost' : 'primary', '📤 Send to Chef' + (st === 'returned' ? ' again' : '')) + (isAdmin() ? button('confirm', 'primary', '✔ Confirm day') : '') : '';
+      if (st === 'returned') {
+        show('dr-back', '↩', name + ' was returned to the Store Keeper', (r.note ? '<span class="dr-reason">“' + esc(r.note) + '”</span>' : '') +
+          line(can ? 'Correct the amounts, then send the day again.' : 'The Store Keeper corrects it and sends it again.'), buttons);
+      } else {
+        show('dr-open', '📝', name + ': not sent yet', line(can ? 'When the entry for this day is finished, send it to the Executive Chef.' : 'The Store Keeper is still entering this day.'), buttons);
+      }
+    }
+    var actions = {
+      waiting: function () { openPanel(key); }, history: function () { openHistory(key); },
+      cancelDraft: function () { dropDraft(false); window.drawDaily(); }, send: sendDraft, request: startDraft,
+      unlock: unlockDay, 'return': returnDay, confirm: confirmDay, submit: sendDay
+    };
+    bar.onclick = function (e) {
+      var b = e.target.closest('[data-do]');
+      if (b && !b.disabled) actions[b.getAttribute('data-do')]();
+    };
+
+    // amounts are read-only when this person may not change them
+    var locked = !drafting && !isAdmin() && (isChef() ? st !== 'submitted' : st === 'confirmed' || st === 'submitted');
+    var changed = {};
+    if (!drafting) edits.forEach(function (e) { changed[e.s === 'received' ? 'r ' + e.i : 'c ' + e.i + '|' + e.g] = e; });
+    document.querySelectorAll('#dTable .dr-was').forEach(function (x) { x.remove(); });
     document.querySelectorAll('#dTable input').forEach(function (inp) {
       inp.disabled = locked;
       inp.classList.toggle('dr-ro', locked);
+      // an amount changed after the day was sent: show what was sent
+      var e = changed[inp.dataset.recv !== undefined ? 'r ' + inp.dataset.recv : 'c ' + inp.dataset.q];
+      var mark = !!e && (Number(inp.value) || 0) === e.to;
+      inp.classList.toggle('dr-edited', mark);
+      if (!mark) { inp.removeAttribute('title'); return; }
+      inp.title = 'Sent: ' + qty(e.from) + '. Changed by ' + (e.by || '') + ', ' + when(e.at);
+      var was = document.createElement('span');
+      was.className = 'dr-was';
+      was.textContent = 'sent ' + qty(e.from);
+      inp.parentNode.appendChild(was);
     });
     var clear = document.getElementById('clearDay');
-    if (clear && locked) clear.style.display = 'none';
+    if (clear) clear.style.display = locked || isChef() ? 'none' : '';
   }
 
-  /** Marks confirmed days in the day picker. */
+  /** Marks each day's state in the day picker. */
+  var DAY_MARK = { confirmed: '  ✔ confirmed', submitted: '  ⏳ waiting for Chef', returned: '  ↩ returned' };
   function markDayOptions() {
     var pick = document.getElementById('dayPick');
     if (!pick) return;
     Array.prototype.forEach.call(pick.options, function (o) {
-      if (lockOf(state.month, o.value)) o.textContent = 'Day ' + o.value + '  ✔ confirmed';
+      o.textContent = 'Day ' + o.value + (DAY_MARK[stateOf(keyOf(state.month, o.value))] || '');
     });
   }
-
   function ensureNav() {
     if (document.getElementById('drNav')) return;
     var nav = document.getElementById('nav');
-    if (!nav) return;
-    var a = document.createElement('a');
-    a.id = 'drNav';
-    a.innerHTML = '<span class="ic">📝</span> Change requests <span class="nav-badge hide" id="drBadge">0</span>';
-    a.onclick = function () {
-      document.getElementById('side').classList.remove('open');
-      document.getElementById('scrim').classList.remove('show');
-      openPanel();
-    };
-    var daily = nav.querySelector('a[data-view="daily"]');
-    if (daily && daily.nextSibling) nav.insertBefore(a, daily.nextSibling); else nav.appendChild(a);
+    var daily = nav && nav.querySelector('a[data-view="daily"]');
+    if (!daily) return;
+    function add(id, label, badge, open) {
+      var a = document.createElement('a');
+      a.id = id;
+      a.innerHTML = label + ' <span class="nav-badge hide" id="' + badge + '">0</span>';
+      a.onclick = function () {
+        document.getElementById('side').classList.remove('open');
+        document.getElementById('scrim').classList.remove('show');
+        open();
+      };
+      nav.insertBefore(a, daily.nextSibling);
+    }
+    add('drNav', '<span class="ic">📝</span> Change requests', 'drBadge', function () { openPanel(); });
+    add('drNavA', '<span class="ic">👨‍🍳</span> Chef approval', 'drBadgeA', openApprovals);
+    if (!isChef()) return;
+    // the Chef does not see the screens they cannot use, or a heading with nothing under it
+    document.body.classList.add('dr-chef');
+    var heading = null, visible = 0;
+    Array.prototype.slice.call(nav.children).concat(null).forEach(function (x) {
+      if (!x || x.classList.contains('lbl')) {
+        if (heading && !visible) heading.style.display = 'none';
+        heading = x; visible = 0;
+      } else if (NOT_FOR_CHEF.indexOf(x.dataset.view) >= 0) x.style.display = 'none';
+      else visible++;
+    });
   }
-  function updateBadge() {
-    ensureNav();
-    var b = document.getElementById('drBadge');
+  function badge(id, n) {
+    var b = document.getElementById(id);
     if (!b) return;
-    var n = isAdmin()
-      ? requests().filter(function (r) { return r.status === 'pending'; }).length
-      : requests().filter(function (r) { return me && r.byUser === me.username && (r.status === 'pending' || (r.status !== 'withdrawn' && r.seen !== true)); }).length;
     b.textContent = n;
     b.classList.toggle('hide', !n);
   }
-  /** Tells people about new requests (Admin) and answers to their own (Operator). */
+  function updateBadge() {
+    ensureNav();
+    badge('drBadge', isAdmin()
+      ? requests().filter(function (r) { return r.status === 'pending'; }).length
+      : requests().filter(function (r) { return me && r.byUser === me.username && (r.status === 'pending' || (r.status !== 'withdrawn' && r.seen !== true)); }).length);
+    badge('drBadgeA', canApprove() ? daysWith('submitted').length : role === 'operator' ? daysWith('returned').length : 0);
+  }
+  /** Tells people about days sent, returned and confirmed by others. */
+  function noticeDays() {
+    // a moment later, so the general "Updated by" message does not cover it
+    function tell(text) { setTimeout(function () { window.GESPortal.toast(text, 7000); }, 100); }
+    var now = {};
+    Object.keys(reviews()).forEach(function (k) { now[k] = stateOf(k) + ' ' + (reviews()[k].round || 0); });
+    if (lastDays) {
+      Object.keys(now).forEach(function (k) {
+        if (now[k] === lastDays[k] || (lastDays[k] || '').split(' ')[0] === stateOf(k)) return;
+        var st = stateOf(k), log = reviews()[k].log, last = Array.isArray(log) ? log[log.length - 1] : null;
+        if (!last || !me || last.byUser === me.username) return;
+        if (st === 'submitted' && canApprove()) tell(niceDay(k) + ' is waiting for your approval (sent by ' + last.by + ')', 7000);
+        if (st === 'returned' && role === 'operator') tell(niceDay(k) + (last.what === 'unlocked' ? ' was unlocked by ' : ' was returned by ') + last.by);
+        if (st === 'confirmed' && role === 'operator') tell(niceDay(k) + ' was confirmed by ' + last.by);
+      });
+    }
+    lastDays = now;
+  }  /** Tells people about new requests (Admin) and answers to their own (Store Keeper, Chef). */
   function noticeChanges() {
     var now = {};
     requests().forEach(function (r) { now[r.id] = r.status; });
@@ -399,6 +599,21 @@
       '.dr-bar .dr-txt span{color:var(--muted);font-size:12.5px}',
       '.dr-open{border-color:#f3d7b5;background:var(--accent-soft)}',
       '.dr-locked{border-color:#b9dccb;background:var(--good-soft)}',
+      '.dr-wait{border-color:#9dbfe3;background:var(--blue-soft)}',
+      '.dr-back{border-color:#f0b9a8;background:var(--warn-soft)}',
+      '.dr-bar .dr-reason{font-style:italic;color:inherit;margin:2px 0}',
+      '.dr-c{background:#fde68a;color:#78350f}',
+      'button.dr-chip{border:0;font-family:inherit;cursor:pointer;min-height:32px}',
+      'input.dr-edited{border-color:#d97706!important;background:#fef3c7!important;color:#78350f!important;font-weight:700}',
+      '.dr-was{display:block;font-size:10.5px;line-height:1.3;color:#92400e;white-space:nowrap;text-align:center}',
+      '.dr-step{margin:0 0 7px}',
+      '.dr-row{display:flex;align-items:center;gap:12px}.dr-row .dr-txt{flex:1;min-width:0;display:flex;flex-direction:column}.dr-row .dr-txt span{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}',
+      '#drNavA{cursor:pointer}',
+      '.dr-chef [data-open],.dr-chef [data-lim],.dr-chef [data-per]{pointer-events:none;background:#f3f2ee!important;color:var(--muted)!important}',
+      // a long category list made the page, and so every pop-up window, wider than a phone
+      '.controls .sel,.controls .dt{max-width:100%;min-width:0}',
+      '@media(max-width:700px){#dTable th:nth-child(2),#dTable th:nth-child(3),#dTable tr[data-id] td:nth-child(2),#dTable tr[data-id] td:nth-child(3){display:none}#dTable th,#dTable td{padding-left:7px;padding-right:7px}}',
+      '@media(max-width:700px){.dr-bar .btn,.dr-bar .dr-chip{flex:1 1 auto;min-height:42px;justify-content:center}.dr-list{overflow:auto}.dr-card{overflow-x:auto}}',
       '.dr-draft{border-color:#9dbfe3;background:var(--blue-soft)}',
       '.dr-chip{border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700}',
       '.dr-p{background:#fff3cd;color:#8a5a00}.dr-a{background:var(--good-soft);color:var(--good)}.dr-r{background:var(--warn-soft);color:var(--warn)}.dr-w{background:#eef0f3;color:var(--muted)}',
@@ -427,7 +642,7 @@
 
   /* ------------------------------------------------------------------ install */
   function install() {
-    ['dayCons', 'setDayCons', 'dayRecv', 'setDayRecv', 'drawDaily', 'viewDaily', 'render'].forEach(function (n) {
+    ['dayCons', 'setDayCons', 'dayRecv', 'setDayRecv', 'drawDaily', 'viewDaily', 'render', 'save', 'go'].forEach(function (n) {
       if (typeof window[n] !== 'function') throw new Error('Daily Costing changed: ' + n + ' is missing');
       ORIG[n] = window[n];
     });
@@ -451,19 +666,43 @@
       if (val) draft.received[itemId] = val; else delete draft.received[itemId];
       setTimeout(afterDraw, 0);
     };
-    window.drawDaily = function () { ORIG.drawDaily.apply(this, arguments); afterDraw(); };
+    window.drawDaily = function () {
+      ORIG.drawDaily.apply(this, arguments);
+      var key = keyOf(state.month, state.day);
+      shown = { key: key, round: (reviewOf(key) || {}).round };
+      afterDraw();
+    };
+    // outside Daily Entry the Chef changes nothing: undo it here (the server would refuse it anyway)
+    window.save = function () {
+      if (!isChef() || state.view === 'daily') return ORIG.save.apply(this, arguments);
+      window.GESApp.undoOthers();
+      setTimeout(function () { closeModal(); render(); toast('The Executive Chef can only change the amounts of a waiting day', 'warn'); }, 0);
+    };
+    // others changed something. Only the badges and messages: the amounts and the approval buttons are
+    // redrawn together (render), so nobody approves amounts that are not on the screen
+    window.GESApp.onLive = function () { if (ORIG.drawn) { updateBadge(); noticeChanges(); noticeDays(); } };
+    // the server added records to our save (who changed what): show them without redrawing the table
+    window.GESApp.onAdded = function (ops) {
+      updateBadge(); markDayOptions(); noticeDays();
+      if (state.view !== 'daily') return;
+      if (ops.some(function (o) { return o.p[2] === 'round'; })) window.drawDaily();
+      else if (upToDate()) afterDraw(); // otherwise the list is older than the approval buttons would be: wait for render()
+    };
     window.viewDaily = function () {
       if (draft && (draft.mk !== state.month || String(draft.day) !== String(state.day))) dropDraft(true);
       ORIG.viewDaily.apply(this, arguments);
       markDayOptions();
     };
     window.render = function () {
+      if (isChef() && NOT_FOR_CHEF.indexOf(state.view) >= 0) { ORIG.go('daily'); return; }
       if (draft && state.view !== 'daily') dropDraft(true);
       // the Admin unlocked the day, or approved meanwhile: the draft is no longer needed
       if (draft && !lockOf(draft.mk, draft.day)) dropDraft(true);
       ORIG.render.apply(this, arguments);
+      ORIG.drawn = true;
       updateBadge();
       noticeChanges();
+      noticeDays();
     };
   }
 

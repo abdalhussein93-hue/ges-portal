@@ -5,12 +5,15 @@
  * An app definition has:
  *   id, name, description, icon, color      shown on the portal home page
  *   path                                    URL of the app, e.g. "/camp/"
+ *   roles                                   {role: name shown}, the roles people can have in this app
  *   textMode                                'strict' | 'markup' (see text.js)
  *   seedFile                                optional starting data file name in seed/
  *   files                                   files the app may store: {name: {maxBytes, writeRole}}
  *   isRootKey(key)                          is this a valid top-level section of the document?
  *   checkPermission(role, op, {doc, user})  null if allowed, else a message for the user
- *   prepareOps(role, user, ops, doc)        optional: adjust ops before saving -> {ops, changed}
+ *   prepareOps(role, user, ops, doc)        optional: adjust ops before saving -> {ops, changed, added}
+ *                                           added: ops (already in `ops`) the browser did not send; it
+ *                                           applies them without reloading
  *   filterDoc(doc, role, user) / filterOps(ops, role, user)   remove what this user may not see
  *   scoped                                  true if access can be limited per department (user.scopes[id])
  *   perCamp                                 true if each camp has its own set of data (see domain/camps.js)
@@ -20,6 +23,8 @@
  *                                           sections it changed (empty array = nothing)
  *   importDocument(fileContent)             turn an uploaded desktop data file into a document
  */
+
+const { LABELS } = require('../roles');
 
 /** Viewers read only; operators and admins may change everything inside the app. */
 function editorsMayChangeAll(role) {
@@ -32,6 +37,7 @@ const noNormalise = () => [];
 
 function defineApp(def) {
   const app = Object.assign({
+    roles: LABELS,
     textMode: 'markup',
     seedFile: null,
     files: {},

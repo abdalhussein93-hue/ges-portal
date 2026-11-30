@@ -83,7 +83,7 @@
   function system(a) {
     var label = SHORT[a.id] || a.name;
     var extra = (a.online ? '<span class="on" title="' + a.online + ' online"></span>' : '') +
-      '<span class="rl">' + (a.role ? Portal.ROLE_LABEL[a.role] : 'No access') + '</span>';
+      '<span class="rl">' + (a.role ? esc(Portal.roleLabel(a.id, a.role)) : 'No access') + '</span>';
     if (a.role) return link(a.path, a.id, label, a.color, extra);
     return '<span class="locked" title="Ask a portal admin for access"><span class="ico" style="--c:' + esc(a.color) + '">' + icon(a.id) + '</span>' +
       '<span class="nm">' + esc(label) + '</span>' + extra + '</span>';

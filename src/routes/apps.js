@@ -47,7 +47,7 @@ function register(router, { apps, documents, files, live, audit, config, camps }
       const { doc } = documents.get(app.id);
       return {
         id: app.id, name: app.name, description: app.description, icon: app.icon, color: app.color, path: app.path,
-        role, perCamp: !!app.perCamp,
+        role, roles: Object.keys(app.roles), perCamp: !!app.perCamp,
         scope: role && app.scopeLabel ? app.scopeLabel(doc, role, ctx.user) : null,
         online: live.presence(app.id).length,
         hasData: !!doc,
@@ -82,19 +82,30 @@ function register(router, { apps, documents, files, live, audit, config, camps }
     if (!ops.length) return ctx.json(200, { rev, missed: [], reload: false });
     if (!doc && role !== 'admin') throw new UserError('This app has not been set up yet. An admin of this app must open it first.', 409);
 
-    const permissionContext = { doc, user: ctx.user, ops, campNames: camps ? camps.list().map(c => c.name) : null };
     for (const op of ops) {
       const malformed = validateOp(op, app);
       if (malformed) throw Object.assign(new UserError(`Invalid change: ${malformed}`), { denied: true });
-      const denied = app.checkPermission(role, op, permissionContext);
-      if (denied) {
-        await audit.record({ username: ctx.user.username, appId: app.id, action: 'change-denied', details: { reason: denied }, ip: ctx.ip });
-        throw Object.assign(new UserError(denied, 403), { denied: true });
-      }
     }
-    const prepared = app.prepareOps ? app.prepareOps(role, ctx.user, ops, doc) : { ops, changed: false };
-    const cleaned = cleanOps(prepared.ops, app.textMode);
-    const result = await documents.applyChange(key, ctx.user.username, baseRev, cleaned.ops);
+    const campNames = camps ? camps.list().map(c => c.name) : null;
+    let prepared, cleaned, deniedReason = null;
+    // runs when it is this save's turn, on the newest data (see applyChange)
+    const checkAndPrepare = current => {
+      const permissionContext = { doc: current, user: ctx.user, ops, campNames };
+      for (const op of ops) {
+        deniedReason = app.checkPermission(role, op, permissionContext);
+        if (deniedReason) throw Object.assign(new UserError(deniedReason, 403), { denied: true });
+      }
+      prepared = app.prepareOps ? app.prepareOps(role, ctx.user, ops, current) : { ops, changed: false };
+      cleaned = cleanOps(prepared.ops, app.textMode);
+      return cleaned.ops;
+    };
+    let result;
+    try {
+      result = await documents.applyChange(key, ctx.user.username, baseRev, checkAndPrepare);
+    } catch (err) {
+      if (deniedReason) await audit.record({ username: ctx.user.username, appId: key, action: 'change-denied', details: { reason: deniedReason }, ip: ctx.ip });
+      throw err;
+    }
     if (result.conflicts.length) {
       await audit.record({ username: ctx.user.username, appId: key, action: 'change-conflict', details: { lost: result.conflicts.length, rev: result.rev } });
     }
@@ -104,6 +115,7 @@ function register(router, { apps, documents, files, live, audit, config, camps }
       rev: result.rev,
       reload: prepared.changed || cleaned.changed || result.normalised || result.missed === null || result.conflicts.length > 0,
       conflicts: result.conflicts.length,
+      added: prepared.added || [], // records the server added to this change
       missed: result.missed ? result.missed.map(c => shareChange(app, role, ctx.user, c, now)) : null,
     });
   });

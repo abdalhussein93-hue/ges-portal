@@ -9,12 +9,16 @@
  *   GESPortal.notice(id, text, {kind, action: {label, run}})   GESPortal.clearNotice(id)
  *   GESPortal.toast(text)                GESPortal.cover(html|null)
  *   GESPortal.api(method, url, body)     fetch helper (signs in again on 401)
+ *   GESPortal.roleLabel(appId, role)     the role's name in that system (Daily Costing: Store Keeper, ...)
  *   GESPortal.chooseCamp(appId, me, perCamp) -> Promise<camp|null>   the camp this page works on
  *   GESPortal.withCamp(url)              adds ?camp=<id> for apps with data per camp
  */
 (function () {
   'use strict';
   var ROLE_LABEL = { admin: 'Admin', operator: 'Operator', viewer: 'Viewer' };
+  // systems that use their own role names (the same as `roles` in src/domain/apps)
+  var APP_ROLE_LABEL = { costing: { operator: 'Store Keeper', chef: 'Executive Chef' } };
+  function roleLabel(appId, role) { return (APP_ROLE_LABEL[appId] || {})[role] || ROLE_LABEL[role] || role; }
   var VIEW_ONLY_TEXT = 'View only - changes you make on this page are not saved.';
   var state = { appId: null, me: null, apps: [], live: false, online: [], viewOnly: false, camp: null };
 
@@ -108,13 +112,13 @@
     if (!menu || !state.me) return;
     var me = state.me, app = currentApp();
     var h = '<div class="gesp-who"><b>' + esc(me.name || me.username) + '</b><span>' + esc(me.username) +
-      (app && me.apps[app.id] ? ' · ' + ROLE_LABEL[me.apps[app.id]] + ' in ' + esc(app.name) : '') + '</span></div>';
+      (app && me.apps[app.id] ? ' · ' + roleLabel(app.id, me.apps[app.id]) + ' in ' + esc(app.name) : '') + '</span></div>';
     h += '<div class="gesp-sec">Apps</div><a class="gesp-item" href="/">⌂ All apps</a>';
     state.apps.forEach(function (a) {
       if (!me.apps[a.id]) return;
       h += '<a class="gesp-item' + (a.id === state.appId ? ' cur' : '') + '" href="' + esc(a.path) + '">' +
         '<span class="gesp-dotapp" style="background:' + esc(a.color) + '"></span>' + esc(a.name) +
-        '<span class="gesp-role">' + ROLE_LABEL[me.apps[a.id]] + '</span></a>';
+        '<span class="gesp-role">' + roleLabel(a.id, me.apps[a.id]) + '</span></a>';
     });
     var camps = (me.camps || []);
     if (state.camp && camps.length > 1) {
@@ -257,7 +261,7 @@
   window.GESPortal = {
     mount: mount, setLive: setLive, setOnline: setOnline, setViewOnly: setViewOnly, notice: notice, clearNotice: clearNotice,
     toast: toast, cover: cover, api: api, esc: esc, displayName: displayName, onBeforeLeave: onBeforeLeave,
-    goLogin: goLogin, ROLE_LABEL: ROLE_LABEL, chooseCamp: chooseCamp, withCamp: withCamp,
+    goLogin: goLogin, ROLE_LABEL: ROLE_LABEL, roleLabel: roleLabel, chooseCamp: chooseCamp, withCamp: withCamp,
     camp: function () { return state.camp; }
   };
 })();

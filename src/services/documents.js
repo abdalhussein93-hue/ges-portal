@@ -95,14 +95,17 @@ class DocumentService {
 
   /**
    * Saves a change made by a user.
-   * `ops` must already be validated, permission-checked and cleaned.
+   * `change` is a list of ops (validated, permission-checked and cleaned), or a function (doc) => list.
+   * The function runs when it is this change's turn, so its checks see the newest data: nothing
+   * can change between the check and the save. If it throws, nothing is saved.
    * @returns {Promise<{rev: number, missed: object[]|null, normalised: boolean, conflicts: object[]}>}
    *   missed: changes by others between baseRev and this one (null = too many, browser must reload)
    */
-  applyChange(appId, username, baseRev, ops) {
+  applyChange(appId, username, baseRev, change) {
     const app = this.appFor(appId);
     return this.exclusive(appId, async () => {
       const st = this.mustState(appId);
+      const ops = typeof change === 'function' ? change(st.doc) : change;
       const now = new Date();
       const newRev = st.rev + 1;
       const takeDaily = !!st.doc && st.lastDailyDay !== utcDay(now);

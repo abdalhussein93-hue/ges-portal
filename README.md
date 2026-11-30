@@ -48,6 +48,10 @@ appears on everyone else's screen within a second. The app screens are the same 
 * **Portal admin** – manages users, backups, imports; is Admin in every app.
   The first one is created on the first start from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 * Every other person gets a **role per app**: No access · Viewer · Operator · Admin.
+  In Daily Costing, Operator is called **Store Keeper**, and there is one more role, **Executive Chef**:
+  the Store Keeper enters each day and sends it, the Chef changes amounts if needed and confirms it (or returns
+  it with a reason), and only an Admin changes or unlocks a confirmed day. Every amount changed while a day
+  waits is recorded. Until someone has the Chef role, only an Admin can confirm days.
 
 | Role | Camp Management | Manpower / Costing |
 |---|---|---|

@@ -3,7 +3,6 @@
  * Creating and managing accounts (portal admins only), plus the first admin account.
  */
 const { hashPassword, passwordProblem, temporaryPassword } = require('./passwords');
-const { isRole } = require('../domain/roles');
 const { UserError } = require('../domain/apps/common');
 const { PRIMARY } = require('../domain/camps');
 
@@ -34,14 +33,16 @@ function cleanCamps(input) {
 
 class UserAdminService {
   /**
-   * @param {{users, sessions, audit, appIds: string[], scopedAppIds?: string[]}} deps
+   * @param {{users, sessions, audit, appRoles: Object<string, string[]>, scopedAppIds?: string[]}} deps
+   *   appRoles: the roles people can have in each app, {appId: [role, ...]}
    *   scopedAppIds: apps whose access can be limited to some departments (e.g. 'duty')
    */
-  constructor({ users, sessions, audit, appIds, scopedAppIds = [] }) {
+  constructor({ users, sessions, audit, appRoles, scopedAppIds = [] }) {
     this.users = users;
     this.sessions = sessions;
     this.audit = audit;
-    this.appIds = appIds;
+    this.appRoles = appRoles;
+    this.appIds = Object.keys(appRoles);
     this.scopedAppIds = scopedAppIds;
   }
 
@@ -49,7 +50,7 @@ class UserAdminService {
   cleanAppRoles(input) {
     const out = {};
     if (!input || typeof input !== 'object') return out;
-    for (const id of this.appIds) if (isRole(input[id])) out[id] = input[id];
+    for (const id of this.appIds) if (this.appRoles[id].includes(input[id])) out[id] = input[id];
     return out;
   }
 

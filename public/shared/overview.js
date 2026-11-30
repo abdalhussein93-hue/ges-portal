@@ -24,6 +24,8 @@
   var HALLS = { Senior: 'Senior Mess', Junior: 'Junior Mess', Worker1: 'Worker 1', Worker2: 'Worker 2', Worker3: 'Worker 3', Worker4: 'Worker 4', Worker5: 'Worker 5' };
   var MARK = {
     'confirmed': ['ok', 'Confirmed', '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'],
+    'waiting': ['wait', 'Waiting for Chef', '<circle cx="12" cy="12" r="9"/><path d="M12 16.5V8M8.5 11L12 7.5l3.5 3.5"/>'],
+    'returned': ['back', 'Returned', '<circle cx="12" cy="12" r="9"/><path d="M16 12H8.5M11.5 8.5L8 12l3.5 3.5"/>'],
     'in progress': ['mid', 'In progress', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
     'not started': ['no', 'Not started', '<circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/>']
   };
@@ -124,7 +126,9 @@
     S.data.camps.forEach(function (c) {
       if (c.camp && c.camp.pendingApprovals) add('amber', 'camp', plural(c.camp.pendingApprovals, 'request') + ' to approve', 'Camp Management · ' + c.name, href('camp'), 'Review');
       if (c.costing && c.costing.pendingRequests) add('amber', 'costing', plural(c.costing.pendingRequests, 'change request'), 'Daily Costing · ' + c.name, href('costing', c.id), 'Review');
-      if (c.costing && c.costing.yesterday === 'in progress') add('amber', 'costing', 'Yesterday is not confirmed', 'Daily Costing · ' + c.name, href('costing', c.id), 'Open');
+      if (c.costing && c.costing.lateChef) add('amber', 'costing', plural(c.costing.lateChef, 'day') + ' still waiting for the Chef', 'From yesterday or earlier · Daily Costing · ' + c.name, href('costing', c.id), 'Open');
+      if (c.costing && c.costing.yesterday === 'in progress') add('amber', 'costing', 'Yesterday was not sent to the Chef', 'Daily Costing · ' + c.name, href('costing', c.id), 'Open');
+      if (c.costing && c.costing.yesterday === 'returned') add('amber', 'costing', 'Yesterday was returned, not sent again', 'Daily Costing · ' + c.name, href('costing', c.id), 'Open');
     });
     if (p.blockedChanges) add('amber', 'shield', plural(p.blockedChanges, 'blocked change'), 'Stopped by the permission rules, last 24 hours', '/admin#activity', 'See');
     if (p.tempPasswords) add('amber', 'users', plural(p.tempPasswords, 'account') + ' with a temporary password', (p.tempPasswords === 1 ? 'This person has' : 'These people have') + ' not chosen their own yet', '/admin#users', 'See who');
@@ -166,7 +170,8 @@
     }) +
     system('costing', numbers('costing'), function (all, list) {
       var waiting = sum(all, 'pendingRequests');
-      var more = waiting ? [['Change requests', num(waiting), true]] : [];
+      var chef = sum(all, 'waitingChef');
+      var more = (chef ? [['Days waiting for the Chef', num(chef)]] : []).concat(waiting ? [['Change requests', num(waiting), true]] : []);
       if (all.length > 1) {
         var done = all.filter(function (d) { return d.today === 'confirmed'; }).length;
         return value(done + ' of ' + all.length, 'camps confirmed today') +
@@ -262,7 +267,7 @@
   function costingWeek() {
     var list = numbers('costing');
     if (!list.length) return '';
-    return '<section class="ov-card ov-cost"><div class="ov-head"><div><h2>Daily Costing entries</h2><p class="sub">Was each of the last 7 days entered and confirmed?</p></div>' +
+    return '<section class="ov-card ov-cost"><div class="ov-head"><div><h2>Daily Costing entries</h2><p class="sub">Was each of the last 7 days entered, sent to the Chef and confirmed?</p></div>' +
       '<div class="ov-legend">' + Object.keys(MARK).map(function (k) { return '<span>' + mark(k) + MARK[k][1] + '</span>'; }).join('') + '</div></div>' +
       list.map(function (c) {
         return (list.length > 1 ? '<h3 class="camp-name">' + esc(c.name) + '</h3>' : '') + '<div class="week">' + c.d.trend.map(function (x, i) {
