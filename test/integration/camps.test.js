@@ -180,6 +180,11 @@ describe('Camps (PostgreSQL)', () => {
     assert.deepEqual([af.camp.blocks, af.camp.beds], [1, 1]);
     assert.equal(gv.costing.today, 'not started');
     assert.equal(af.dining.total, 1, 'today\'s meals in Alfarah');
+    assert.deepEqual([af.dining.trend.length, af.dining.trend[6]], [7, { day: s.day, meals: 1 }]);
+    assert.equal(Object.values(af.dining.byMeal).reduce((a, b) => a + b, 0), 1);
+    assert.deepEqual(af.camp.blockList.map(b => [b.id, b.beds]), [['AF1', 1]], 'only Alfarah\'s own blocks');
+    assert.equal(gv.camp.trend.length, 7);
+    assert.deepEqual(gv.costing.trend.map(d => d.status), Array(7).fill('not started'));
     assert.equal(gv.manpower, null);
     assert.ok(s.portal.users >= 4);
     assert.ok(s.recent.length > 0);

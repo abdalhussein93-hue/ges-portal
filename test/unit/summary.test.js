@@ -69,6 +69,57 @@ test('summary: blocks of a deleted or unknown camp are reported', () => {
   assert.deepEqual(S.hiddenBlocks(doc, ['Global Village', 'Alfarah Asab']), []);
 });
 
+test('summary: the last 7 days cross a month end', () => {
+  assert.deepEqual(S.lastDays('2026-12-02', 7), ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);
+});
+
+test('summary: each block of a camp, in number order, adds up to the camp', () => {
+  const doc = {
+    BLOCKS_META: { B10: { name: 'B10' }, B2: { name: 'B2' }, F: { name: 'F', camp: AF }, E: {} },
+    campData: {
+      B10: { rooms: { x: { beds: [{ status: 'occupied' }, { status: 'reserved' }, { status: 'closed' }] } } },
+      B2: { rooms: { y: { beds: [{ status: 'vacant' }, {}] } } },
+      F: { rooms: { z: { beds: [{ status: 'occupied' }] } } },
+    },
+  };
+  const list = S.blockNumbers(doc, GV);
+  assert.deepEqual(list, [
+    { id: 'B2', name: 'B2', beds: 2, occupied: 0, reserved: 0, vacant: 2 },
+    { id: 'B10', name: 'B10', beds: 3, occupied: 1, reserved: 1, vacant: 0 },
+    { id: 'E', name: 'E', beds: 0, occupied: 0, reserved: 0, vacant: 0 },
+  ]);
+  const camp = S.campNumbers(doc, GV, '2026-11-28');
+  for (const k of ['beds', 'occupied', 'reserved', 'vacant']) assert.equal(list.reduce((n, b) => n + b[k], 0), camp[k], k);
+  assert.deepEqual(S.blockNumbers(null, GV), []);
+});
+
+test('summary: check-in and check-out records per day, only this camp', () => {
+  const doc = {
+    BLOCKS_META: { A: {}, F: { camp: AF } },
+    historyLog: [
+      { action: 'Check In', block: 'A', date: '2026-11-28' }, { action: 'Check In', block: 'A', date: '2026-11-28' },
+      { action: 'Check Out', block: 'A', date: '2026-11-27' }, { action: 'Transfer', block: 'A', date: '2026-11-27' },
+      { action: 'Check In', block: 'F', date: '2026-11-28' }, { action: 'Check In', block: 'A', date: '2026-11-01' }, null,
+    ],
+  };
+  assert.deepEqual(S.movementTrend(doc, GV, ['2026-11-27', '2026-11-28']),
+    [{ day: '2026-11-27', checkIns: 0, checkOuts: 1 }, { day: '2026-11-28', checkIns: 2, checkOuts: 0 }]);
+});
+
+test('summary: dining totals by meal and hall add up; refused scans are not meals', () => {
+  const r = S.diningNumbers([
+    { day: '2026-11-28', meal: 'Breakfast', hall: 'Senior', status: 'allowed', n: 5 },
+    { day: '2026-11-28', meal: 'Lunch', hall: 'Worker1', status: 'allowed', n: 7 },
+    { day: '2026-11-28', meal: 'Lunch', hall: 'Senior', status: 'denied', n: 2 },
+    { day: '2026-11-27', meal: 'Dinner', hall: 'Senior', status: 'allowed', n: 9 },
+    { day: '2026-11-27', meal: 'Dinner', hall: 'Senior', status: 'denied', n: 4 },
+  ], ['2026-11-26', '2026-11-27', '2026-11-28']);
+  assert.deepEqual(r, {
+    total: 12, denied: 2, byHall: { Senior: 5, Worker1: 7 }, byMeal: { Breakfast: 5, Lunch: 7, Dinner: 0 },
+    trend: [{ day: '2026-11-26', meals: 0 }, { day: '2026-11-27', meals: 9 }, { day: '2026-11-28', meals: 12 }],
+  });
+});
+
 test('summary: Duty Board', () => {
   assert.deepEqual(S.dutyNumbers({ depts: [{ staff: [1, 2] }, { staff: [3] }, {}] }), { depts: 3, staff: 3 });
   assert.equal(S.dutyNumbers(null), null);

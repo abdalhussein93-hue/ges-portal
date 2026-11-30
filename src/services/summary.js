@@ -12,6 +12,7 @@ const Dining = require('../domain/dining');
 
 const ATTENTION = { 'login-failed': 'failedLogins', 'login-disabled': 'failedLogins', 'change-denied': 'blockedChanges', 'change-conflict': 'conflicts' };
 const RECENT = 12;
+const TREND_DAYS = 7;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -45,6 +46,59 @@ function campNumbers(doc, name, day) {
     if (r && r.status === 'pending' && Scope.requestCamps(doc, r).includes(name)) out.pendingApprovals++;
   }
   out.occupancy = out.beds ? Math.round(out.occupied / out.beds * 100) : 0;
+  return out;
+}
+
+/** Each block of one camp (by name) with its beds: [{id, name, beds, occupied, reserved, vacant}], in name order. */
+function blockNumbers(doc, name) {
+  const meta = doc && isObj(doc.BLOCKS_META) ? doc.BLOCKS_META : {};
+  const data = doc && isObj(doc.campData) ? doc.campData : {};
+  const out = [];
+  for (const bk of Object.keys(meta)) {
+    if (Scope.blockCamp(doc, bk) !== name) continue;
+    const b = { id: bk, name: String((meta[bk] && meta[bk].name) || bk), beds: 0, occupied: 0, reserved: 0, vacant: 0 };
+    const rooms = isObj(data[bk]) && isObj(data[bk].rooms) ? data[bk].rooms : {};
+    for (const room of Object.values(rooms)) {
+      for (const bed of (room && Array.isArray(room.beds) ? room.beds : [])) {
+        const st = (bed && bed.status) || 'vacant';
+        b.beds++;
+        if (st === 'occupied' || st === 'reserved' || st === 'vacant') b[st]++;
+      }
+    }
+    out.push(b);
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+}
+
+/**
+ * Check In / Check Out records of one camp on each day: [{day, checkIns, checkOuts}].
+ * These are History Log records, not people: a Quick Entry for several beds is one record.
+ */
+function movementTrend(doc, name, days) {
+  const by = new Map(days.map(day => [day, { day, checkIns: 0, checkOuts: 0 }]));
+  for (const e of doc && Array.isArray(doc.historyLog) ? doc.historyLog : []) {
+    const d = e && by.get(e.date);
+    if (!d || (e.action !== 'Check In' && e.action !== 'Check Out') || Scope.recordCamp(doc, e) !== name) continue;
+    if (e.action === 'Check In') d.checkIns++; else d.checkOuts++;
+  }
+  return [...by.values()];
+}
+
+/** Dining numbers from countsBetween rows: today's totals by hall and meal, and the allowed meals of each day. */
+function diningNumbers(rows, days) {
+  const today = days[days.length - 1];
+  const out = { total: 0, denied: 0, byHall: {}, byMeal: Object.fromEntries(Dining.MEALS.map(m => [m, 0])) };
+  const trend = new Map(days.map(day => [day, 0]));
+  for (const r of rows) {
+    if (r.status === 'allowed') {
+      if (trend.has(r.day)) trend.set(r.day, trend.get(r.day) + r.n);
+      if (r.day !== today) continue;
+      out.total += r.n;
+      out.byHall[r.hall] = (out.byHall[r.hall] || 0) + r.n;
+      out.byMeal[r.meal] = (out.byMeal[r.meal] || 0) + r.n;
+    } else if (r.day === today) out.denied += r.n;
+  }
+  out.trend = [...trend].map(([day, meals]) => ({ day, meals }));
   return out;
 }
 
@@ -120,21 +174,30 @@ function previousDay(day) {
   return d.toISOString().slice(0, 10);
 }
 
+/** The last `count` days, oldest first, ending with `day`. */
+function lastDays(day, count) {
+  const out = [day];
+  while (out.length < count) out.unshift(previousDay(out[0]));
+  return out;
+}
+
+/** Is a day's Daily Costing entry confirmed (locked), in progress (has figures) or not started? */
+function costingStatus(doc, day) {
+  const locks = isObj(doc.dayLocks) ? doc.dayLocks : {};
+  return locks[day] ? 'confirmed' : itemsEntered(doc, day) ? 'in progress' : 'not started';
+}
+
 /** Daily Costing: today's and yesterday's entry, change requests waiting, last confirmed day. */
 function costingNumbers(doc, day) {
   if (!doc) return null;
   const locks = isObj(doc.dayLocks) ? doc.dayLocks : {};
   const lockedDays = Object.keys(locks).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
-  const status = (dd, n) => (locks[dd] ? 'confirmed' : n ? 'in progress' : 'not started');
-  const itemsToday = itemsEntered(doc, day);
-  const yesterday = previousDay(day);
-  const itemsYesterday = itemsEntered(doc, yesterday);
   const today = locks[day];
   return {
-    today: status(day, itemsToday),
-    yesterday: status(yesterday, itemsYesterday),
+    today: costingStatus(doc, day),
+    yesterday: costingStatus(doc, previousDay(day)),
     confirmedBy: today ? today.by || today.byUser || '' : '',
-    itemsToday,
+    itemsToday: itemsEntered(doc, day),
     pendingRequests: (Array.isArray(doc.dayRequests) ? doc.dayRequests : []).filter(r => r && r.status === 'pending').length,
     lastConfirmed: lockedDays.length ? lockedDays[lockedDays.length - 1] : null,
   };
@@ -160,16 +223,20 @@ class SummaryService {
   async build() {
     const at = this.now();
     const { day, hour } = Dining.localParts(at);
+    const days = lastDays(day, TREND_DAYS);
     const campDoc = this.doc('camp', null);
     const camps = [];
     for (const c of this.camps.list()) {
       const diningDoc = this.doc('dining', c.id);
-      const settings = Dining.settingsOf(diningDoc);
+      const costingDoc = this.doc('costing', c.id);
+      const meal = Dining.mealOf(hour, Dining.settingsOf(diningDoc));
       camps.push({
         id: c.id, name: c.name,
-        camp: campNumbers(campDoc, c.name, day),
-        dining: diningDoc ? Object.assign({ meal: Dining.mealOf(hour, settings) }, await this.scans.dayCounts(c.id, day)) : null,
-        costing: costingNumbers(this.doc('costing', c.id), day),
+        camp: campDoc && Object.assign(campNumbers(campDoc, c.name, day), {
+          blockList: blockNumbers(campDoc, c.name), trend: movementTrend(campDoc, c.name, days),
+        }),
+        dining: diningDoc && Object.assign({ meal }, diningNumbers(await this.scans.countsBetween(c.id, days[0], day), days)),
+        costing: costingDoc && Object.assign(costingNumbers(costingDoc, day), { trend: days.map(d => ({ day: d, status: costingStatus(costingDoc, d) })) }),
         manpower: manpowerNumbers(this.doc('manpower', c.id), at.toISOString().slice(0, 10)),
         duty: dutyNumbers(this.doc('duty', c.id)),
       });
@@ -202,4 +269,7 @@ class SummaryService {
   }
 }
 
-module.exports = { SummaryService, campNumbers, costingNumbers, manpowerNumbers, dutyNumbers, hiddenBlocks };
+module.exports = {
+  SummaryService, campNumbers, blockNumbers, movementTrend, diningNumbers, costingNumbers, costingStatus, lastDays,
+  manpowerNumbers, dutyNumbers, hiddenBlocks,
+};

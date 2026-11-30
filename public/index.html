@@ -6,8 +6,9 @@
 <title>GES Operations Portal</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/shared/portal-shell.css">
+<link rel="stylesheet" href="/shared/overview.css">
 <style>
-  /* the frame (sidebar, header) is in portal-shell.css */
+  /* the frame (sidebar, header) is in portal-shell.css; the portal admin overview in overview.css */
   .today{margin-left:auto;text-align:right;font-size:12.5px;opacity:.9;white-space:nowrap}
   .today b{display:block;font-size:20px}
   .section-h{display:flex;align-items:baseline;gap:10px;margin:22px 2px 12px}
@@ -46,63 +47,7 @@
     .today{display:none}
     .welcome,.tips{grid-template-columns:1fr}
   }
-  /* ===== portal admin dashboard ===== */
-  .dash{margin-bottom:22px;background:#f8fafc;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 10px 30px rgba(15,23,42,.08)}
-  .dash-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-  .dash-top h2{margin:0;font-size:18px;letter-spacing:.2px}
-  .dash-meta{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}
-  .live-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.2)}
-  .dash-actions{margin-left:auto;display:flex;gap:8px}
-  .dash-actions a,.dash-actions button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text);text-decoration:none;cursor:pointer}
-  .dash-actions a:hover,.dash-actions button:hover{background:#f1f5f9}
-  .alerts{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
-  .alert{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;font-size:13px;text-decoration:none;color:inherit;border:1px solid}
-  .alert b{font-weight:700}
-  .alert .go{margin-left:auto;font-weight:700;font-size:12px;white-space:nowrap}
-  .a-red{background:#fef2f2;border-color:#fecaca;color:#991b1b}
-  .a-amber{background:#fffbeb;border-color:#fde68a;color:#92400e}
-  .a-green{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
-  .totals{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
-  .total{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:12px;align-items:center}
-  .total .ic{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
-  .total .v{font-size:24px;font-weight:800;line-height:1.1}
-  .total .l{font-size:12px;color:var(--muted);margin-top:2px}
-  .total .s{font-size:11.5px;color:var(--muted);margin-top:3px}
-  .camp-sec{background:#fff;border:1px solid var(--line);border-radius:16px;margin-bottom:14px;overflow:hidden}
-  .camp-sec-h{display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(100deg,#0b1f45,#1e3a8a);color:#fff;flex-wrap:wrap}
-  .camp-sec-h h3{margin:0;font-size:16px}
-  .camp-sec-h .occ-big{margin-left:auto;font-size:12.5px;opacity:.9;display:flex;align-items:center;gap:8px}
-  .ring{--p:0;width:34px;height:34px;border-radius:50%;background:conic-gradient(#60a5fa calc(var(--p)*1%),rgba(255,255,255,.18) 0);display:flex;align-items:center;justify-content:center}
-  .ring span{width:26px;height:26px;border-radius:50%;background:#0f2a66;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:800}
-  .tiles{display:grid;grid-template-columns:repeat(5,1fr)}
-  .tile{padding:14px 16px;border-left:1px solid var(--line);text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:6px;min-width:0;transition:background .15s}
-  .tile:first-child{border-left:0}
-  a.tile:hover{background:#f8fafc}
-  .tile-h{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-  .tile-h i{width:8px;height:8px;border-radius:2px;display:inline-block}
-  .tile .big{font-size:22px;font-weight:800;line-height:1.1}
-  .tile .big small{font-size:12px;font-weight:600;color:var(--muted)}
-  .tile .rows{font-size:12.5px;color:#334155;line-height:1.55}
-  .tile .rows span{color:var(--muted)}
-  .tile .none{color:var(--muted);font-size:12.5px}
-  .meter{height:6px;border-radius:4px;background:#e2e8f0;overflow:hidden}
-  .meter i{display:block;height:100%;border-radius:4px}
-  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
-  .p-ok{background:#dcfce7;color:#15803d}.p-mid{background:#fef3c7;color:#92400e}.p-no{background:#fee2e2;color:#b91c1c}.p-gray{background:#f1f5f9;color:#475569}
-  .halls{display:flex;flex-wrap:wrap;gap:4px}
-  .halls span{background:#f1f5f9;border-radius:6px;padding:1px 6px;font-size:11px;color:#334155}
-  .act{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .act-h{display:flex;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line);font-weight:700;font-size:14px}
-  .act-h a{margin-left:auto;font-size:12px;color:#1d4ed8;text-decoration:none;font-weight:600}
-  .act table{width:100%;border-collapse:collapse;font-size:12.5px}
-  .act td{padding:8px 16px;border-top:1px solid #f1f5f9}
-  .act tr:first-child td{border-top:0}
-  .act td.t{color:var(--muted);white-space:nowrap;width:1%}
-  .act td.app{color:var(--muted);text-align:right;white-space:nowrap}
-  .act .ev{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#94a3b8}
-  .act .ev.bad{background:#ef4444}.act .ev.good{background:#22c55e}
-  @media (max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}.tile{border-top:1px solid var(--line)}.tile:nth-child(odd){border-left:0}.totals{grid-template-columns:repeat(2,1fr)}}
-  @media (max-width:560px){.tiles{grid-template-columns:1fr}.tile{border-left:0}.totals{grid-template-columns:1fr 1fr}.total{padding:10px}.total .ic{display:none}.dash{padding:12px}}</style>
+</style>
 </head>
 <body>
 <aside class="side" id="side" aria-label="Menu"></aside>
@@ -114,12 +59,13 @@
       <div class="hello"><h1 id="hello">Welcome</h1><p id="helloSub">Everything you change is saved on the server and shown to your colleagues straight away.</p></div>
       <div class="today" id="today"></div>
     </div>
+    <div class="ov-bar" id="ovBar" hidden></div>
   </header>
   <main>
     <div class="notice" id="notice" role="alert"></div>
-    <section class="dash" id="summary" hidden aria-live="polite"></section>
+    <section class="ov" id="overview" aria-label="Operations overview" hidden></section>
     <section id="workspace" hidden></section>
-    <div class="section-h"><h2 id="appsTitle">Systems</h2><span id="appsSub"></span></div>
+    <div class="section-h" id="appsHead" hidden><h2 id="appsTitle">Systems</h2><span id="appsSub"></span></div>
     <div class="grid" id="apps"><div class="empty">Loading…</div></div>
     <div id="otherApps"></div>
     <div id="tips"></div>
@@ -128,8 +74,9 @@
 </div>
 <script src="/shared/portal-bar.js"></script>
 <script src="/shared/portal-shell.js"></script>
+<script src="/shared/overview.js"></script>
 <script>
-/* Home page: the person's workspace and the system cards (the sidebar is portal-shell.js). */
+/* Home page: portal admins get the overview (overview.js), everyone else their workspace and systems. */
 (function () {
   'use strict';
   var Portal = window.GESPortal, Shell = window.GESShell, esc = Portal.esc;
@@ -145,7 +92,7 @@
   var dayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', weekday: 'long', day: 'numeric', month: 'long' });
   var timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function clock() { var d = new Date(); $('today').innerHTML = '<b>' + esc(timeFmt.format(d)) + '</b>' + esc(dayFmt.format(d)); }
-  clock(); setInterval(clock, 30000);
+  clock(); setInterval(clock, 5000);
 
   function card(a) {
     var tag = a.role ? 'a' : 'div';
@@ -188,10 +135,11 @@
       : 'Choose a system to start. Your work is saved for everyone straight away.';
     $('foot').textContent = 'GES Operations Portal · signed in as ' + me.username + (me.isAdmin ? ' (portal admin)' : '');
     if (me.isAdmin) {
-      $('appsTitle').textContent = 'Systems';
-      $('apps').innerHTML = apps.map(card).join('');
+      $('apps').hidden = true; // the overview has a card for every system
+      window.GESOverview.start(apps);
       return;
     }
+    $('appsHead').hidden = false;
     workspace(me, apps);
     var mine = apps.filter(function (a) { return a.role; }), others = apps.filter(function (a) { return !a.role; });
     $('appsTitle').textContent = 'Your systems';
@@ -204,145 +152,6 @@
     if (e && e.status === 401) return;
     $('apps').innerHTML = '<div class="empty">Cannot reach the server. <a href="/">Try again</a></div>';
   });
-})();
-</script>
-<script>
-/* Portal admin dashboard: what needs attention, totals, every camp's apps, latest activity (refreshes every minute). */
-(function () {
-  'use strict';
-  var Portal = window.GESPortal, ACTIONS = window.GESShell.ACTIONS, esc = Portal.esc;
-  var box = document.getElementById('summary');
-  var APP = {
-    camp: { name: 'Camp Management', color: '#1d4ed8', path: '/camp/' },
-    dining: { name: 'Dining Halls', color: '#b45309', path: '/dining/' },
-    costing: { name: 'Daily Costing', color: '#d97706', path: '/costing/' },
-    manpower: { name: 'Manpower', color: '#059669', path: '/manpower/' },
-    duty: { name: 'Duty Board', color: '#7c3aed', path: '/duty/' }
-  };
-  var fmtTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  var fmtDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  var fmtShort = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short' });
-  var num = function (x) { return Number(x || 0).toLocaleString('en-US'); };
-  var pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
-  function link(app, campId) { return APP[app].path + (app === 'camp' ? '' : '?camp=' + encodeURIComponent(campId)); }
-  function campName(s, id) { var c = s.camps.find(function (x) { return x.id === id; }); return c ? c.name : id; }
-  function appLabel(s, id) {
-    if (!id) return '';
-    var p = String(id).split('~');
-    return ((APP[p[0]] && APP[p[0]].name) || p[0]) + (p[1] ? ' · ' + campName(s, p[1]) : '');
-  }
-
-  function alerts(s) {
-    var out = [], p = s.portal;
-    (s.hiddenBlocks || []).forEach(function (h) {
-      out.push({ lvl: 'red', html: '<b>' + num(h.blocks) + ' block' + (h.blocks > 1 ? 's' : '') + ' (' + num(h.beds) + ' beds, ' + num(h.occupied) + ' occupied)</b> belong to the camp "' + esc(h.name) + '", which is ' +
-        (h.deletedCampId ? 'deleted' : 'not in the camp list') + ': nobody can see them in Camp Management.', href: '/admin#camps', go: h.deletedCampId ? 'Restore the camp →' : 'Check camps →' });
-    });
-    if (p.failedLogins) out.push({ lvl: 'red', html: '<b>' + num(p.failedLogins) + ' failed sign-in' + (p.failedLogins > 1 ? 's' : '') + '</b> in the last 24 hours.', href: '/admin#activity', go: 'Activity log →' });
-    if (p.blockedChanges) out.push({ lvl: 'amber', html: '<b>' + num(p.blockedChanges) + ' change' + (p.blockedChanges > 1 ? 's were' : ' was') + ' blocked</b> by the permission rules in the last 24 hours.', href: '/admin#activity', go: 'Activity log →' });
-    s.camps.forEach(function (c) {
-      if (c.camp && c.camp.pendingApprovals) out.push({ lvl: 'amber', html: '<b>' + c.camp.pendingApprovals + ' Camp Management request' + (c.camp.pendingApprovals > 1 ? 's' : '') + '</b> waiting for approval · ' + esc(c.name) + '.', href: link('camp', c.id), go: 'Review →' });
-      if (c.costing && c.costing.pendingRequests) out.push({ lvl: 'amber', html: '<b>' + c.costing.pendingRequests + ' Costing change request' + (c.costing.pendingRequests > 1 ? 's' : '') + '</b> waiting · ' + esc(c.name) + '.', href: link('costing', c.id), go: 'Review →' });
-      if (c.costing && c.costing.yesterday === 'in progress') out.push({ lvl: 'amber', html: '<b>Yesterday\'s Costing entry is not confirmed</b> · ' + esc(c.name) + '.', href: link('costing', c.id), go: 'Open →' });
-    });
-    if (p.tempPasswords) out.push({ lvl: 'amber', html: '<b>' + p.tempPasswords + ' account' + (p.tempPasswords > 1 ? 's have' : ' has') + ' not signed in yet</b> (still on the temporary password).', href: '/admin#users', go: 'Users →' });
-    if (!out.length) out.push({ lvl: 'green', html: '<b>All clear</b> — nothing needs your attention right now.' });
-    return out.map(function (a) {
-      var tag = a.href ? 'a' : 'div';
-      return '<' + tag + ' class="alert a-' + a.lvl + '"' + (a.href ? ' href="' + esc(a.href) + '"' : '') + '><span>' + (a.lvl === 'red' ? '⛔' : a.lvl === 'amber' ? '⚠️' : '✅') + '</span><span>' + a.html + '</span>' +
-        (a.go ? '<span class="go">' + esc(a.go) + '</span>' : '') + '</' + tag + '>';
-    }).join('');
-  }
-
-  function totals(s) {
-    var beds = 0, occ = 0, meals = 0, staff = 0, onLeave = 0, hasStaff = false;
-    s.camps.forEach(function (c) {
-      if (c.camp) { beds += c.camp.beds; occ += c.camp.occupied; }
-      if (c.dining) meals += c.dining.total;
-      if (c.manpower) { hasStaff = true; staff += c.manpower.mainList; onLeave += c.manpower.onLeave; }
-    });
-    var p = s.portal;
-    var t = function (ic, bg, v, l, sub) { return '<div class="total"><div class="ic" style="background:' + bg + '">' + ic + '</div><div><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div></div>'; };
-    return '<div class="totals">' +
-      t('🛏', '#dbeafe', pct(occ, beds) + '%', 'Beds occupied (all camps)', num(occ) + ' of ' + num(beds) + ' beds') +
-      t('🍽', '#ffedd5', num(meals), 'Meals served today', s.camps.filter(function (c) { return c.dining; }).length + ' camp(s) with dining halls') +
-      t('👷', '#dcfce7', hasStaff ? num(staff) : '—', 'Staff on the Main List', hasStaff ? num(onLeave) + ' on leave today' : 'Manpower not set up') +
-      t('🟢', '#e0e7ff', num(p.online.length), 'People working in an app now', esc(p.online.slice(0, 3).join(', ') + (p.online.length > 3 ? ' +' + (p.online.length - 3) : '')) || 'nobody right now') +
-      '</div>';
-  }
-
-  function tile(app, campId, inner) {
-    return '<a class="tile" href="' + esc(link(app, campId)) + '" title="Open ' + esc(APP[app].name) + '"><div class="tile-h"><i style="background:' + APP[app].color + '"></i>' + esc(APP[app].name) + '</div>' + inner + '</a>';
-  }
-  function none(text) { return '<div class="none">' + text + '</div>'; }
-
-  function campSection(c) {
-    var k = c.camp, d = c.dining, co = c.costing, m = c.manpower, du = c.duty;
-    var occ = k && k.beds ? k.occupancy : 0;
-    var h = '<div class="camp-sec"><div class="camp-sec-h"><h3>🏕 ' + esc(c.name) + '</h3>' +
-      (k && k.beds ? '<div class="occ-big"><div class="ring" style="--p:' + occ + '"><span>' + occ + '%</span></div>' + num(k.occupied) + ' / ' + num(k.beds) + ' beds occupied</div>' : '<div class="occ-big">no blocks yet</div>') +
-      '</div><div class="tiles">';
-    h += tile('camp', c.id, k && k.beds
-      ? '<div class="big">' + occ + '% <small>occupied</small></div><div class="meter"><i style="width:' + occ + '%;background:#1d4ed8"></i></div>' +
-        '<div class="rows">' + num(k.vacant) + ' vacant · ' + num(k.reserved) + ' reserved · ' + k.blocks + (k.blocks === 1 ? ' block' : ' blocks') + '<br>' +
-        'Today: <b>' + k.checkIns + '</b> in · <b>' + k.checkOuts + '</b> out' + (k.transfers ? ' · <b>' + k.transfers + '</b> transfers' : '') + '</div>' +
-        (k.pendingApprovals ? '<div><span class="pill p-mid">' + k.pendingApprovals + ' waiting for approval</span></div>' : '')
-      : none('No blocks in this camp yet.'));
-    var halls = d ? Object.keys(d.byHall) : [];
-    h += tile('dining', c.id, d
-      ? '<div class="big">' + num(d.total) + ' <small>meals today</small></div>' +
-        '<div class="rows"><span>Now:</span> ' + esc(d.meal) + (d.denied ? ' · <span class="pill p-no">' + d.denied + ' refused</span>' : '') + '</div>' +
-        (halls.length ? '<div class="halls">' + halls.map(function (x) { return '<span>' + esc(x.replace('Worker', 'W')) + ' ' + num(d.byHall[x]) + '</span>'; }).join('') + '</div>' : '')
-      : none('Not set up for this camp.'));
-    var pill = function (st) { return '<span class="pill ' + (st === 'confirmed' ? 'p-ok' : st === 'in progress' ? 'p-mid' : 'p-gray') + '">' + esc(st) + '</span>'; };
-    h += tile('costing', c.id, co
-      ? '<div class="rows"><span>Today:</span> ' + pill(co.today) + (co.itemsToday ? ' <span>' + co.itemsToday + ' items</span>' : '') +
-        '<br><span>Yesterday:</span> ' + pill(co.yesterday) +
-        (co.lastConfirmed ? '<br><span>Last confirmed:</span> ' + esc(fmtShort.format(new Date(co.lastConfirmed + 'T12:00:00Z'))) : '') + '</div>' +
-        (co.pendingRequests ? '<div><span class="pill p-mid">' + co.pendingRequests + ' change request' + (co.pendingRequests > 1 ? 's' : '') + '</span></div>' : '')
-      : none('Not set up for this camp.'));
-    h += tile('manpower', c.id, m
-      ? '<div class="big">' + num(m.mainList) + ' <small>on the Main List</small></div>' +
-        '<div class="rows">' + num(m.onLeave) + ' on leave today · ' + num(m.leaving) + ' leaving<br><span>' + num(m.total) + ' records in total</span></div>'
-      : none('Not set up for this camp.'));
-    h += tile('duty', c.id, du
-      ? '<div class="big">' + num(du.staff) + ' <small>staff</small></div><div class="rows">' + du.depts + ' department' + (du.depts === 1 ? '' : 's') + '</div>'
-      : none('Not set up for this camp.'));
-    return h + '</div></div>';
-  }
-
-  function activity(s) {
-    return '<div class="act"><div class="act-h">🕘 Latest activity<a href="/admin#activity">Full activity log →</a></div><table>' +
-      (s.recent.map(function (a) {
-        return '<tr><td class="t">' + esc(fmtShort.format(new Date(a.at))) + ' ' + esc(fmtTime.format(new Date(a.at))) + '</td>' +
-          '<td><span class="ev' + ((ACTIONS[a.action] || [])[1] === 'security' ? ' bad' : a.action === 'login' ? ' good' : '') + '"></span><b>' + esc(a.username || 'system') + '</b> ' + esc((ACTIONS[a.action] || [a.action])[0]) + '</td>' +
-          '<td class="app">' + esc(appLabel(s, a.appId)) + '</td></tr>';
-      }).join('') || '<tr><td>No activity yet.</td></tr>') + '</table></div>';
-  }
-
-  function render(s) {
-    box.innerHTML = '<div class="dash-top"><h2>📊 Operations overview</h2>' +
-      '<span class="dash-meta"><span class="live-dot"></span>' + esc(fmtDay.format(new Date(s.at))) + ' · updated ' + esc(fmtTime.format(new Date(s.at))) + ' · refreshes every minute</span>' +
-      '<div class="dash-actions"><a href="/admin">⚙ Users &amp; camps</a><button type="button" id="sumRefresh">↻ Refresh</button></div></div>' +
-      '<div class="alerts">' + alerts(s) + '</div>' + totals(s) + s.camps.map(campSection).join('') + activity(s);
-    document.getElementById('sumRefresh').onclick = load;
-    box.hidden = false;
-  }
-
-  function load() {
-    Portal.api('GET', '/api/admin/summary').then(render, function (e) {
-      if (e && (e.status === 401 || e.status === 403)) return;
-      box.hidden = false;
-      box.innerHTML = '<div class="dash-top"><h2>📊 Operations overview</h2><span class="dash-meta">could not load: ' + esc(e && e.message) + '</span>' +
-        '<div class="dash-actions"><button type="button" onclick="location.reload()">↻ Try again</button></div></div>';
-    });
-  }
-
-  Portal.api('GET', '/api/me').then(function (me) {
-    if (!me.isAdmin) return;
-    load();
-    setInterval(function () { if (document.visibilityState === 'visible') load(); }, 60000);
-  }, function () { });
 })();
 </script>
 </body>

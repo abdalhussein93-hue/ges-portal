@@ -118,6 +118,14 @@ class DiningScansRepository {
     return { total, denied, byHall };
   }
 
+  /** Scans from one day to another, counted by day, meal, hall and result: [{day, meal, hall, status, n}] */
+  async countsBetween(campId, from, to) {
+    const { rows } = await this.db.query(
+      `SELECT day::text AS day, meal, hall, status, count(*)::int AS n FROM dining_scans
+       WHERE camp_id = $1 AND day BETWEEN $2::date AND $3::date GROUP BY 1, 2, 3, 4`, [campId, from, to]);
+    return rows;
+  }
+
   /** Newest first, at most `limit`. */
   async list(filter, limit) {
     const params = [];
