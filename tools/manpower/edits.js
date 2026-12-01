@@ -45,6 +45,11 @@ module.exports = [
   ['report: text', 'var info=l.state==="Planned"?', 'var info=l.state==="Confirm departure"?"not confirmed yet":l.state==="Planned"?'],
   ['report: calendar', 'st=l.state==="Planned"?"P":"V"; if(l.open &&', 'st=l.state==="Confirm departure"?(d>t?"P":null):l.state==="Planned"?"P":"V"; if(l.state!=="Confirm departure" && l.open &&'],
 
+  // ---------- vacation due: a date is saved when it is finished, not while it is typed
+  ['due: date box', `<input type="date" value="'+esc(s.vacationDue)+'" onchange="setDue('+s.id+',this.value)" style="font-weight:700;border:1px solid #cfd8e0;border-radius:5px;padding:3px 5px;font-size:12px;color:#1a3c5e" title="Click to change the due date">`, `'+mpDueBox(s)+'`],
+  ['due: status', `'<td>'+lbl+'</td><td>'+act+'</td></tr>'`, `'<td class="mp-due-status">'+(mpDueProblem(s)||lbl)+'</td><td>'+act+'</td></tr>'`],
+  ['due: row', `return '<tr'+(ds==="overdue"?`, `return '<tr data-due-row="'+s.id+'"'+(ds==="overdue"?`],
+
   // ---------- staff movement: newest first (the list and its exports)
   ['movement: order', 'return staff.filter(function(s){ return inMovement(s); });', 'return mpNewestFirst(staff.filter(function(s){ return inMovement(s); }));'],
   ['movement: date on each card', `flex-shrink:0">'+chip+'<span class="badge '`, `flex-shrink:0"><span class="mp-mv-date">📅 '+esc(mpDay(mpMoveDate(s))||"No date")+'</span>'+chip+'<span class="badge '`],

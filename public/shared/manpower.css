@@ -21,6 +21,13 @@
 .mp-wait-btns .btn{min-height:36px}
 .mp-wait-btns .btn-white{border:1px solid #d6c9a6}
 
+/* vacation due dates */
+.mp-due{min-height:38px;width:158px;max-width:100%;border:1px solid #b8c6d4;border-radius:8px;padding:6px 9px;font:inherit;font-size:14px;font-weight:600;color:#1a3c5e;background:#fff}
+.mp-due:focus{outline:3px solid #7fb2e5;outline-offset:0;border-color:#2e6da4}
+.mp-due-text{display:block;min-height:17px;margin-top:3px;font-size:12px;color:#5b6b7c}
+.mp-due-text.ok{color:#1e7e34;font-weight:600}
+.mp-due-wrong{background:#b3261e;color:#fff}
+
 /* settings */
 .mp-set{max-width:1120px;margin:0 auto}
 .mp-set-head h2{margin:0;font-size:20px;color:#1a3c5e}
@@ -105,6 +112,12 @@
   .mp-set-nav em{margin-left:2px}
 }
 @media (max-width:600px){
+  /* the date first: no row number, department or position */
+  #vpDueView th:nth-child(1),#vpDueView th:nth-child(4),#vpDueView th:nth-child(5),#vpDueView tr[data-due-row] td:nth-child(1),#vpDueView tr[data-due-row] td:nth-child(4),#vpDueView tr[data-due-row] td:nth-child(5){display:none}
+  #vpDueView table{min-width:0}
+  #vpDueView th,#vpDueView td{padding-left:7px;padding-right:7px}
+  #vpDueView td:nth-child(3){min-width:92px;white-space:normal}
+  .mp-due{width:142px;padding:6px 7px}
   .mp-card{padding:17px}
   .mp-fields,.mp-sign{grid-template-columns:minmax(0,1fr)}
   .mp-set input[type=text],.mp-set input[type=number],.mp-set input[type=search]{font-size:16px}

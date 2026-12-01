@@ -5,13 +5,14 @@
  *  - Staff Movement: newest first.
  *  - Vacation: on the first day an Admin confirms that the person left (rule: src/domain/leave.js).
  *    The server refuses a confirmation from anyone else (src/domain/apps/manpower.js).
+ *  - Vacation Due: a date is saved when it is finished (Enter, or leaving the box), not while typing.
  *  - Settings: sections, clear lists and one Save. The app's own functions still do the work.
  *
  * The page calls the mp... functions; the calls are added by tools/manpower/edits.js.
  */
 /* global staff, DEPTS, DEPT_COL, ALLOCS, STATUS_LIST, profId, currentPage, esc, today, tsFmt, toast, getById,
    isInMain, vacState, vacStaff, addHist, saveData, apply, updateStats, openAction, openProfile, close2, deptCounts,
-   tsAskDate, tsAfterChange, updateCampName, deptStaffCount, allocStaffCount, glList, glCount, glSuggest, GESLeave */
+   tsAskDate, tsAfterChange, updateCampName, deptStaffCount, allocStaffCount, glList, glCount, glSuggest, daysUntil, dueState, GESLeave */
 (function () {
   'use strict';
   var Portal = window.GESPortal;
@@ -183,6 +184,128 @@
     updateStats(); apply();
     if (currentPage === 'vacation') window.renderVacation();
   }, 60000);
+
+  // ================================================================== vacation due dates
+  // A date box reports a change as soon as it holds any date: typing the "2" of 2026 is already year 0002.
+  // So a typed date waits for Enter or for leaving the box; one picked in the calendar is saved at once.
+  var LAST_DAY = '2100-12-31'; // with a last day, the browser allows only 4 digits for the year
+
+  function yearFrom(v, first) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(v) && Number(v.slice(0, 4)) >= first && v <= LAST_DAY;
+  }
+  function dueText(v) { return yearFrom(v, 2000) ? tsFmt(v) : ''; }
+
+  window.mpDueBox = function (s) {
+    return '<input type="date" class="mp-due" data-id="' + esc(s.id) + '" value="' + esc(s.vacationDue) + '" min="2000-01-01" max="' + LAST_DAY + '" aria-label="Vacation due date of ' + esc(s.name) +
+      '" title="Type the date, then press Enter"><small class="mp-due-text">' + esc(dueText(s.vacationDue)) + '</small>';
+  };
+  /** Instead of the status, when the saved date cannot be right. */
+  window.mpDueProblem = function (s) {
+    return yearFrom(s.vacationDue, 2000) ? '' : '<span class="badge mp-due-wrong">⚠️ Check the date</span>';
+  };
+
+  var keepRows = false; // redraw the page around the list, but not its rows
+  var appDueList = window.renderDueList;
+  window.renderDueList = function () { if (!keepRows) appDueList.apply(this, arguments); };
+
+  /** Replaces the app's setDue: same data, but the rows stay where they are while dates are entered. */
+  window.setDue = function (id, val) {
+    var s = getById(id);
+    if (!s || (s.vacationDue || '') === (val || '')) return;
+    var before = s.vacationDue || '(none)';
+    s.vacationDue = val || '';
+    addHist(s, 'Note', 'Vacation-due date ' + (val ? 'set to ' + val : 'cleared') + ' (was ' + before + ').', today());
+    saveData();
+    updateStats();
+    keepRows = !!val; // a removed date takes the person off the list
+    try { window.renderVacation(); } finally { keepRows = false; }
+    if (val) showDueRow(s);
+    if (profId === id && $('profileModal').classList.contains('open')) openProfile(id);
+  };
+
+  /** Updates one row in place (the same colours and days as the app's list). */
+  function showDueRow(s) {
+    var row = document.querySelector('#vpDueBody [data-due-row="' + s.id + '"]');
+    if (!row) return;
+    var d = daysUntil(s.vacationDue), st = dueState(s), late = st === 'overdue', soon = st === 'soon';
+    row.querySelector('.mp-due-status').innerHTML = '<span class="badge" style="' +
+      (late ? 'background:#fde8e8;color:#c0392b">⏰ Overdue ' + Math.abs(d) + 'd' : soon ? 'background:#fff3cd;color:#856404">⚠️ Due in ' + d + 'd' : 'background:#e8f4ea;color:#1e7e34">' + d + 'd') + '</span>';
+    row.style.background = late ? '#fdf2f2' : soon ? '#fffdf3' : '';
+    var text = row.querySelector('.mp-due-text');
+    text.textContent = '✓ Saved: ' + dueText(s.vacationDue);
+    text.classList.add('ok');
+  }
+
+  function dueOf(input) { return staff.find(function (x) { return String(x.id) === input.dataset.id; }); }
+  function undoDue(input) {
+    var s = dueOf(input);
+    input.value = s ? s.vacationDue || '' : '';
+    input.dataset.typed = '';
+    showTyped(input);
+  }
+  function showTyped(input) {
+    var text = input.nextElementSibling;
+    if (!text) return;
+    text.classList.remove('ok');
+    text.textContent = dueText(input.value);
+  }
+
+  /** @returns {boolean} false if the date cannot be saved; stay: leave what was typed, to correct it */
+  function saveDue(input, stay) {
+    var s = dueOf(input), v = input.value, incomplete = !!(input.validity && input.validity.badInput);
+    if (!s) return true;
+    if (!incomplete && v === (s.vacationDue || '')) { input.dataset.typed = ''; return true; }
+    if (incomplete || (v && !yearFrom(v, 2000))) {
+      toast(incomplete ? 'The date is not complete' + (stay ? '.' : ', so it was not changed.') : 'Check the year (2000 to 2100).' + (stay ? '' : ' The date was not changed.'), 'error');
+      if (!stay) undoDue(input);
+      return false;
+    }
+    if (!v && !confirm('Remove the vacation due date of ' + s.name + '? They will no longer be in this list.')) { undoDue(input); return false; }
+    input.dataset.typed = '';
+    window.setDue(s.id, v);
+    return true;
+  }
+
+  function isDue(e) { return e.target.classList && e.target.classList.contains('mp-due'); }
+  document.addEventListener('pointerdown', function (e) { if (isDue(e)) e.target.dataset.typed = ''; }, true); // maybe the calendar
+  document.addEventListener('keydown', function (e) {
+    if (!isDue(e)) return;
+    var input = e.target;
+    if (e.key === 'Escape') { undoDue(input); return; }
+    if (e.key === 'Enter') {
+      e.preventDefault(); // not the calendar
+      var boxes = [].slice.call(document.querySelectorAll('#vpDueBody .mp-due')), next = boxes[boxes.indexOf(input) + 1];
+      if (!saveDue(input, true)) return;
+      if (next && next.isConnected) next.focus();
+      return;
+    }
+    if (e.key !== 'Tab' && e.key !== 'Shift') input.dataset.typed = '1';
+  }, true);
+  document.addEventListener('input', function (e) { if (isDue(e)) showTyped(e.target); });
+  document.addEventListener('change', function (e) { if (isDue(e) && !e.target.dataset.typed) saveDue(e.target, false); });
+  // after the focus has moved, so a click on a button next to the date still works
+  document.addEventListener('focusout', function (e) { if (isDue(e)) setTimeout(saveDue, 0, e.target, false); });
+
+  // every other date: only 4 digits for the year, and no impossible year
+  function limitYears(box) {
+    [].forEach.call(box.querySelectorAll('input[type=date]:not([max])'), function (i) { i.max = LAST_DAY; });
+  }
+  /** Stops a Save or Confirm if a date in its window has an impossible year. */
+  function wrongYear(box) {
+    var wrong = [].find.call(box.querySelectorAll('input[type=date]'), function (i) { return i.value && !yearFrom(i.value, 1950); });
+    if (!wrong) return false;
+    var label = wrong.parentNode.querySelector('label');
+    toast('Check the year' + (label ? ' in "' + label.textContent.replace(/\*/g, '').trim() + '"' : '') + '.', 'error');
+    wrong.focus();
+    return true;
+  }
+  var appOpen = window.open2, appSaveStaff = window.saveStaff;
+  window.open2 = function (id) { appOpen.apply(this, arguments); limitYears($(id)); };
+  window.saveStaff = function () { if (!wrongYear($('staffModal'))) appSaveStaff.apply(this, arguments); };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#actBtn, #tsAskOk');
+    if (b && wrongYear(b.closest('.modal-overlay'))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
 
   // ================================================================== settings
   var ICONS = {
