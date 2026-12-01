@@ -102,9 +102,14 @@ function buildManpower(html, seed) {
   e.replaceOnce('top bar: no statuses with 0 people',
     'STATUS_LIST.forEach(function(st){ items.push({n:typeCounts[st]||0,l:st,s:st}); });',
     'STATUS_LIST.forEach(function(st){ if(typeCounts[st]) items.push({n:typeCounts[st],l:st,s:st}); });');
+  for (const [label, find, replacement] of require('./manpower/edits')) e.replaceOnce(label, find, replacement);
+  e.replaceBetween('settings page', '<div class="page-section" id="page-settings">', '<!-- ═══ ADD/EDIT MODAL ═══ -->',
+    fs.readFileSync(path.join(__dirname, 'manpower', 'settings.html'), 'utf-8').replace(/\r\n/g, '\n'));
   e.replaceOnce('timesheet message', 'Timesheet file loaded and remembered in this browser.', 'Timesheet file loaded and saved on the server for everyone.');
   e.insertBefore('portal scripts', '<script>',
-    script('/patch.js') + script('/shared/kv.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/manpower-bridge.js'));
+    script('/patch.js') + script('/shared/kv.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/manpower-bridge.js') +
+    script('/shared/leave.js') + '<link rel="stylesheet" href="/shared/manpower.css">\n');
+  e.insertBefore('portal screens', '</body>', script('/shared/manpower.js'), { last: true }); // after the app's own functions
   e.mustNotContain('no written-in password', 'ABD@');
   return e.html;
 }

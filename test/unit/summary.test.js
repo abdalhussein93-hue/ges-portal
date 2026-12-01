@@ -63,7 +63,12 @@ test('summary: Manpower counts its Main List exactly like the app', () => {
     { dept: 'Office' },                                                                   // department not counted
   ];
   const doc = { keys: { gesStaffV4: { j: staff }, gesDeptCount: { j: { Office: false } } } };
-  assert.deepEqual(S.manpowerNumbers(doc, '2026-11-28'), { total: 7, mainList: 4, onLeave: 1, leaving: 2 });
+  assert.deepEqual(S.manpowerNumbers(doc, '2026-11-28'), { total: 7, mainList: 4, onLeave: 1, leaving: 2, toConfirm: 0 });
+  // from 2 December 2026 a vacation starts only when an Admin confirms it; until then the person counts
+  assert.deepEqual(S.manpowerNumbers(doc, '2026-12-20'), { total: 7, mainList: 4, onLeave: 1, leaving: 2, toConfirm: 1 });
+  staff[5].vacLeft = { start: '2026-12-20', by: 'Boss' };
+  assert.deepEqual(S.manpowerNumbers(doc, '2026-12-20'), { total: 7, mainList: 3, onLeave: 2, leaving: 2, toConfirm: 0 });
+  delete staff[5].vacLeft;
   doc.keys.gesSettings = { j: { countVac: true } };
   assert.equal(S.manpowerNumbers(doc, '2026-11-28').mainList, 5, 'the setting "count people on leave" is followed');
   assert.equal(S.manpowerNumbers({ keys: {} }, '2026-11-28'), null);

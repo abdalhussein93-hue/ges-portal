@@ -19,6 +19,7 @@
   function userIsBusy() {
     var a = document.activeElement;
     if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+    if (document.querySelector('.mp-savebar:not([hidden])')) return true; // settings typed but not saved
     // the app's dialogs (.modal-overlay.open) and timesheet pop-up menus (.ts-pop.open)
     return !!document.querySelector('.modal-overlay.open, .ts-pop.open');
   }
@@ -96,5 +97,8 @@
     getDataPath: function () { return Promise.resolve({ dataFile: 'Saved on the portal server', backupDir: 'Kept on the portal server' }); }
   };
 
-  window.GESApp = { isAppAdmin: engine.isAppAdmin, verifyOwnPassword: engine.verifyOwnPassword };
+  window.GESApp = {
+    isAppAdmin: engine.isAppAdmin, verifyOwnPassword: engine.verifyOwnPassword,
+    user: function () { return engine.state.me; }
+  };
 })();

@@ -26,6 +26,9 @@ function register(router, { config, staticFiles }) {
   router.get('/shared/kv.js', { auth: 'page' }, async ctx => {
     staticFiles.serve(ctx.req, ctx.res, path.join(config.root, 'src', 'domain', 'kv.js'));
   });
+  router.get('/shared/leave.js', { auth: 'page' }, async ctx => {
+    staticFiles.serve(ctx.req, ctx.res, path.join(config.root, 'src', 'domain', 'leave.js'));
+  });
   router.get('/shared/:file', { auth: 'page' }, async ctx => {
     if (!/^[a-z0-9-]+\.(js|css)$/.test(ctx.params.file)) return ctx.send(404, 'Not found');
     page(ctx, path.join('shared', ctx.params.file));

@@ -9,6 +9,7 @@
 const Camps = require('../domain/camps');
 const Scope = require('../domain/camp-scope');
 const Dining = require('../domain/dining');
+const Leave = require('../domain/leave');
 const { dayState } = require('../domain/apps/costing');
 
 const ATTENTION = { 'login-failed': 'failedLogins', 'login-disabled': 'failedLogins', 'change-denied': 'blockedChanges', 'change-conflict': 'conflicts' };
@@ -110,6 +111,7 @@ const MOVEMENTS = new Set(['Resigned', 'Terminated', 'Transferred', 'Other Locat
  * Manpower, counted exactly like the app's own "Main List" (updateStats / countsInMain):
  * departments switched off in its settings are not counted; people leaving count until their
  * notice ends (inMainList); people on leave today are left out unless the setting says otherwise.
+ * toConfirm: their vacation should have started, but no Admin confirmed that they left (still counted).
  * `today` is the app's day (UTC date, as the app uses).
  */
 function manpowerNumbers(doc, today) {
@@ -118,13 +120,14 @@ function manpowerNumbers(doc, today) {
   if (!staff) return null;
   const settings = keys.gesSettings && isObj(keys.gesSettings.j) ? keys.gesSettings.j : {};
   const deptOn = keys.gesDeptCount && isObj(keys.gesDeptCount.j) ? keys.gesDeptCount.j : {};
-  const out = { total: staff.length, mainList: 0, onLeave: 0, leaving: 0 };
+  const out = { total: staff.length, mainList: 0, onLeave: 0, leaving: 0, toConfirm: 0 };
   for (const s of staff) {
     if (!isObj(s) || deptOn[s.dept] === false) continue;
     const moving = !!(s.movementType && MOVEMENTS.has(s.movementType));
     if (moving) out.leaving++;
     if (moving && s.inMainList === false) continue;
-    const onLeave = !!(s.onVacation && s.vacationStart && s.vacationStart <= today);
+    const onLeave = Leave.isAway(s, today);
+    if (Leave.state(s, today) === 'waiting') out.toConfirm++;
     if (onLeave) out.onLeave++;
     if (!onLeave || settings.countVac === true) out.mainList++;
   }

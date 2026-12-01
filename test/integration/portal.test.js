@@ -63,7 +63,8 @@ describe('GES Operations Portal (PostgreSQL)', () => {
   });
 
   it('serves the portal, the admin page and each app to an admin', async () => {
-    for (const p of ['/', '/admin', '/camp/', '/manpower/', '/costing/', '/shared/portal-bar.js', '/patch.js', '/shared/kv.js']) {
+    for (const p of ['/', '/admin', '/camp/', '/manpower/', '/costing/', '/shared/portal-bar.js', '/patch.js', '/shared/kv.js',
+      '/shared/leave.js', '/shared/manpower.js', '/shared/manpower.css']) {
       const r = await P.request('GET', p, { cookie: admin });
       assert.equal(r.status, 200, p);
     }

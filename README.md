@@ -52,6 +52,9 @@ appears on everyone else's screen within a second. The app screens are the same 
   the Store Keeper enters each day and sends it, the Chef changes amounts if needed and confirms it (or returns
   it with a reason), and only an Admin changes or unlocks a confirmed day. Every amount changed while a day
   waits is recorded. Until someone has the Chef role, only an Admin can confirm days.
+* In Manpower, a vacation starts only when an **Admin** confirms that the person left, with the real date. Until
+  then the person counts as working. Vacations that began before 2 December 2026 are not affected
+  (rule: `src/domain/leave.js`).
 
 | Role | Camp Management | Manpower / Costing |
 |---|---|---|

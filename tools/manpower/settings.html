@@ -1,0 +1,79 @@
+<div class="page-section" id="page-settings">
+  <div class="content mp-set">
+    <div class="mp-set-head">
+      <div><h2>Settings</h2><p>Camp details, the lists used in the forms, and backups. They apply to this camp only.</p></div>
+    </div>
+    <div class="mp-set-grid">
+      <nav class="mp-set-nav" id="mpSetNav" aria-label="Settings"></nav>
+      <div class="mp-set-main">
+
+        <section class="mp-card" data-set="general" data-title="General" data-icon="sliders">
+          <h3>General</h3><p>The name on screens and reports, and how staff are counted.</p>
+          <div class="mp-fields">
+            <label class="mp-f">Camp or location name<input type="text" id="settCampName" data-save placeholder="e.g. Shah Camp"><small>Shown at the top of the page and in all exports</small></label>
+            <label class="mp-f">Company or project name<input type="text" id="settCompany" data-save placeholder="e.g. GES"><small>Shown on the Excel cover sheet</small></label>
+            <label class="mp-f">Notice period (days)<input type="number" id="settNotice" data-save min="1" max="90" value="30"><small>For new resignations. After it, the person leaves the Main List.</small></label>
+          </div>
+          <label class="mp-switch"><input type="checkbox" id="settCountVac" onchange="toggleCountVac()"><i aria-hidden="true"></i>
+            <span><b>Count staff on vacation in the Main List</b><small>When off, people on leave are shown but not counted. Saved at once.</small></span></label>
+        </section>
+
+        <section class="mp-card" data-set="signatures" data-title="Report signatures" data-icon="pen">
+          <h3>Report signatures</h3><p>The names and titles printed at the end of the Excel reports.</p>
+          <div class="mp-sign">
+            <div><h4>Admin</h4>
+              <label class="mp-f">Name<input type="text" id="settAdmin" data-save placeholder="Full name"></label>
+              <label class="mp-f">Title<input type="text" id="settAdminTitle" data-save placeholder="e.g. HR Manager"></label></div>
+            <div><h4>Location Manager</h4>
+              <label class="mp-f">Name<input type="text" id="settLM" data-save placeholder="Full name"></label>
+              <label class="mp-f">Title<input type="text" id="settLMTitle" data-save placeholder="e.g. Camp Manager"></label></div>
+          </div>
+        </section>
+
+        <section class="mp-card" data-set="departments" data-title="Departments" data-icon="layers">
+          <h3>Departments</h3><p>Turn off "Counted" to leave a department out of the Main List total. A department with staff cannot be removed.</p>
+          <div class="mp-add"><input type="color" id="newDeptColor" value="#2e6da4" title="Colour" aria-label="Colour of the new department">
+            <input type="text" id="newDeptInput" maxlength="28" placeholder="New department" aria-label="New department" onkeydown="if(event.key==='Enter')addDept()"><button class="btn btn-blue" onclick="addDept()">Add</button></div>
+          <div class="mp-list" id="deptChips"></div>
+        </section>
+
+        <section class="mp-card" data-set="statuses" data-title="Employment statuses" data-icon="tag">
+          <h3>Employment statuses</h3><p>Used in the staff form, filters and totals. A status can be removed only when nobody has it, including people who left.</p>
+          <div class="mp-add"><input type="text" id="newStatusInput" maxlength="24" placeholder="New status" aria-label="New status" onkeydown="if(event.key==='Enter')addStatusType()"><button class="btn btn-blue" onclick="addStatusType()">Add</button></div>
+          <div class="mp-list" id="statusChips"></div>
+        </section>
+
+        <section class="mp-card" data-set="allocations" data-title="Allocations" data-icon="pin">
+          <h3>Allocations</h3><p>The places staff are assigned or transferred to. An allocation in use cannot be removed.</p>
+          <div class="mp-add"><input type="text" id="newAllocInput" maxlength="30" placeholder="New allocation" aria-label="New allocation" onkeydown="if(event.key==='Enter')addAlloc()"><button class="btn btn-blue" onclick="addAlloc()">Add</button></div>
+          <div class="mp-list" id="allocChips"></div>
+        </section>
+
+        <section class="mp-card" data-set="nat" data-title="Nationalities" data-icon="globe">
+          <h3>Nationalities</h3><p>The list in the staff form. Renaming one corrects it for all staff.</p>
+          <div id="glFix_nat"></div>
+          <div class="mp-add"><input type="text" id="glNew_nat" placeholder="New nationality" aria-label="New nationality" onkeydown="if(event.key==='Enter')glAddFromSettings('nat')"><button class="btn btn-blue" onclick="glAddFromSettings('nat')">Add</button></div>
+          <div class="mp-list" id="glChips_nat"></div>
+        </section>
+
+        <section class="mp-card" data-set="pos" data-title="Positions" data-icon="badge">
+          <h3>Positions</h3><p>The list in the staff and transfer forms. Renaming one corrects it for all staff.</p>
+          <div id="glFix_pos"></div>
+          <div class="mp-add"><input type="text" id="glNew_pos" placeholder="New position" aria-label="New position" onkeydown="if(event.key==='Enter')glAddFromSettings('pos')"><button class="btn btn-blue" onclick="glAddFromSettings('pos')">Add</button></div>
+          <div class="mp-list" id="glChips_pos"></div>
+        </section>
+
+        <section class="mp-card" data-set="backup" data-title="Backup and data" data-icon="disk">
+          <h3>Backup and data</h3><p>Everything is saved on the portal server. A portal admin can also download the server's backups under Backups &amp; import.</p>
+          <div class="mp-act"><div><b>Download a backup</b><small>Staff, settings and timesheet entries of this camp, in one file</small></div><button class="btn btn-blue" onclick="doBackup()">Download</button></div>
+          <div class="mp-act"><div><b>Vacation due dates</b><small>Apply the dates from the GES Vacation Due Report again</small></div><button class="btn btn-teal" onclick="reimportVacDue()">Apply again</button></div>
+          <div class="mp-act danger"><div><b>Restore a backup</b><small>Replaces the staff, settings and timesheet entries of this camp. Download a backup first.</small></div>
+            <button class="btn btn-red" onclick="document.getElementById('restoreInput').click()">Choose file…</button>
+            <input type="file" accept=".json" id="restoreInput" onchange="doRestore(this)" hidden></div>
+        </section>
+      </div>
+    </div>
+    <div class="mp-savebar" id="mpSaveBar" role="status" hidden><span>You have unsaved changes</span>
+      <button class="btn btn-white" id="mpDiscard">Discard</button><button class="btn btn-green" id="mpSave">Save changes</button></div>
+  </div>
+</div>

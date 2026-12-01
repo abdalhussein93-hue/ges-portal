@@ -27,7 +27,7 @@
       operator: 'Check in and out, reservations, resident details, bathrooms and housekeeping. Bed changes may need Admin approval.',
       admin: 'Everything: blocks, rooms, companies, approvals and Location Profit.'
     },
-    manpower: { viewer: 'Sees the staff list and reports.', operator: 'Adds and changes staff, leave and timesheets.', admin: 'Everything in Manpower.' },
+    manpower: { viewer: 'Sees the staff list and reports.', operator: 'Adds and changes staff, leave and timesheets.', admin: 'Everything, and confirms who left for vacation.' },
     costing: {
       viewer: 'Sees stock, consumption and reports.',
       operator: 'Enters each day and sends it to the Chef; cannot confirm it. Also changes items, prices, budgets and settings.',

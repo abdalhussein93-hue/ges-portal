@@ -32,6 +32,16 @@ class HtmlEditor {
     return this.replaceCount(label, before + after, before + insert + after, count);
   }
 
+  /** Replaces everything from `start` up to `end` (`end` is kept). `start` must occur once. */
+  replaceBetween(label, start, end, replacement) {
+    const count = this.html.split(start).length - 1;
+    if (count !== 1) this.fail(label, `expected 1 start, found ${count}`);
+    const from = this.html.indexOf(start), to = this.html.indexOf(end, from);
+    if (to < 0) this.fail(label, 'end not found');
+    this.html = this.html.slice(0, from) + replacement + this.html.slice(to);
+    return this;
+  }
+
   /** Inserts `snippet` right before the first occurrence of `marker`. */
   insertBefore(label, marker, snippet, { last = false } = {}) {
     const i = last ? this.html.lastIndexOf(marker) : this.html.indexOf(marker);

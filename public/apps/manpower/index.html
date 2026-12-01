@@ -8,6 +8,8 @@
 <script src="/shared/portal-bar.js"></script>
 <script src="/shared/bridge.js"></script>
 <script src="/shared/manpower-bridge.js"></script>
+<script src="/shared/leave.js"></script>
+<link rel="stylesheet" href="/shared/manpower.css">
 <script>
 /* ═══ DESKTOP (Windows app) STORAGE — active only inside the desktop program ═══
    All system data (localStorage keys) is kept in memory and written to a real file
@@ -578,11 +580,12 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:#f0f4f8;min-height:100vh
       </div>
     </div>
     <div id="vpStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:9px;margin-bottom:12px;"></div>
+    <div id="vpWaiting"></div>
     <div class="filters-bar" style="margin-bottom:12px">
       <div class="fg2"><label>Search</label><input type="text" id="vpSearch" placeholder="Name or emp #" oninput="renderVacation()"></div>
       <div class="fg2"><label>Department</label><select id="vpDept" onchange="renderVacation()"><option value="">All</option></select></div>
       <div class="fg2"><label>State</label><select id="vpState" onchange="renderVacation()">
-        <option value="">All</option><option value="active">On leave now</option><option value="planned">Planned</option><option value="overdue">Overdue</option>
+        <option value="">All</option><option value="waiting">Confirm departure</option><option value="active">On leave now</option><option value="planned">Planned</option><option value="overdue">Overdue</option>
       </select></div>
       <div class="fg2"><label>Range</label><select id="vpRange" onchange="renderVacation()">
         <option value="3">3 months</option><option value="6" selected>6 months</option><option value="12">12 months</option>
@@ -613,6 +616,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:#f0f4f8;min-height:100vh
     <div id="vpLegend" style="display:flex;gap:14px;margin-top:10px;flex-wrap:wrap;font-size:11.5px;color:#666">
       <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#00838f"></span> On leave now</span>
       <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#5b9bd5"></span> Planned</span>
+      <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#d97706"></span> Confirm departure</span>
       <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#c0392b"></span> Overdue return</span>
       <span><span style="display:inline-block;width:2px;height:11px;background:#e8a020"></span> Today</span>
     </div>
@@ -635,112 +639,84 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:#f0f4f8;min-height:100vh
 </div>
 
 <div class="page-section" id="page-settings">
-  <div class="content">
-    <h2 style="color:#1a3c5e;font-size:1.15rem;margin-bottom:14px;">⚙️ System Settings</h2>
-    <div class="settings-panel">
-      <div class="settings-row">
-        <div><div class="settings-label">Camp / Location Name</div><div class="settings-sub">Shown in header and all exports</div></div>
-        <div class="settings-ctrl" style="display:flex;gap:6px;">
-          <input type="text" id="settCampName" placeholder="Camp name" style="width:160px">
-          <button class="btn btn-blue btn-sm" onclick="applySettCampName()">Save</button>
-        </div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Admin Name (signature)</div><div class="settings-sub">Appears on Excel export</div></div>
-        <div class="settings-ctrl"><input type="text" id="settAdmin" placeholder="Admin name"></div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Admin Title</div><div class="settings-sub">e.g. HR Manager, Camp Administrator</div></div>
-        <div class="settings-ctrl"><input type="text" id="settAdminTitle" placeholder="e.g. HR Manager"></div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Location Manager Name (signature)</div><div class="settings-sub">Appears on Excel export</div></div>
-        <div class="settings-ctrl"><input type="text" id="settLM" placeholder="Location Manager name"></div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Location Manager Title</div><div class="settings-sub">e.g. Project Manager, Camp Manager</div></div>
-        <div class="settings-ctrl"><input type="text" id="settLMTitle" placeholder="e.g. Project Manager"></div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Default Notice Period (days)</div><div class="settings-sub">Staff auto-removes from main list after this many days</div></div>
-        <div class="settings-ctrl"><input type="number" id="settNotice" min="0" max="90" value="30"></div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Count staff on vacation in Main List</div><div class="settings-sub">Off = on-leave staff are shown but excluded from the Main List total &amp; department counts</div></div>
-        <div class="settings-ctrl"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#1a3c5e">
-          <input type="checkbox" id="settCountVac" onchange="toggleCountVac()" style="width:17px;height:17px;cursor:pointer"> Count them
-        </label></div>
-      </div>
-      <div class="settings-row">
-        <div><div class="settings-label">Company / Project Name</div><div class="settings-sub">Shown on Excel cover sheet</div></div>
-        <div class="settings-ctrl"><input type="text" id="settCompany" placeholder="e.g. GES"></div>
-      </div>
-      <div class="settings-row" style="align-items:flex-start">
-        <div><div class="settings-label">Departments</div><div class="settings-sub">Add, rename (✏️) or remove (×). A department with staff can't be deleted.</div></div>
-        <div class="settings-ctrl" style="flex-direction:column;align-items:stretch;gap:8px;min-width:250px">
-          <div id="deptChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
-          <div style="font-size:11px;color:#8a97a6;margin-top:2px">Tick = counted in the Main List total.</div>
-          <div style="display:flex;gap:6px;align-items:center">
-            <input type="color" id="newDeptColor" value="#2e6da4" title="Department colour" style="width:38px;height:32px;padding:2px;cursor:pointer">
-            <input type="text" id="newDeptInput" placeholder="New department name" style="flex:1" onkeydown="if(event.key==='Enter')addDept()">
-            <button class="btn btn-blue btn-sm" onclick="addDept()">➕ Add</button>
+  <div class="content mp-set">
+    <div class="mp-set-head">
+      <div><h2>Settings</h2><p>Camp details, the lists used in the forms, and backups. They apply to this camp only.</p></div>
+    </div>
+    <div class="mp-set-grid">
+      <nav class="mp-set-nav" id="mpSetNav" aria-label="Settings"></nav>
+      <div class="mp-set-main">
+
+        <section class="mp-card" data-set="general" data-title="General" data-icon="sliders">
+          <h3>General</h3><p>The name on screens and reports, and how staff are counted.</p>
+          <div class="mp-fields">
+            <label class="mp-f">Camp or location name<input type="text" id="settCampName" data-save placeholder="e.g. Shah Camp"><small>Shown at the top of the page and in all exports</small></label>
+            <label class="mp-f">Company or project name<input type="text" id="settCompany" data-save placeholder="e.g. GES"><small>Shown on the Excel cover sheet</small></label>
+            <label class="mp-f">Notice period (days)<input type="number" id="settNotice" data-save min="1" max="90" value="30"><small>For new resignations. After it, the person leaves the Main List.</small></label>
           </div>
-        </div>
-      </div>
-      <div class="settings-row" style="align-items:flex-start">
-        <div><div class="settings-label">Allocations</div><div class="settings-sub">Add, rename (✏️) or remove (×). An allocation in use can't be deleted.</div></div>
-        <div class="settings-ctrl" style="flex-direction:column;align-items:stretch;gap:8px;min-width:250px">
-          <div id="allocChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
-          <div style="display:flex;gap:6px">
-            <input type="text" id="newAllocInput" placeholder="New allocation name" style="flex:1" onkeydown="if(event.key==='Enter')addAlloc()">
-            <button class="btn btn-blue btn-sm" onclick="addAlloc()">➕ Add</button>
+          <label class="mp-switch"><input type="checkbox" id="settCountVac" onchange="toggleCountVac()"><i aria-hidden="true"></i>
+            <span><b>Count staff on vacation in the Main List</b><small>When off, people on leave are shown but not counted. Saved at once.</small></span></label>
+        </section>
+
+        <section class="mp-card" data-set="signatures" data-title="Report signatures" data-icon="pen">
+          <h3>Report signatures</h3><p>The names and titles printed at the end of the Excel reports.</p>
+          <div class="mp-sign">
+            <div><h4>Admin</h4>
+              <label class="mp-f">Name<input type="text" id="settAdmin" data-save placeholder="Full name"></label>
+              <label class="mp-f">Title<input type="text" id="settAdminTitle" data-save placeholder="e.g. HR Manager"></label></div>
+            <div><h4>Location Manager</h4>
+              <label class="mp-f">Name<input type="text" id="settLM" data-save placeholder="Full name"></label>
+              <label class="mp-f">Title<input type="text" id="settLMTitle" data-save placeholder="e.g. Camp Manager"></label></div>
           </div>
-        </div>
-      </div>
-      <div class="settings-row" style="align-items:flex-start">
-        <div><div class="settings-label">Nationalities</div><div class="settings-sub">The pick-list in the staff form. ✏️ fixes the spelling for all staff.</div></div>
-        <div class="settings-ctrl" style="flex-direction:column;align-items:stretch;gap:8px;min-width:250px;max-width:420px">
-          <div id="glChips_nat" style="display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto"></div>
-          <div style="display:flex;gap:6px"><input type="text" id="glNew_nat" placeholder="New nationality" style="flex:1" onkeydown="if(event.key==='Enter')glAddFromSettings('nat')"><button class="btn btn-blue btn-sm" onclick="glAddFromSettings('nat')">➕ Add</button></div>
+        </section>
+
+        <section class="mp-card" data-set="departments" data-title="Departments" data-icon="layers">
+          <h3>Departments</h3><p>Turn off "Counted" to leave a department out of the Main List total. A department with staff cannot be removed.</p>
+          <div class="mp-add"><input type="color" id="newDeptColor" value="#2e6da4" title="Colour" aria-label="Colour of the new department">
+            <input type="text" id="newDeptInput" maxlength="28" placeholder="New department" aria-label="New department" onkeydown="if(event.key==='Enter')addDept()"><button class="btn btn-blue" onclick="addDept()">Add</button></div>
+          <div class="mp-list" id="deptChips"></div>
+        </section>
+
+        <section class="mp-card" data-set="statuses" data-title="Employment statuses" data-icon="tag">
+          <h3>Employment statuses</h3><p>Used in the staff form, filters and totals. A status can be removed only when nobody has it, including people who left.</p>
+          <div class="mp-add"><input type="text" id="newStatusInput" maxlength="24" placeholder="New status" aria-label="New status" onkeydown="if(event.key==='Enter')addStatusType()"><button class="btn btn-blue" onclick="addStatusType()">Add</button></div>
+          <div class="mp-list" id="statusChips"></div>
+        </section>
+
+        <section class="mp-card" data-set="allocations" data-title="Allocations" data-icon="pin">
+          <h3>Allocations</h3><p>The places staff are assigned or transferred to. An allocation in use cannot be removed.</p>
+          <div class="mp-add"><input type="text" id="newAllocInput" maxlength="30" placeholder="New allocation" aria-label="New allocation" onkeydown="if(event.key==='Enter')addAlloc()"><button class="btn btn-blue" onclick="addAlloc()">Add</button></div>
+          <div class="mp-list" id="allocChips"></div>
+        </section>
+
+        <section class="mp-card" data-set="nat" data-title="Nationalities" data-icon="globe">
+          <h3>Nationalities</h3><p>The list in the staff form. Renaming one corrects it for all staff.</p>
           <div id="glFix_nat"></div>
-        </div>
-      </div>
-      <div class="settings-row" style="align-items:flex-start">
-        <div><div class="settings-label">Positions</div><div class="settings-sub">The pick-list in the staff and transfer forms. ✏️ fixes the spelling for all staff.</div></div>
-        <div class="settings-ctrl" style="flex-direction:column;align-items:stretch;gap:8px;min-width:250px;max-width:420px">
-          <div id="glChips_pos" style="display:flex;flex-wrap:wrap;gap:6px;max-height:200px;overflow:auto"></div>
-          <div style="display:flex;gap:6px"><input type="text" id="glNew_pos" placeholder="New position" style="flex:1" onkeydown="if(event.key==='Enter')glAddFromSettings('pos')"><button class="btn btn-blue btn-sm" onclick="glAddFromSettings('pos')">➕ Add</button></div>
+          <div class="mp-add"><input type="text" id="glNew_nat" placeholder="New nationality" aria-label="New nationality" onkeydown="if(event.key==='Enter')glAddFromSettings('nat')"><button class="btn btn-blue" onclick="glAddFromSettings('nat')">Add</button></div>
+          <div class="mp-list" id="glChips_nat"></div>
+        </section>
+
+        <section class="mp-card" data-set="pos" data-title="Positions" data-icon="badge">
+          <h3>Positions</h3><p>The list in the staff and transfer forms. Renaming one corrects it for all staff.</p>
           <div id="glFix_pos"></div>
-        </div>
-      </div>
-      <div class="settings-row" style="align-items:flex-start">
-        <div><div class="settings-label">Employment Statuses</div><div class="settings-sub">Add or remove the status types used in forms, filters &amp; totals</div></div>
-        <div class="settings-ctrl" style="flex-direction:column;align-items:stretch;gap:8px;min-width:230px">
-          <div id="statusChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
-          <div style="display:flex;gap:6px">
-            <input type="text" id="newStatusInput" placeholder="New status name" style="flex:1" onkeydown="if(event.key==='Enter')addStatusType()">
-            <button class="btn btn-blue btn-sm" onclick="addStatusType()">➕ Add</button>
-          </div>
-        </div>
-      </div>
-      <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-blue" onclick="doBackup()">💾 Download Backup</button>
-          <label class="btn btn-gold" style="cursor:pointer;display:inline-block;">
-            📂 Restore Backup
-            <input type="file" accept=".json" id="restoreInput" onchange="doRestore(this)" style="display:none">
-          </label>
-        </div>
-        <div class="settings-row">
-          <div><div class="settings-label">Vacation Due dates</div><div class="settings-sub">Re-apply the imported due dates from the GES Vacation Due Report</div></div>
-          <div class="settings-ctrl"><button class="btn btn-teal btn-sm" onclick="reimportVacDue()">⏳ Re-import Due Dates</button></div>
-        </div>
-        <button class="btn btn-green" onclick="saveSett()">💾 Save All Settings</button>
+          <div class="mp-add"><input type="text" id="glNew_pos" placeholder="New position" aria-label="New position" onkeydown="if(event.key==='Enter')glAddFromSettings('pos')"><button class="btn btn-blue" onclick="glAddFromSettings('pos')">Add</button></div>
+          <div class="mp-list" id="glChips_pos"></div>
+        </section>
+
+        <section class="mp-card" data-set="backup" data-title="Backup and data" data-icon="disk">
+          <h3>Backup and data</h3><p>Everything is saved on the portal server. A portal admin can also download the server's backups under Backups &amp; import.</p>
+          <div class="mp-act"><div><b>Download a backup</b><small>Staff, settings and timesheet entries of this camp, in one file</small></div><button class="btn btn-blue" onclick="doBackup()">Download</button></div>
+          <div class="mp-act"><div><b>Vacation due dates</b><small>Apply the dates from the GES Vacation Due Report again</small></div><button class="btn btn-teal" onclick="reimportVacDue()">Apply again</button></div>
+          <div class="mp-act danger"><div><b>Restore a backup</b><small>Replaces the staff, settings and timesheet entries of this camp. Download a backup first.</small></div>
+            <button class="btn btn-red" onclick="document.getElementById('restoreInput').click()">Choose file…</button>
+            <input type="file" accept=".json" id="restoreInput" onchange="doRestore(this)" hidden></div>
+        </section>
       </div>
     </div>
+    <div class="mp-savebar" id="mpSaveBar" role="status" hidden><span>You have unsaved changes</span>
+      <button class="btn btn-white" id="mpDiscard">Discard</button><button class="btn btn-green" id="mpSave">Save changes</button></div>
   </div>
 </div>
-
 <!-- ═══ ADD/EDIT MODAL ═══ -->
 <div class="modal-overlay" id="staffModal">
   <div class="modal">
@@ -886,6 +862,7 @@ function vacState(s){
   if(!s || !s.onVacation || !s.vacationStart) return "none";
   var t=today();
   if(s.vacationStart>t) return "planned";
+  if(!GESLeave.hasLeft(s)) return "waiting";   // an Admin must confirm that the person left
   if(s.vacationEnd && s.vacationEnd<t) return "overdue";
   return "active";
 }
@@ -1196,7 +1173,7 @@ function checkVacationAuto(){
   for(var i=0;i<staff.length;i++){
     var s=staff[i];
     if(!s.onVacation||!s.vacationStart) continue;
-    if(!s._vacStarted && s.vacationStart<=t){ s._vacStarted=true; addHist(s,"Vacation","Leave started (auto).",t); changed=true; }
+    if(!s._vacStarted && onLeaveToday(s)){ s._vacStarted=true; addHist(s,"Vacation","Leave started (auto).",t); changed=true; }
   }
   if(changed) saveData();
 }
@@ -1256,7 +1233,7 @@ function delStatusType(st){
 }
 function gotoMovement(mt){ showPage("movement"); setEl("mvType",mt); renderMovement(); }
 function updateStats(){
-  var typeCounts={}, mvCounts={}, exCounts={}, vacCount=0, planCount=0, mainCount=0;
+  var typeCounts={}, mvCounts={}, exCounts={}, vacCount=0, planCount=0, waitCount=0, mainCount=0;
   for(var i=0;i<staff.length;i++){
     var s=staff[i];
     if(!deptCounts(s.dept)){ exCounts[s.dept]=(exCounts[s.dept]||0)+1; continue; } // dept excluded from main totals
@@ -1264,6 +1241,7 @@ function updateStats(){
     if(!isInMain(s)) continue;
     if(onLeaveToday(s)) vacCount++;
     else if(vacState(s)==="planned") planCount++;
+    else if(vacState(s)==="waiting") waitCount++;
     if(countsInMain(s)){ mainCount++; typeCounts[s.status]=(typeCounts[s.status]||0)+1; }
   }
   var items=[{n:mainCount,l:"Main List",s:""}];
@@ -1271,6 +1249,7 @@ function updateStats(){
   ["Resigned","Terminated","Transferred"].forEach(function(mt){ items.push({n:mvCounts[mt]||0,l:mt,s:"",m:mt}); });
   items.push({n:vacCount,l:"On Vacation",s:"",v:true});
   if(planCount) items.push({n:planCount,l:"Planned Leave",s:"",p:true});
+  if(waitCount) items.push({n:waitCount,l:"Confirm Departure",s:"",p:true});
   Object.keys(exCounts).forEach(function(d){ items.push({n:exCounts[d],l:d,s:"",d:d}); });
   var html="";
   for(var i=0;i<items.length;i++){
@@ -1346,7 +1325,7 @@ function apply(){
     if(pos  && s.position!==pos) continue;
     if(alloc && s.allocation!==alloc) continue;
     if(typeof secFilter!=="undefined" && secFilter && (secOf(s)||"Other")!==secFilter) continue;
-    if(vacFilter && !s.onVacation) continue;
+    if(vacFilter && !onLeaveToday(s)) continue;
     if(search){
       var hay=((s.name||"")+" "+(s.empNo||"")+" "+(s.position||"")+" "+(s.nationality||"")+" "+(s.room||"")+" "+(s.remarks||"")).toLowerCase();
       if(hay.indexOf(search)<0) continue;
@@ -1430,7 +1409,7 @@ function renderTable(){
     rows+='<tr class="'+rc+'" onclick="openProfile('+s.id+')" style="cursor:pointer">'+
       '<td style="color:#aaa;text-align:center;font-size:11px" onclick="event.stopPropagation()">'+(i+1)+'</td>'+
       '<td style="font-weight:700;color:#1a3c5e">'+esc(s.empNo||"—")+'</td>'+
-      '<td style="font-weight:600">'+esc(s.name)+noticeBadge+(s.onVacation?'<br><span class="vac-chip">🏖️ On Leave'+(s.vacationEnd?' · '+esc(s.vacationEnd):'')+'</span>':'')+'</td>'+
+      '<td style="font-weight:600">'+esc(s.name)+noticeBadge+(s.onVacation?'<br>'+mpLeaveChip(s):'')+'</td>'+
       '<td style="font-size:11.5px">'+esc(s.nationality||"—")+'</td>'+
       '<td style="font-size:11.5px">'+esc(s.position||"—")+'</td>'+
       '<td><span class="dept-dot" style="background:'+col+'"></span>'+esc(s.dept)+'</td>'+
@@ -1474,7 +1453,7 @@ function renderGrid(){
         (s.joiningDate?'<span>📅 '+esc(s.joiningDate)+'</span>':'')+
         (s.visaExpiry?'<span style="'+(vd<=30?'color:#c0392b;font-weight:700;background:#fde8e8':'')+'">📄 '+esc(s.visaExpiry)+(vd<=30?' ⚠️':'')+'</span>':'')+
         (inMovement(s)?'<span class="mv-chip">'+(STATUS_ICON[s.movementType]||'📋')+' '+esc(s.movementType)+(dl!==null?' '+dl+'d':'')+'</span>':'')+
-        (s.onVacation?'<span style="background:#d0f0f7;color:#00838f;font-weight:700">🏖️ On Leave</span>':'')+
+        mpLeaveChip(s)+
       '</div>'+
       (s.remarks?'<div style="font-size:10.5px;color:#888;font-style:italic;margin-top:4px">'+esc(s.remarks)+'</div>':'')+
       '<div class="sc-actions" onclick="event.stopPropagation()" style="margin-top:8px">'+
@@ -1641,23 +1620,23 @@ function openAction(id,type){
     var vs=editing?s.vacationStart:now;
     var ve=editing?(s.vacationEnd||""):addDays(now,30);
     title=editing?"🏖️ Edit Leave":"🏖️ Set Vacation";
-    desc=(editing?"Update the booked dates for <strong>":"Schedule leave for <strong>")+esc(s.name)+"</strong>. A future start date is saved as <em>Planned</em> and activates automatically on the day.";
+    desc=(editing?"Update the booked dates for <strong>":"Schedule leave for <strong>")+esc(s.name)+"</strong>. On the first day, an Admin must confirm that the person left. Until then they still count as working.";
     fields='<div class="f-grid">'+
       '<div class="fg"><label>First Day of Leave *</label><input id="aVStart" type="date" value="'+vs+'"></div>'+
       '<div class="fg"><label>Last Day of Leave</label><input id="aVEnd" type="date" value="'+ve+'"></div>'+
       '<div class="fg full"><label>Note</label><textarea id="aVNote" rows="2" placeholder="e.g. Annual leave / home country">'+esc(editing?(s.vacationNote||""):"")+'</textarea></div>'+
     '</div>';
-    btnTxt=editing?"💾 Update Leave":"🏖️ Confirm Vacation"; btnCls="btn-teal";
+    btnTxt=editing?"💾 Update Leave":"🏖️ Book Vacation"; btnCls="btn-teal";
     onConfirm=function(){
       var st=getEl("aVStart")||now; var en=getEl("aVEnd"); var note=getEl("aVNote").trim();
       if(en && en<st){ toast("Return date is before the start date.","error"); return; }
-      s.onVacation=true; s.vacationStart=st; s.vacationEnd=en; s.vacationNote=note;
-      var wasBooked=(s.onVacation && s.vacationStart);
-      var planned=st>today();
+      var wasBooked=!!(s.onVacation && s.vacationStart);
+      mpBookLeave(s,st,en,note);
+      var planned=!onLeaveToday(s), waiting=vacState(s)==="waiting";
       addHist(s,"Vacation",(wasBooked?"Leave dates updated to ":(planned?"Planned leave ":"On vacation "))+st+(en?" \u2192 "+en:"")+(note?"\nNote: "+note:""),today());
       saveData(); apply(); updateStats(); if(currentPage==="vacation") renderVacation();
       close2("actModal"); if(profId===id) openProfile(id);
-      toast((planned?"Leave planned from "+st:"Vacation started")+(en?", last day "+en:"")+".","success"); if(typeof tsAfterChange==="function") tsAfterChange();
+      toast((waiting?"Leave booked. An Admin must confirm that the person left":planned?"Leave planned from "+st:"Leave updated")+(en?", last day "+en:"")+".","success"); if(waiting) mpAfterBooking(id); if(typeof tsAfterChange==="function") tsAfterChange();
     };
   }
   var _ab=document.getElementById("actBtn"); _ab.disabled=false; _ab.style.opacity="1";
@@ -1681,9 +1660,9 @@ function returnVacation(id){
 }
 function cancelVacation(id){
   var s=getById(id); if(!s) return;
-  var word=(vacState(s)==="planned")?"planned leave":"leave booking";
+  var word=onLeaveToday(s)?"leave booking":"planned leave";
   if(!confirm("Cancel "+word+" for "+s.name+"?")) return;
-  s.onVacation=false; s.vacationStart=""; s.vacationEnd=""; s.vacationNote="";
+  s.onVacation=false; s.vacationStart=""; s.vacationEnd=""; s.vacationNote=""; GESLeave.clear(s);
   addHist(s,"Returned","Leave booking cancelled.",today());
   saveData(); apply(); updateStats(); renderVacation(); if(profId===id) openProfile(id);
   toast("Leave booking cancelled.","success");
@@ -1701,7 +1680,7 @@ function openProfile(id){
   var dl=inMovement(s)?daysLeftNotice(s):null;
   document.getElementById("profBadges").innerHTML=badgeHtml(s.status)+
     (inMovement(s)?'<span class="badge '+(STATUS_BADGE[s.movementType]||"b-Resigned")+'">'+(STATUS_ICON[s.movementType]||"📋")+" "+esc(s.movementType)+"</span>":"")+
-    (s.onVacation?'<span class="badge" style="background:#00838f;color:#fff">🏖️ ON VACATION'+(s.vacationEnd?' · back '+esc(s.vacationEnd):'')+'</span>':'')+
+    mpLeaveChip(s)+
     (s.nationality?'<span class="badge" style="background:rgba(255,255,255,0.2);color:#fff">🌍 '+esc(s.nationality)+'</span>':'')+
     (s.room?'<span class="badge" style="background:rgba(255,255,255,0.2);color:#fff">🚪 Rm '+esc(s.room)+'</span>':'')+
     (s.visaExpiry&&vd<=30?'<span class="badge" style="background:#c0392b;color:#fff">⚠️ VISA EXPIRING</span>':'')+
@@ -1716,7 +1695,7 @@ function openProfile(id){
   if(typeof secOf==="function" && secHasSections(s.dept)) dHtml+='<div class="pf-item"><div class="pf-label">Section</div><div class="pf-value">'+esc(secOf(s))+'</div></div>';
   if(s.remarks) dHtml+='<div class="pf-item" style="grid-column:1/-1"><div class="pf-label">Remarks</div><div class="pf-value" style="color:#555;font-weight:normal">'+esc(s.remarks)+'</div></div>';
   if(s.vacationDue){ var _ds=dueState(s); dHtml+='<div class="pf-item"><div class="pf-label">⏳ Vacation Due</div><div class="pf-value" style="font-weight:700;color:'+(_ds==="overdue"?"#c0392b":(_ds==="soon"?"#856404":"#1a3c5e"))+'">'+esc(s.vacationDue)+(_ds==="overdue"?" (overdue)":"")+'</div></div>'; }
-  if(s.onVacation){ dHtml+='<div class="pf-item" style="grid-column:1/-1"><div class="pf-label">🏖️ Vacation</div><div class="pf-value" style="color:#00838f;font-weight:600">'+esc(s.vacationStart||"?")+' → '+esc(s.vacationEnd||"?")+(s.vacationNote?' · '+esc(s.vacationNote):'')+'</div></div>'; }
+  if(s.onVacation){ dHtml+='<div class="pf-item" style="grid-column:1/-1"><div class="pf-label">🏖️ Vacation</div><div class="pf-value" style="color:#00838f;font-weight:600">'+esc(s.vacationStart||"?")+' → '+esc(s.vacationEnd||"?")+(s.vacationNote?' · '+esc(s.vacationNote):'')+mpLeftBy(s)+'</div></div>'; }
   if(typeof tsSalaryProfile==="function") dHtml+=tsSalaryProfile(s);
   document.getElementById("profDetails").innerHTML=dHtml;
   var hist=(s.history||[]).slice().reverse(); var hHtml="";
@@ -1735,7 +1714,8 @@ function openProfile(id){
   document.getElementById("pEditBtn").onclick=function(){ close2("profileModal"); openEdit(id); };
   document.getElementById("pTransBtn").onclick=function(){ close2("profileModal"); openAction(id,"transfer"); };
   var vacBtn=document.getElementById("pVacBtn");
-  if(s.onVacation){ vacBtn.innerHTML="↩️ End Vacation"; vacBtn.className="btn btn-sm btn-green"; vacBtn.onclick=function(){ close2("profileModal"); returnVacation(id); }; }
+  if(mpLeaveButton(vacBtn,s,id)){ /* booked, not away yet */ }
+  else if(s.onVacation){ vacBtn.innerHTML="↩️ End Vacation"; vacBtn.className="btn btn-sm btn-green"; vacBtn.onclick=function(){ close2("profileModal"); returnVacation(id); }; }
   else{ vacBtn.innerHTML="🏖️ Vacation"; vacBtn.className="btn btn-sm btn-teal"; vacBtn.onclick=function(){ close2("profileModal"); openAction(id,"vacation"); }; }
   document.getElementById("pResignBtn").onclick=function(){ close2("profileModal"); openAction(id,"resign"); };
   document.getElementById("pTermBtn").onclick=function(){ close2("profileModal"); openAction(id,"terminate"); };
@@ -1760,7 +1740,7 @@ function showPage(p){
 }
 
 function getMvStaff(){
-  return staff.filter(function(s){ return inMovement(s); });
+  return mpNewestFirst(staff.filter(function(s){ return inMovement(s); }));
 }
 
 function renderMovement(){
@@ -1828,7 +1808,7 @@ function renderMovement(){
             '<div style="font-size:11.5px;color:#666">'+esc(s.position||"—")+'&nbsp;|&nbsp;<span style="color:'+col+';font-weight:700">'+esc(s.dept)+'</span></div>'+
           '</div>'+
         '</div>'+
-        '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">'+chip+'<span class="badge '+(SBG2[s.movementType]||"b-Resigned")+'">'+(SICON2[s.movementType]||"•")+' '+esc(s.movementType)+'</span>'+badgeHtml(s.status)+'<span style="color:#aaa;font-size:16px">▼</span></div>'+
+        '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><span class="mp-mv-date">📅 '+esc(mpDay(mpMoveDate(s))||"No date")+'</span>'+chip+'<span class="badge '+(SBG2[s.movementType]||"b-Resigned")+'">'+(SICON2[s.movementType]||"•")+' '+esc(s.movementType)+'</span>'+badgeHtml(s.status)+'<span style="color:#aaa;font-size:16px">▼</span></div>'+
       '</div>'+
       '<div class="mv-card-body">'+
         '<div class="mv-details-grid">'+
@@ -2150,7 +2130,8 @@ function renderVacation(){
   var dueAll=staff.filter(function(s){ return isInMain(s)&&s.vacationDue; });
   var dueOver=dueAll.filter(function(s){ return dueState(s)==="overdue"; }).length;
   var dueSoon=dueAll.filter(function(s){ return dueState(s)==="soon"; }).length;
-  var cards=[["On leave now",nActive,"#00838f"],["Planned",nPlan,"#5b9bd5"],["Overdue return",nOver,"#c0392b"],["Returning \u2264 7d",soon.length,"#27ae60"],["Vacation overdue",dueOver,"#e67e22"],["Due \u2264 90d",dueSoon,"#856404"]];
+  mpRenderWaiting(all);
+  var cards=[["Confirm departure",all.filter(function(s){return vacState(s)==="waiting";}).length,"#d97706"],["On leave now",nActive,"#00838f"],["Planned",nPlan,"#5b9bd5"],["Overdue return",nOver,"#c0392b"],["Returning \u2264 7d",soon.length,"#27ae60"],["Vacation overdue",dueOver,"#e67e22"],["Due \u2264 90d",dueSoon,"#856404"]];
   document.getElementById("vpStats").innerHTML=cards.map(function(c){
     return '<div style="background:#fff;border-radius:9px;padding:11px 13px;text-align:center;border-top:4px solid '+c[2]+'">'+
       '<div style="font-size:21px;font-weight:800;color:'+c[2]+'">'+c[1]+'</div>'+
@@ -2228,7 +2209,7 @@ function renderVacation(){
     var left=daysBetween(wsISO,bs)/totalDays*100;
     var w=Math.max(1.4,(daysBetween(bs,be)+1)/totalDays*100);
     var v=vacState(s);
-    var cls=v==="active"?"vp-b-active":(v==="planned"?"vp-b-planned":"vp-b-overdue");
+    var cls=v==="active"?"vp-b-active":(v==="planned"?"vp-b-planned":v==="waiting"?"vp-b-waiting":"vp-b-overdue");
     var lbl=(s.vacationEnd?(daysBetween(s.vacationStart,s.vacationEnd)+1)+"d":"open");
     var tip=esc(s.name)+" · "+esc(s.vacationStart)+" → "+esc(s.vacationEnd||"open")+(s.vacationNote?" · "+esc(s.vacationNote):"");
     rows+='<div class="vp-row">'+
@@ -3324,7 +3305,7 @@ function tsVacIntervals(s){
       out.push({s:cur.s,e:last}); if(late) out.push(late); cur=null;
     }
   }
-  if(s.onVacation && s.vacationStart){ out.push({s:s.vacationStart,e:s.vacationEnd||"",open:true}); }
+  if(s.onVacation && s.vacationStart){ out.push({s:s.vacationStart,e:s.vacationEnd||"",open:true,waiting:vacState(s)==="waiting"}); }
   return out;
 }
 
@@ -3339,6 +3320,7 @@ function tsAuto(s,d,vac){
   var mv=tsMoveIntervals(s); for(var j=0;j<mv.length;j++) if(d>=mv[j].s && d<=mv[j].e) return mv[j].code;
   for(var i=0;i<vac.length;i++){
     var v=vac[i];
+    if(v.waiting && d<=today()) continue;
     if(d>=v.s && (!v.e || d<=v.e)) return v.code==="LATE"?(r.overstay||"A"):"V";
     if(v.open && v.e && d>v.e && d<=today()) return r.overstay||"A";   // still away after expected return
   }
@@ -3480,7 +3462,7 @@ function tsChecksHtml(){
   function item(icon,title,sub,btns,kind){ items.push('<div class="ts-st-item '+(kind||"")+'"><div class="ts-st-ico">'+icon+'</div><div class="ts-st-txt"><b>'+title+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div><div class="ts-st-btns">'+(btns||"")+'</div></div>'); }
   if(info.problems.length || !info.month){ blocked=true;
     item("⛔","This sheet is not in the company layout","Download is blocked to protect the file. Please load the original company timesheet.","","bad"); }
-  var over=m.rows.filter(function(r){ if(!r.s) return false; return tsVacIntervals(r.s).some(function(x){ return x.open && x.e && x.e<today() && x.e<m.end; }); });
+  var over=m.rows.filter(function(r){ if(!r.s) return false; return tsVacIntervals(r.s).some(function(x){ return x.open && !x.waiting && x.e && x.e<today() && x.e<m.end; }); });
   if(over.length) item("🏖️", over.length===1?esc(over[0].row.name)+" has not been marked back from vacation":over.length+" people have not been marked back from vacation",
     "Their days after the return date show <b>"+tsSt().rules.overstay+"</b>. If they are back, mark them returned.",
     over.length===1?'<button class="btn btn-sm btn-green" onclick="tsMarkBack('+over[0].s.id+')">✔ Mark returned</button>':'<button class="btn btn-sm btn-blue" onclick="tsListOver()">See names</button>');
@@ -3504,7 +3486,7 @@ function tsListMissing(){ var m=TS.model;
   tsListModal("➕ Staff not on this sheet ("+m.missing.length+")",'<p style="margin-bottom:8px;color:#666">These staff are in the system but have no row on <b>'+esc(TS.sheetName.trim())+'</b>. Click <b>➕ Create New Month</b> to include them in the next month.</p><div style="max-height:360px;overflow:auto">'+
     m.missing.map(function(s,i){ return '<div style="padding:5px 0;border-bottom:1px solid #f0f4f8">'+(i+1)+'. <b>'+esc(s.name)+'</b> <span style="color:#888">· '+esc(s.empNo)+' · '+esc(s.dept)+'</span></div>'; }).join("")+'</div>'); }
 function tsListOver(){ var m=TS.model;
-  var over=m.rows.filter(function(r){ return r.s && tsVacIntervals(r.s).some(function(x){ return x.open && x.e && x.e<today(); }); });
+  var over=m.rows.filter(function(r){ return r.s && tsVacIntervals(r.s).some(function(x){ return x.open && !x.waiting && x.e && x.e<today(); }); });
   tsListModal("🏖️ Not marked back from vacation",'<div style="max-height:360px;overflow:auto">'+over.map(function(r){ var v=tsVacIntervals(r.s).filter(function(x){return x.open;})[0];
     return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f0f4f8"><span><b>'+esc(r.row.name)+'</b><br><span style="color:#888;font-size:12px">Expected back '+tsFmt(v.e)+'</span></span><button class="btn btn-sm btn-green" onclick="close2(\'tsModal\');tsMarkBack('+r.s.id+')">✔ Mark returned</button></div>'; }).join("")+'</div>'); }
 function tsRulesHtml(){
@@ -3789,7 +3771,7 @@ function tsSuggestRemark(s,start,end){
   if((mt==="Resigned"||mt==="Terminated")){ var lw=s.lastWorkDay||s.movementDate; if(lw && lw>=start && lw<=end) return (mt==="Resigned"?"RESIGNED - LAST DAY ":"TERMINATED - LAST DAY ")+tsDMY(lw); }
   if((mt==="Transferred"||mt==="Other Location") && s.movementDate && s.movementDate>=start && s.movementDate<=end) return "TRANSFERRED"+(s.allocation&&s.allocation!=="GES CAMP"?" TO "+String(s.allocation).toUpperCase():"")+" ON "+tsDMY(s.movementDate);
   if(s.joiningDate && s.joiningDate>=start && s.joiningDate<=end) return "NEW JOINER "+tsDMY(s.joiningDate);
-  var v=tsVacIntervals(s).filter(function(x){ return x.s<=end && (!x.e || x.e>=start); });
+  var v=tsVacIntervals(s).filter(function(x){ return !x.waiting && x.s<=end && (!x.e || x.e>=start); });
   if(v.length) return "VACATION "+tsDMY(v[0].s)+(v[0].e?" - "+tsDMY(v[0].e):"");
   return "";
 }
@@ -3928,7 +3910,7 @@ function returnVacation(id){
         (late?', then <b style="color:#922b21">'+tsSt().rules.overstay+'</b> (late return) from '+tsFmt(addDays(s.vacationEnd,1))+' to '+tsFmt(last):'')+', and <b style="color:#1e8449">P</b> from '+tsFmt(d)+'.'; },
     okText:"↩️ Confirm return",
     ok:function(d){
-      s.onVacation=false; s.lastReturnDate=d;
+      s.onVacation=false; s.lastReturnDate=d; GESLeave.clear(s);
       addHist(s,"Returned","Returned from vacation — back to work "+d+(s.vacationEnd?" (leave was until "+s.vacationEnd+")":""),d);
       saveData(); apply(); updateStats(); if(currentPage==="vacation") renderVacation();
       if(profId===id && document.getElementById("profileModal").classList.contains("open")) openProfile(id);
@@ -3967,7 +3949,7 @@ function tsMoveIntervals(s){
 }
 var tsOrigCancelVacation=null;
 (function(){ if(typeof cancelVacation==="function"){ tsOrigCancelVacation=cancelVacation; window.cancelVacation=function(id){
-  var s=getById(id); if(s && s.onVacation && s.vacationStart && s.vacationStart<=today()){
+  var s=getById(id); if(s && onLeaveToday(s)){
     if(confirm(s.name+" has already started leave on "+tsFmt(s.vacationStart)+".\n\nIf he is back at work, press OK to record his return date instead (keeps the vacation days correct on the timesheet).\nPress Cancel to delete the booking completely.")){ returnVacation(id); return; }
   }
   tsOrigCancelVacation(id); tsAfterChange(); }; } })();
@@ -4283,11 +4265,11 @@ function exportVacation(){
   var leaves=[]; people.forEach(function(s){ tsVacIntervals(s).forEach(function(v){
     if(v.code==="LATE") return;
     var late=tsVacIntervals(s).filter(function(z){ return z.code==="LATE" && z.s===addDays(v.e||"9999-12-31",1); })[0];
-    var st=v.open?(v.s>t?"Planned":(v.e && v.e<t?"Overdue return":"On leave now")):(v.e<t?"Taken":"On leave now");
+    var st=v.waiting?"Confirm departure":v.open?(v.s>t?"Planned":(v.e && v.e<t?"Overdue return":"On leave now")):(v.e<t?"Taken":"On leave now");
     leaves.push({s:s,from:v.s,to:v.e,open:!!v.open,state:st,days:v.e?daysBetween(v.s,v.e)+1:"",back:v.open?"":addDays(late?late.e:v.e,1),late:late?daysBetween(late.s,late.e)+1:0});
   }); });
   leaves.sort(function(a,b){ return a.from.localeCompare(b.from); });
-  var stc={"On leave now":["A3E4D7","0E6655"],"Planned":["D6EAF8","1A5276"],"Overdue return":["F5B7B1","922B21"],"Taken":["EAEDED","555555"]};
+  var stc={"On leave now":["A3E4D7","0E6655"],"Planned":["D6EAF8","1A5276"],"Confirm departure":["FDEBD0","935116"],"Overdue return":["F5B7B1","922B21"],"Taken":["EAEDED","555555"]};
   var current=leaves.filter(function(l){ return l.state!=="Taken"; });
   var yr=t.slice(0,4), taken=leaves.filter(function(l){ return l.state==="Taken" && (l.from.slice(0,4)===yr || (l.to||"").slice(0,4)===yr); });
   var due=people.filter(function(s){ return s.vacationDue && !(s.onVacation) && isInMain(s); }).sort(function(a,b){ return a.vacationDue.localeCompare(b.vacationDue); });
@@ -4324,7 +4306,7 @@ function exportVacation(){
   [5,9,28,16,22,16,13,13,7,17,13,34].forEach(function(w,i){ P.width(i+1,w); });
   rpHeader(P,"LEAVE PLAN",current.length+" current and planned leaves",cols.length); rpTableHead(P,6,1,cols);
   current.forEach(function(l,i){ var rr=7+i, z=i%2?"F7F9FC":"FFFFFF", b={border:true,borderColor:RP.line,fill:z}, sc=stc[l.state];
-    var info=l.state==="Planned"?"starts in "+daysBetween(t,l.from)+" d":(l.state==="On leave now"?(l.to?daysBetween(t,l.to)+" d left":"open"):daysBetween(l.to,t)+" d late");
+    var info=l.state==="Confirm departure"?"not confirmed yet":l.state==="Planned"?"starts in "+daysBetween(t,l.from)+" d":(l.state==="On leave now"?(l.to?daysBetween(t,l.to)+" d left":"open"):daysBetween(l.to,t)+" d late");
     P.set(rr,1,i+1,{h:"center",border:true,borderColor:RP.line,fill:z,color:RP.grey}); P.set(rr,2,/^\d+$/.test(l.s.empNo||"")?Number(l.s.empNo):(l.s.empNo||""),{b:true,h:"center",border:true,borderColor:RP.line,fill:z,color:RP.navy});
     P.set(rr,3,l.s.name,{b:true,border:true,borderColor:RP.line,fill:z}); P.set(rr,4,l.s.dept,b); P.set(rr,5,l.s.position||"",b);
     P.set(rr,6,l.state,{b:true,h:"center",border:true,borderColor:RP.line,fill:sc[0],color:sc[1]});
@@ -4350,7 +4332,7 @@ function exportVacation(){
     var rr=8+i, ls=leaves.filter(function(l){ return l.s===s; }), lates=tsVacIntervals(s).filter(function(z){ return z.code==="LATE"; }), tot=0;
     C.set(rr,1,s.name,{b:true,sz:9,border:true,borderColor:RP.line}); C.set(rr,2,s.dept,{sz:8,color:RP.grey,border:true,borderColor:RP.line});
     days.forEach(function(d,j){ var wd=new Date(d+"T00:00:00Z").getUTCDay(), st=null;
-      ls.forEach(function(l){ if(d>=l.from && (!l.to||d<=l.to)) st=l.state==="Planned"?"P":"V"; if(l.open && l.to && d>l.to && d<=t) st="L"; });
+      ls.forEach(function(l){ if(d>=l.from && (!l.to||d<=l.to)) st=l.state==="Confirm departure"?(d>t?"P":null):l.state==="Planned"?"P":"V"; if(l.state!=="Confirm departure" && l.open && l.to && d>l.to && d<=t) st="L"; });
       lates.forEach(function(z){ if(d>=z.s && d<=z.e) st="L"; });
       if(st) tot++;
       var fill=st==="V"?"1ABC9C":st==="P"?"5DADE2":st==="L"?"E74C3C":(d===t?"FDEBD0":(wd===0?"F9EBEA":"FFFFFF"));
@@ -4509,5 +4491,6 @@ async function secNewOpt(sel,cur){
 }; })();
 
 </script>
+<script src="/shared/manpower.js"></script>
 </body>
 </html>
