@@ -1267,7 +1267,7 @@ function updateStats(){
     if(countsInMain(s)){ mainCount++; typeCounts[s.status]=(typeCounts[s.status]||0)+1; }
   }
   var items=[{n:mainCount,l:"Main List",s:""}];
-  STATUS_LIST.forEach(function(st){ items.push({n:typeCounts[st]||0,l:st,s:st}); });
+  STATUS_LIST.forEach(function(st){ if(typeCounts[st]) items.push({n:typeCounts[st],l:st,s:st}); });
   ["Resigned","Terminated","Transferred"].forEach(function(mt){ items.push({n:mvCounts[mt]||0,l:mt,s:"",m:mt}); });
   items.push({n:vacCount,l:"On Vacation",s:"",v:true});
   if(planCount) items.push({n:planCount,l:"Planned Leave",s:"",p:true});

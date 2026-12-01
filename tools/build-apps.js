@@ -98,6 +98,10 @@ function buildManpower(html, seed) {
   e.replaceOnce('seed refresh guard',
     'if(localStorage.getItem("gesSeedVersion")===DATA_SEED_VERSION) return;',
     'if(localStorage.getItem("gesSeedVersion")===DATA_SEED_VERSION || !INIT_STAFF.length) return;');
+  // The list keeps every status that anyone has, also people who left, so it cannot simply be cleaned up.
+  e.replaceOnce('top bar: no statuses with 0 people',
+    'STATUS_LIST.forEach(function(st){ items.push({n:typeCounts[st]||0,l:st,s:st}); });',
+    'STATUS_LIST.forEach(function(st){ if(typeCounts[st]) items.push({n:typeCounts[st],l:st,s:st}); });');
   e.replaceOnce('timesheet message', 'Timesheet file loaded and remembered in this browser.', 'Timesheet file loaded and saved on the server for everyone.');
   e.insertBefore('portal scripts', '<script>',
     script('/patch.js') + script('/shared/kv.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/manpower-bridge.js'));
