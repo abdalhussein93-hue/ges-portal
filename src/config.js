@@ -20,6 +20,9 @@ function loadConfig(env = process.env) {
     databasePoolSize: num(env.DATABASE_POOL_SIZE, 10),
     trustProxy: bool(env.TRUST_PROXY),
     session: {
+      // signed out after this many minutes without using the page (0 = off)
+      idleMinutes: num(env.SESSION_IDLE_MINUTES, 15),
+      // accounts that are only a Dining Halls gate guard, and the limit for open pages nobody uses
       idleHours: num(env.SESSION_IDLE_HOURS, 12),
       maxDays: num(env.SESSION_MAX_DAYS, 14),
     },

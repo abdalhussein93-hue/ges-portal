@@ -29,7 +29,7 @@
   }
   function el(tag, cls, html) { var x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; }
 
-  function goLogin() { location.href = '/login?next=' + encodeURIComponent(location.pathname); }
+  function goLogin() { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); }
 
   /** fetch wrapper: JSON in/out, errors carry .status and .data */
   function api(method, url, body, options) {
@@ -81,7 +81,14 @@
     '.gesp-toast.show{opacity:1;transform:none}',
     '.gesp-cover{position:fixed;inset:0;z-index:2147483002;background:rgba(241,245,249,.96);display:flex;align-items:center;justify-content:center;padding:24px;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#334155;text-align:center}',
     '.gesp-cover a,.gesp-cover button{display:inline-block;margin-top:14px;padding:9px 16px;border-radius:9px;background:#1d4ed8;color:#fff;text-decoration:none;border:0;font:inherit;font-weight:700;cursor:pointer}',
-    '@media print{.gesp,.gesp-notices,.gesp-toast{display:none!important}}',
+    '.gesp-idle{position:fixed;inset:0;z-index:2147483003;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;font:14px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:#0f172a}',
+    '.gesp-idle-card{background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(2,6,23,.4);padding:24px;width:min(400px,100%);text-align:center}',
+    '.gesp-idle-card h2{margin:0 0 6px;font-size:18px}',
+    '.gesp-idle-card p{margin:0 0 16px;color:#475569}',
+    '.gesp-idle-card b.n{display:block;font-size:40px;line-height:1.1;color:#b45309;margin-bottom:6px;font-variant-numeric:tabular-nums}',
+    '.gesp-idle-card button{width:100%;min-height:44px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font:inherit;font-weight:700;cursor:pointer}',
+    '.gesp-idle-card button:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
+    '@media print{.gesp,.gesp-notices,.gesp-toast,.gesp-idle{display:none!important}}',
     '@media (max-width:640px){.gesp-app{max-width:90px}.gesp-live .gesp-txt{display:none}}'
   ].join('\n');
 
@@ -252,6 +259,94 @@
     if (!state.camp) return url;
     return url + (url.indexOf('?') < 0 ? '?' : '&') + 'camp=' + encodeURIComponent(state.camp.id);
   }
+
+  // ------------------------------------------------------------------ automatic sign-out
+  /*
+   * After some minutes without using any page of the portal (mouse, keyboard, touch, scrolling,
+   * counted across all open tabs) the person is signed out: a warning comes one minute before,
+   * and anything waiting to be saved is saved first. The limit comes from the server (/api/me),
+   * which has the same rule and allows a little longer, so the page always signs out first.
+   * Requests a page makes by itself (live updates) do not count as use.
+   */
+  var IDLE_KEY = 'ges.lastActive';       // shared by the tabs: the time of the last use
+  var WARN_MS = 60 * 1000, PING_MS = 60 * 1000, CHECK_MS = 1000;
+  var idle = { limitMs: 0, last: 0, lastPing: 0, unsent: false, box: null, leaving: false };
+
+  function lastUse() { return Math.max(idle.last, Number(readLocal(IDLE_KEY)) || 0); }
+  function tellServer() {
+    idle.unsent = false;
+    idle.lastPing = Date.now();
+    api('POST', '/api/me/active', {}).catch(function () { /* sent again with the next use */ });
+  }
+  var lastXY = '';
+  function used(e) {
+    if (idle.leaving) return;
+    if (e && e.type === 'pointermove') { // only a real move (pages that redraw under a still mouse do not count)
+      var xy = e.screenX + ',' + e.screenY;
+      if (xy === lastXY) return;
+      lastXY = xy;
+    }
+    var now = Date.now();
+    if (now - idle.last < 1000) return; // mouse moves come many times a second
+    idle.last = now;
+    writeLocal(IDLE_KEY, String(now));
+    idle.unsent = true;
+    if (now - idle.lastPing >= PING_MS) tellServer();
+    hideIdleWarning();
+  }
+  function showIdleWarning(seconds) {
+    ensureStyles();
+    if (!idle.box) {
+      idle.box = el('div', 'gesp-idle');
+      idle.box.setAttribute('role', 'alertdialog');
+      idle.box.setAttribute('aria-modal', 'true');
+      idle.box.setAttribute('aria-labelledby', 'gesp-idle-h');
+      idle.box.innerHTML = '<div class="gesp-idle-card"><h2 id="gesp-idle-h">Are you still there?</h2>' +
+        '<p>You have not used the portal for a while. For safety you will be signed out in</p><b class="n" aria-live="polite"></b>' +
+        '<p>Everything you saved is kept.</p><button type="button">Stay signed in</button></div>';
+      idle.box.querySelector('button').addEventListener('click', function () { used(); });
+      document.body.appendChild(idle.box);
+      idle.box.querySelector('button').focus();
+      beforeLeave().catch(function () { }); // save anything waiting now, not at the last second
+    }
+    idle.box.querySelector('.n').textContent = seconds + ' s';
+  }
+  function hideIdleWarning() {
+    if (idle.box) { idle.box.remove(); idle.box = null; }
+  }
+  function idleSignOut() {
+    idle.leaving = true;
+    showIdleWarning(0);
+    var card = idle.box.querySelector('.gesp-idle-card');
+    card.innerHTML = '<h2>Signing out…</h2><p>Saving your last changes first.</p>';
+    var back = location.pathname + location.search;
+    // never leave while something is still waiting to be saved (e.g. no connection right now)
+    beforeLeave().catch(function () { }).then(function () {
+      return api('POST', '/api/logout', {}).catch(function () { });
+    }).then(function () {
+      location.href = '/login?idle=1&next=' + encodeURIComponent(back);
+    });
+  }
+  function checkIdle() {
+    if (idle.leaving) return;
+    var now = Date.now(), quiet = now - lastUse();
+    if (idle.unsent && now - idle.lastPing >= PING_MS) tellServer();
+    if (quiet >= idle.limitMs) idleSignOut();
+    else if (quiet >= idle.limitMs - WARN_MS) showIdleWarning(Math.ceil((idle.limitMs - quiet) / 1000));
+    else hideIdleWarning();
+  }
+  function startIdleTimer(info) {
+    if (!info || !(info.minutes > 0) || idle.limitMs) return;
+    idle.limitMs = info.minutes * 60 * 1000;
+    // the server knows when this session was last used (e.g. just signed in): never count from earlier
+    idle.last = Math.max(lastUse(), Date.now() - (info.idleSeconds || 0) * 1000);
+    // (no 'scroll': pages also scroll by themselves)
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
+      window.addEventListener(ev, used, { capture: true, passive: true });
+    });
+    setInterval(checkIdle, CHECK_MS); // also closes this tab's warning when another tab is used
+  }
+  api('GET', '/api/me').then(function (me) { startIdleTimer(me && me.idle); }, function () { });
 
   function displayName(username) {
     var o = state.online.find(function (u) { return u.username === username; });

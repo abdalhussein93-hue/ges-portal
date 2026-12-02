@@ -277,7 +277,8 @@ scripts/backup-loop.sh nightly pg_dump
 | `TRUST_PROXY` | off | `1` behind Caddy/Nginx (HTTPS cookies, real client addresses) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | admin / random | first super user, only on the very first start |
 | `ADMIN_MUST_CHANGE` | false if a password is given | force a new password at first sign-in |
-| `SESSION_IDLE_HOURS` / `SESSION_MAX_DAYS` | 12 / 14 | sign-out after inactivity / at the latest |
+| `SESSION_IDLE_MINUTES` | 15 | sign-out after this many minutes without using the portal (mouse, keyboard, touch; a warning comes one minute before). `0` = off. Accounts that are only a Dining Halls gate guard use `SESSION_IDLE_HOURS` instead |
+| `SESSION_IDLE_HOURS` / `SESSION_MAX_DAYS` | 12 / 14 | sign-out when no page is open at all / at the latest |
 | `SNAPSHOT_DAYS` | 60 | daily copies kept in the database |
 | `CHECKPOINT_EVERY` | 50 | changes between full copies |
 | `MAX_UPLOAD_MB` | 80 | largest import / save |

@@ -22,7 +22,16 @@ function register(router, { auth, config }) {
   router.get('/api/me', { allowMustChange: true }, async ctx => {
     const u = ctx.user;
     const camps = u.campAccess || { all: false, list: [] };
-    ctx.json(200, { username: u.username, name: u.name, isAdmin: u.isAdmin, apps: u.apps, mustChange: u.mustChange, camps: camps.list, allCamps: camps.all });
+    ctx.json(200, {
+      username: u.username, name: u.name, isAdmin: u.isAdmin, apps: u.apps, mustChange: u.mustChange, camps: camps.list, allCamps: camps.all,
+      idle: auth.idleInfo(u, ctx.session), // automatic sign-out: {minutes, idleSeconds} or null
+    });
+  });
+
+  // the person used the page (mouse, keyboard, touch): sent by the page at most once a minute
+  router.post('/api/me/active', { allowMustChange: true }, async ctx => {
+    await auth.markActive(ctx.session);
+    ctx.json(200, { ok: true });
   });
 
   router.post('/api/me/password', { allowMustChange: true }, async ctx => {

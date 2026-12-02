@@ -12,13 +12,20 @@ class SessionsRepository {
 
   async find(tokenHash) {
     const { rows } = await this.db.query(
-      'SELECT token_hash, username, created_at, last_seen_at FROM sessions WHERE token_hash = $1', [tokenHash]);
+      'SELECT token_hash, username, created_at, last_seen_at, last_active_at FROM sessions WHERE token_hash = $1', [tokenHash]);
     const r = rows[0];
-    return r ? { tokenHash: r.token_hash, username: r.username, createdAt: r.created_at, lastSeenAt: r.last_seen_at } : null;
+    return r ? {
+      tokenHash: r.token_hash, username: r.username, createdAt: r.created_at, lastSeenAt: r.last_seen_at, lastActiveAt: r.last_active_at,
+    } : null;
   }
 
   async touch(tokenHash) {
     await this.db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
+  }
+
+  /** The person used the page (mouse, keyboard, touch). */
+  async markActive(tokenHash) {
+    await this.db.query('UPDATE sessions SET last_active_at = now(), last_seen_at = now() WHERE token_hash = $1', [tokenHash]);
   }
 
   async remove(tokenHash) {

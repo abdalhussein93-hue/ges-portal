@@ -8,8 +8,19 @@ const { LoginLimiter } = require('./login-limiter');
 const { UserError } = require('../domain/apps/common');
 
 const TOUCH_EVERY_MS = 60 * 1000;
+const ACTIVE_EVERY_MS = 15 * 1000;
+// The page signs out by itself after the idle time; the server allows a little longer, because a page
+// reports use at most once a minute and must always be the one that signs out first (it saves first).
+const IDLE_GRACE_MS = 2 * 60 * 1000;
 
 function sha256(text) { return crypto.createHash('sha256').update(text).digest('hex'); }
+
+/** Only a Dining Halls gate guard: the gate phone stays signed in between meals. */
+function isGateGuardOnly(user) {
+  if (!user || user.isAdmin) return false;
+  const roles = Object.entries(user.apps || {}).filter(([, role]) => role);
+  return roles.length === 1 && roles[0][0] === 'dining' && roles[0][1] === 'operator';
+}
 
 class AuthService {
   /**
@@ -21,6 +32,7 @@ class AuthService {
     this.audit = audit;
     this.idleMs = config.session.idleHours * 3600 * 1000;
     this.maxMs = config.session.maxDays * 86400 * 1000;
+    this.unusedMs = (config.session.idleMinutes || 0) * 60 * 1000;
     this.limiter = limiter || new LoginLimiter();
   }
 
@@ -61,13 +73,33 @@ class AuthService {
     if (!session) return null;
     const now = Date.now();
     const user = await this.users.find(session.username);
-    const expired = now - session.lastSeenAt.getTime() > this.idleMs || now - session.createdAt.getTime() > this.maxMs;
+    const unusedMs = this.unusedLimitMs(user);
+    const expired = now - session.lastSeenAt.getTime() > this.idleMs || now - session.createdAt.getTime() > this.maxMs ||
+      (unusedMs > 0 && now - session.lastActiveAt.getTime() > unusedMs + IDLE_GRACE_MS);
     if (!user || user.disabled || expired) {
       await this.sessions.remove(tokenHash);
       return null;
     }
     if (now - session.lastSeenAt.getTime() > TOUCH_EVERY_MS) await this.sessions.touch(tokenHash);
     return { user, session };
+  }
+
+  /** Sign-out after this long without using the page (0 = no such limit for this person). */
+  unusedLimitMs(user) {
+    return isGateGuardOnly(user) ? 0 : this.unusedMs;
+  }
+
+  /** The person used the page: restarts their idle time (written at most every few seconds). */
+  async markActive(session) {
+    if (Date.now() - session.lastActiveAt.getTime() < ACTIVE_EVERY_MS) return;
+    await this.sessions.markActive(session.tokenHash);
+  }
+
+  /** For the page's own timer: {minutes, idleSeconds} or null when this person has no idle limit. */
+  idleInfo(user, session) {
+    const ms = this.unusedLimitMs(user);
+    if (!ms) return null;
+    return { minutes: ms / 60000, idleSeconds: Math.max(0, Math.round((Date.now() - session.lastActiveAt.getTime()) / 1000)) };
   }
 
   async logout(token, username) {
@@ -106,4 +138,4 @@ class AuthService {
   }
 }
 
-module.exports = { AuthService, sha256 };
+module.exports = { AuthService, sha256, isGateGuardOnly };
