@@ -11,6 +11,7 @@ const Scope = require('../domain/camp-scope');
 const Dining = require('../domain/dining');
 const Leave = require('../domain/leave');
 const Entries = require('../domain/camp-entries');
+const Petty = require('../domain/petty-cash');
 const { dayState } = require('../domain/apps/costing');
 
 const ATTENTION = { 'login-failed': 'failedLogins', 'login-disabled': 'failedLogins', 'change-denied': 'blockedChanges', 'change-conflict': 'conflicts' };
@@ -264,6 +265,7 @@ class SummaryService {
         costing: costingDoc && Object.assign(costingNumbers(costingDoc, day), { trend: days.map(d => ({ day: d, status: costingStatus(costingDoc, d) })) }),
         manpower: manpowerNumbers(this.doc('manpower', c.id), at.toISOString().slice(0, 10)),
         duty: dutyNumbers(this.doc('duty', c.id)),
+        petty: Petty.numbers(this.doc('petty', c.id)),
       });
     }
     const users = await this.users.list();

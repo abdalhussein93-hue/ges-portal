@@ -158,7 +158,34 @@ function buildDuty(html) {
   return e.html;
 }
 
-const BUILDERS = { camp: buildCamp, manpower: buildManpower, costing: buildCosting, duty: buildDuty };
+/** Petty Cash: the cashier enters, an Admin records the money returned (the server enforces it too). */
+function buildPetty(html) {
+  const e = new HtmlEditor(html, 'petty');
+  const ADMIN = 'GESPetty.isAdmin()';
+  e.replaceOnce('money returned: admin only (open claim)',
+    'actions.appendChild(btn("Money returned","sec",function(){setReimbursed(c.claimKey);}));',
+    `if(${ADMIN})actions.appendChild(btn("Money returned","sec",function(){setReimbursed(c.claimKey);}));`);
+  e.replaceOnce('money returned: admin only (submitted claim)',
+    'actions.appendChild(btn("Money returned","primary",function(){setReimbursed(c.claimKey);}));',
+    `if(${ADMIN})actions.appendChild(btn("Money returned","primary",function(){setReimbursed(c.claimKey);}));` +
+    'else{var pcw=document.createElement("span");pcw.className="locked-note";pcw.textContent="An Admin records the money when it comes back";actions.appendChild(pcw);}');
+  e.replaceOnce('undo money returned: admin only',
+    'actions.appendChild(btn("Undo","link",function(){if(confirm("Undo this reimbursement?',
+    `if(${ADMIN})actions.appendChild(btn("Undo","link",function(){if(confirm("Undo this reimbursement?`);
+  e.replaceOnce('closed claims are locked for the cashier',
+    'act.innerHTML=\'<span class="locked-note">from claim</span>\';\n      }else{',
+    'act.innerHTML=\'<span class="locked-note">from claim</span>\';\n      }' +
+    `else if(!${ADMIN}&&e.type==="out"&&getClaim(claimKeyOf(e)).status==="reimbursed"){act.innerHTML='<span class="locked-note">claim closed</span>';}else{`);
+  e.replaceOnce('restore: admin only', 'el("restoreBtn").addEventListener("click",function(){',
+    `el("restoreBtn").addEventListener("click",function(){\n    if(!${ADMIN}){alert("Only an Admin of Petty Cash can restore a backup.");return;}`);
+  e.replaceOnce('footer', 'Data is saved in this browser only. Keep this file and export a CSV backup regularly.', 'Saved on the portal server.');
+  e.insertBefore('portal scripts', '</head>',
+    script('/patch.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/petty-bridge.js'));
+  e.mustNotContain('no written-in password', 'ABD@');
+  return e.html;
+}
+
+const BUILDERS = { camp: buildCamp, manpower: buildManpower, costing: buildCosting, duty: buildDuty, petty: buildPetty };
 
 function copyAssets(files, outDir) {
   let n = 0;

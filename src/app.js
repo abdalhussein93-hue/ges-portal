@@ -23,6 +23,8 @@ function createApp(deps) {
   const { config, apps, auth, camps } = deps;
   const staticFiles = new StaticFiles();
   const router = new Router();
+  // portal admins are Admin in every app, also in apps added after their account was made
+  const allAppsAdmin = Object.freeze(Object.fromEntries(apps.list().map(a => [a.id, 'admin'])));
   const shared = Object.assign({ staticFiles }, deps);
   require('./routes/pages').register(router, shared);
   require('./routes/auth').register(router, shared);
@@ -64,7 +66,10 @@ function createApp(deps) {
       return false;
     }
     // the camps this person may use, worked out once per request: {all, ids, names, list}
-    ctx.user = Object.assign({}, found.user, { campAccess: Camps.accessFor(found.user, camps ? camps.list() : []) });
+    ctx.user = Object.assign({}, found.user, {
+      apps: found.user.isAdmin ? allAppsAdmin : found.user.apps,
+      campAccess: Camps.accessFor(found.user, camps ? camps.list() : []),
+    });
     ctx.session = found.session;
     if (ctx.user.mustChange && !options.allowMustChange) {
       if (isApi) ctx.json(403, { error: 'Please choose a new password first.', mustChange: true });

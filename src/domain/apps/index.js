@@ -1,6 +1,6 @@
 'use strict';
 /** The apps available in the portal, in the order shown on the home page. */
-const APPS = [require('./camp'), require('./manpower'), require('./costing'), require('./duty'), require('./dining')];
+const APPS = [require('./camp'), require('./manpower'), require('./costing'), require('./duty'), require('./dining'), require('./petty')];
 const BY_ID = new Map(APPS.map(a => [a.id, a]));
 
 module.exports = {

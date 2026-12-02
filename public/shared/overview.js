@@ -38,6 +38,10 @@
   var fmtLong = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
   function dayDate(day) { return new Date(day + 'T12:00:00Z'); } // noon: the same day in every time zone near camp time
   function num(x) { return Number(x || 0).toLocaleString('en-US'); }
+  function aed(x) {
+    var n = Number(x || 0);
+    return (n < 0 ? '-AED ' : 'AED ') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   function plural(n, one, many) { return num(n) + ' ' + (n === 1 ? one : many || one + 's'); }
   function sum(list, key) { return list.reduce(function (n, x) { return n + (x[key] || 0); }, 0); }
   /** Whole percent, but never 100% while one is free, or 0% while one is used. */
@@ -133,6 +137,7 @@
       if (c.costing && c.costing.pendingRequests) add('amber', 'costing', plural(c.costing.pendingRequests, 'change request'), 'Daily Costing · ' + c.name, href('costing', c.id), 'Review');
       if (c.costing && c.costing.lateChef) add('amber', 'costing', plural(c.costing.lateChef, 'day') + ' still waiting for the Chef', 'From yesterday or earlier · Daily Costing · ' + c.name, href('costing', c.id), 'Open');
       if (c.costing && c.costing.yesterday === 'in progress') add('amber', 'costing', 'Yesterday was not sent to the Chef', 'Daily Costing · ' + c.name, href('costing', c.id), 'Open');
+      if (c.petty && c.petty.balance < 0) add('red', 'petty', 'Petty cash balance below zero', aed(c.petty.balance) + ' · Petty Cash · ' + c.name, href('petty', c.id), 'Check');
       if (c.costing && c.costing.yesterday === 'returned') add('amber', 'costing', 'Yesterday was returned, not sent again', 'Daily Costing · ' + c.name, href('costing', c.id), 'Open');
     });
     if (p.blockedChanges) add('amber', 'shield', plural(p.blockedChanges, 'blocked change'), 'Stopped by the permission rules, last 24 hours', '/admin#activity', 'See');
@@ -195,6 +200,14 @@
     system('duty', numbers('duty'), function (all, list) {
       return value(num(sum(all, 'staff')), 'staff on the Duty Board') +
         rows([['Departments', num(sum(all, 'depts'))]].concat(list.length > 1 ? list.map(function (c) { return [c.name, plural(c.d.staff, 'person', 'people')]; }) : []));
+    }) +
+    system('petty', numbers('petty'), function (all, list) {
+      var balance = sum(all, 'balance');
+      var waiting = sum(all, 'waitingMoney');
+      return value(aed(balance), 'cash on hand' + (list.length > 1 ? ', all camps' : '')) +
+        rows([['Not yet reimbursed', aed(sum(all, 'awaiting'))], ['Claims to submit', num(sum(all, 'toSubmit'))]]
+          .concat(waiting ? [['Sent, waiting for the money', plural(waiting, 'claim') + ' · ' + aed(sum(all, 'waitingAmount')), true]] : [])
+          .concat(list.length > 1 ? list.map(function (c) { return [c.name, aed(c.d.balance), c.d.balance < 0]; }) : []));
     });
   }
 

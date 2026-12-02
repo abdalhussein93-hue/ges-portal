@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Petty Cash</title>
+<style>
+  :root{
+    --paper:#F1F3EF; --card:#FBFCFA; --ink:#16211E; --ink-soft:#5C665F;
+    --line:#DCE1DA; --line-strong:#C6CDC3; --teal:#0C6B5B;
+    --in:#1B7A4B; --in-bg:#E9F3EC; --out:#B23A2E; --out-bg:#F6E9E7;
+    --amber:#9A6B12; --amber-bg:#F6EEDD; --blue:#1F5C88; --blue-bg:#E5EFF6;
+    --focus:#0C6B5B;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:880px;margin:0 auto;padding:28px 20px 80px;}
+
+  header{border-bottom:2px solid var(--ink);padding-bottom:22px;margin-bottom:24px;}
+  .eyebrow{font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--teal);font-weight:700;margin:0 0 14px;}
+  .balance-row{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:20px;}
+  .balance-label{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 4px;}
+  .balance{font-family:var(--serif);font-size:clamp(2.4rem,7.5vw,3.7rem);line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+  .balance .cur{font-size:.42em;color:var(--ink-soft);font-weight:600;letter-spacing:.04em;margin-right:.35em;vertical-align:.28em;}
+  .balance.neg{color:var(--out);}
+  .balance-note{font-size:.8rem;color:var(--ink-soft);margin:8px 0 0;max-width:32ch;}
+  .right-col{display:flex;flex-direction:column;align-items:flex-end;gap:12px;}
+  .awaiting{background:var(--amber-bg);border:1px solid #E7D9BC;border-radius:11px;padding:10px 14px;text-align:right;}
+  .awaiting .lbl{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);font-weight:700;display:block;}
+  .awaiting .val{font-family:var(--serif);font-size:1.35rem;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .btn-export{font-size:.82rem;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line-strong);border-radius:8px;padding:9px 15px;cursor:pointer;white-space:nowrap;}
+  .btn-export:hover{border-color:var(--ink);}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:22px;}
+  .card > h2{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);font-weight:700;margin:0 0 16px;}
+
+  form{display:grid;gap:14px;}
+  .field{display:flex;flex-direction:column;gap:6px;}
+  .field label{font-size:.78rem;font-weight:600;color:var(--ink-soft);}
+  input[type=date],input[type=text],input[type=number]{font-family:var(--sans);font-size:1rem;color:var(--ink);background:#fff;border:1px solid var(--line-strong);border-radius:9px;padding:11px 12px;width:100%;}
+  input:focus{outline:2px solid var(--focus);outline-offset:1px;border-color:var(--focus);}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .toggle input{position:absolute;opacity:0;pointer-events:none;}
+  .toggle label{text-align:center;font-weight:600;font-size:.92rem;cursor:pointer;padding:11px 8px;border-radius:9px;border:1.5px solid var(--line-strong);background:#fff;color:var(--ink-soft);transition:.12s;}
+  .toggle input:focus-visible + label{outline:2px solid var(--focus);outline-offset:1px;}
+  #t-out:checked + label{background:var(--out-bg);border-color:var(--out);color:var(--out);}
+  #t-in:checked + label{background:var(--in-bg);border-color:var(--in);color:var(--in);}
+  /* Invoice type selector */
+  .cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+  .cat-grid input{position:absolute;opacity:0;pointer-events:none;}
+  .cat-grid label{display:flex;flex-direction:column;gap:2px;cursor:pointer;padding:10px 12px;border-radius:9px;border:1.5px solid var(--line-strong);background:#fff;transition:.12s;}
+  .cat-grid label b{font-size:.9rem;color:var(--ink);}
+  .cat-grid label small{font-size:.74rem;color:var(--ink-soft);line-height:1.3;}
+  .cat-grid input:focus-visible + label{outline:2px solid var(--focus);outline-offset:1px;}
+  .cat-grid label:hover{border-color:var(--ink-soft);}
+  #c-registered:checked + label{background:var(--blue-bg);border-color:var(--blue);}
+  #c-non_registered:checked + label{background:var(--amber-bg);border-color:var(--amber);}
+  #c-petrol:checked + label{background:#F3E8F5;border-color:#7A3E8A;}
+  #c-driver_food:checked + label{background:var(--in-bg);border-color:var(--in);}
+  [hidden]{display:none !important;}
+  .opt{font-weight:400;color:var(--ink-soft);}
+  .form-actions{display:flex;gap:10px;align-items:center;}
+  .btn-primary{font-size:.95rem;font-weight:700;color:#fff;background:var(--teal);border:none;border-radius:9px;padding:12px 22px;cursor:pointer;}
+  .btn-primary:hover{background:#0a5a4d;}
+  .btn-ghost{font-size:.9rem;font-weight:600;color:var(--ink-soft);background:none;border:none;cursor:pointer;padding:8px;text-decoration:underline;}
+
+  /* Claims */
+  .claim{border:1px solid var(--line);border-radius:12px;padding:15px 16px;margin-bottom:12px;background:#fff;}
+  .claim:last-child{margin-bottom:0;}
+  .claim.driver{border-left:4px solid var(--teal);}
+  .claim-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}
+  .claim-title{font-weight:700;font-size:1rem;}
+  .claim-sub{font-size:.82rem;color:var(--ink-soft);margin-top:2px;}
+  .badge{font-size:.68rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 9px;border-radius:20px;white-space:nowrap;}
+  .badge.open{background:var(--amber-bg);color:var(--amber);}
+  .badge.submitted{background:var(--blue-bg);color:var(--blue);}
+  .badge.reimbursed{background:var(--in-bg);color:var(--in);}
+  .claim-amt{font-family:var(--serif);font-size:1.5rem;font-variant-numeric:tabular-nums;margin:10px 0 2px;}
+  .claim-amt .lbl{font-family:var(--sans);font-size:.75rem;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;margin-right:8px;vertical-align:middle;}
+  .claim-meta{font-size:.8rem;color:var(--ink-soft);margin-bottom:12px;}
+  .breakdown{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;margin:4px 0 10px;font-variant-numeric:tabular-nums;}
+  .breakdown span{color:var(--ink-soft);}
+  .breakdown b{color:var(--ink);font-weight:600;}
+  .claim-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .btn-sm{font-size:.85rem;font-weight:700;border-radius:8px;padding:9px 15px;cursor:pointer;border:1px solid transparent;}
+  .btn-sm.primary{background:var(--teal);color:#fff;}
+  .btn-sm.primary:hover{background:#0a5a4d;}
+  .btn-sm.sec{background:#fff;color:var(--ink);border-color:var(--line-strong);}
+  .btn-sm.sec:hover{border-color:var(--ink);}
+  .btn-sm.link{background:none;color:var(--ink-soft);text-decoration:underline;padding:9px 4px;border:none;font-weight:600;}
+  .btn-sm.link:hover{color:var(--out);}
+  details.closed-claims{margin-top:14px;}
+  details.closed-claims summary{cursor:pointer;font-size:.82rem;font-weight:700;color:var(--ink-soft);padding:6px 0;}
+  details.closed-claims .claim{opacity:.72;}
+  .claims-empty{color:var(--ink-soft);font-size:.9rem;padding:8px 2px;}
+
+  /* Ledger */
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px;}
+  .filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;}
+  .filter select{max-width:100%;}
+  .filter label{font-size:.78rem;font-weight:600;color:var(--ink-soft);}
+  select{font-family:var(--sans);font-size:.95rem;color:var(--ink);background:#fff;border:1px solid var(--line-strong);border-radius:9px;padding:9px 34px 9px 12px;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235C665F' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;}
+  select:focus{outline:2px solid var(--focus);outline-offset:1px;border-color:var(--focus);}
+  .period-sums{display:flex;gap:18px;font-size:.85rem;font-variant-numeric:tabular-nums;}
+  .period-sums .s-in{color:var(--in);font-weight:600;}
+  .period-sums .s-out{color:var(--out);font-weight:600;}
+  .period-sums .lbl{color:var(--ink-soft);font-weight:400;}
+  .ledger-scroll{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;min-width:600px;}
+  thead th{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);font-weight:700;text-align:left;padding:0 12px 10px;border-bottom:1.5px solid var(--line-strong);}
+  thead th.num{text-align:right;}
+  tbody td{padding:13px 12px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:.94rem;}
+  tbody tr:last-child td{border-bottom:none;}
+  .c-date{white-space:nowrap;color:var(--ink-soft);font-variant-numeric:tabular-nums;font-size:.86rem;}
+  .c-desc{width:100%;}
+  .tag{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-left:8px;vertical-align:middle;}
+  .tag.driver{background:var(--in-bg);color:var(--in);}
+  .tag.reimb{background:#E4E7EA;color:#3B4650;}
+  .tag.registered{background:var(--blue-bg);color:var(--blue);}
+  .tag.non_registered{background:var(--amber-bg);color:var(--amber);}
+  .tag.petrol{background:#F3E8F5;color:#7A3E8A;}
+  .tag.driver_food{background:var(--in-bg);color:var(--in);}
+  .tag.unclassified{background:#fff;color:var(--out);border:1px dashed var(--out);}
+  .inv-ref{display:block;font-size:.76rem;color:var(--ink-soft);margin-top:2px;}
+  .c-amt{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;}
+  .c-amt.in{color:var(--in);}
+  .c-amt.out{color:var(--out);}
+  .c-bal{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-family:var(--serif);font-size:1rem;}
+  .c-bal.neg{color:var(--out);}
+  .row-actions{white-space:nowrap;text-align:right;}
+  .row-actions button{background:none;border:none;cursor:pointer;font-size:.8rem;font-weight:600;color:var(--ink-soft);padding:4px 6px;border-radius:6px;}
+  .row-actions button:hover{color:var(--ink);background:var(--paper);}
+  .row-actions .del:hover{color:var(--out);}
+  .locked-note{font-size:.76rem;color:var(--ink-soft);font-style:italic;}
+  tr.editing{background:#FFFBEF;}
+  .empty{text-align:center;padding:48px 20px;color:var(--ink-soft);}
+  .empty strong{display:block;color:var(--ink);font-size:1.05rem;margin-bottom:6px;font-family:var(--serif);}
+  footer{margin-top:30px;text-align:center;font-size:.76rem;color:var(--ink-soft);}
+
+  @media (max-width:760px){.cat-grid{grid-template-columns:1fr 1fr;}}
+  @media (max-width:560px){.grid-2{grid-template-columns:1fr;} .controls{align-items:flex-start;} .right-col{align-items:stretch;} .awaiting{text-align:left;}}
+  @media (prefers-reduced-motion:no-preference){tbody tr{animation:fade .25s ease;}@keyframes fade{from{opacity:0;transform:translateY(-3px);}to{opacity:1;transform:none;}}}
+</style>
+<script src="/patch.js"></script>
+<script src="/shared/portal-bar.js"></script>
+<script src="/shared/bridge.js"></script>
+<script src="/shared/petty-bridge.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">Petty Cash &middot; AED</p>
+    <div class="balance-row">
+      <div>
+        <p class="balance-label">Balance on hand</p>
+        <div class="balance" id="balance"><span class="cur">AED</span>0.00</div>
+        <p class="balance-note">This should match the cash physically in your box right now.</p>
+      </div>
+      <div class="right-col">
+        <div class="awaiting">
+          <span class="lbl">Not yet reimbursed</span>
+          <span class="val" id="awaiting">AED 0.00</span>
+        </div>
+        <button class="btn-export" id="exportBtn">Export CSV backup</button>
+        <button class="btn-export" id="desktopBackupBtn" hidden>Backup data file</button>
+        <button class="btn-export" id="restoreBtn">Restore from backup</button>
+        <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+
+  <!-- Add / edit entry -->
+  <section class="card">
+    <h2 id="formHeading">Add entry</h2>
+    <form id="entryForm">
+      <div class="toggle">
+        <input type="radio" name="type" id="t-out" value="out" checked>
+        <label for="t-out">Expense (out)</label>
+        <input type="radio" name="type" id="t-in" value="in">
+        <label for="t-in">Top-up (in)</label>
+      </div>
+      <div class="field" id="catWrap">
+        <label>Invoice type</label>
+        <div class="cat-grid">
+          <input type="radio" name="cat" id="c-registered" value="registered">
+          <label for="c-registered"><b>Registered</b><small>Tax invoice with supplier TRN</small></label>
+          <input type="radio" name="cat" id="c-non_registered" value="non_registered">
+          <label for="c-non_registered"><b>Non-registered</b><small>Receipt without TRN</small></label>
+          <input type="radio" name="cat" id="c-petrol" value="petrol">
+          <label for="c-petrol"><b>Non-reg. petrol</b><small>Fuel receipt without TRN</small></label>
+          <input type="radio" name="cat" id="c-driver_food" value="driver_food">
+          <label for="c-driver_food"><b>Driver food</b><small>Kept as its own claim</small></label>
+        </div>
+      </div>
+      <div class="grid-2" id="invMetaWrap">
+        <div class="field">
+          <label for="invNo">Invoice / receipt no. <span class="opt">(optional)</span></label>
+          <input type="text" id="invNo" maxlength="40" placeholder="e.g. INV-10293">
+        </div>
+        <div class="field" id="trnWrap">
+          <label for="trn">Supplier TRN <span class="opt">(optional)</span></label>
+          <input type="text" id="trn" maxlength="20" inputmode="numeric" placeholder="15-digit TRN">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="date">Date</label>
+          <input type="date" id="date" required>
+        </div>
+        <div class="field">
+          <label for="amount">Amount (AED)</label>
+          <input type="number" id="amount" step="0.01" min="0" placeholder="0.00" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="desc">Description</label>
+        <input type="text" id="desc" maxlength="120" placeholder="e.g. Office water delivery" required>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary" id="submitBtn">Add entry</button>
+        <button type="button" class="btn-ghost" id="cancelEdit" hidden>Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Claims -->
+  <section class="card">
+    <h2>Reimbursement claims</h2>
+    <div id="claimsActive"></div>
+    <div id="claimsClosedWrap"></div>
+  </section>
+
+  <!-- Ledger -->
+  <section class="card">
+    <div class="controls">
+      <div class="filter">
+        <label for="period">Showing</label>
+        <select id="period"></select>
+        <select id="catFilter" aria-label="Invoice type filter"></select>
+      </div>
+      <div class="period-sums">
+        <span><span class="lbl">In</span> <span class="s-in" id="sumIn">AED 0.00</span></span>
+        <span><span class="lbl">Out</span> <span class="s-out" id="sumOut">AED 0.00</span></span>
+      </div>
+    </div>
+    <div class="ledger-scroll">
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Description</th><th class="num">Amount</th><th class="num">Balance</th><th></th></tr>
+        </thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="emptyState" hidden>
+      <strong>No entries yet</strong>
+      Add your first top-up or expense above to start the ledger.
+    </div>
+  </section>
+
+  <footer id="footerNote">Saved on the portal server.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var EKEY="pettyCashLedger_v2", CKEY="pettyCashClaims_v2", SKEY="pettyCashSeq_v2";
+  var DESKTOP=!!(window.desktopStorage && window.desktopStorage.isDesktop);
+  var entries=[];
+  var claims={};                  // claimKey -> {status, submittedDate, reimbursedDate, reimbEntryId}
+  var seqCounter=0;
+  var editingId=null;
+
+  function loadJSON(k,def){try{var r=localStorage.getItem(k);return r?JSON.parse(r):def;}catch(e){return def;}}
+
+  // Serialize the whole app state into one JSON blob (used by the desktop file store)
+  function serialize(){return JSON.stringify({v:2,entries:entries,claims:claims,seq:seqCounter});}
+  function applyLoaded(str){
+    if(!str)return;
+    try{var o=JSON.parse(str);if(o&&o.entries){entries=o.entries||[];claims=o.claims||{};seqCounter=o.seq||0;}}catch(e){}
+  }
+
+  // Persist: real file via desktopStorage when running as the installed app, else browser localStorage
+  function saveAll(){
+    if(DESKTOP){
+      var payload=serialize();
+      try{
+        window.desktopStorage.saveData(payload);
+        window.desktopStorage.autoBackup(payload);
+      }catch(e){alert("Could not save data to disk: "+(e&&e.message?e.message:e));}
+    }else{
+      try{localStorage.setItem(EKEY,JSON.stringify(entries));localStorage.setItem(CKEY,JSON.stringify(claims));localStorage.setItem(SKEY,String(seqCounter));}
+      catch(e){alert("Could not save. If you opened this inside a preview, download the file and open it in your own browser so data can be stored.");}
+    }
+  }
+  function nextSeq(){seqCounter+=1;return seqCounter;}
+  function newId(){return "e"+Date.now()+"_"+Math.random().toString(36).slice(2,7);}
+
+  var MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var MONS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  function money(n){var s=Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});return (n<0?"-AED ":"AED ")+s;}
+  function fmtDate(iso){var p=iso.split("-");if(p.length!==3)return iso;return p[2]+" "+MONS[parseInt(p[1],10)-1]+" "+p[0];}
+  function monthLabel(ym){var p=ym.split("-");return MON[parseInt(p[1],10)-1]+" "+p[0];}
+  function today(){var d=new Date(),p=function(n){return(n<10?"0":"")+n;};return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
+
+  function periodKeyOf(iso){var day=parseInt(iso.slice(8,10),10);return iso.slice(0,7)+"-"+(day<=15?"H1":"H2");}
+  function periodLabel(pk){var y=pk.slice(0,4),m=parseInt(pk.slice(5,7),10),half=pk.slice(8);return (half==="H1"?"1\u201315":"16\u2013end")+" "+MON[m-1]+" "+y;}
+  // Invoice types. Driver food keeps its own separate claim; the other three share the regular claim.
+  var CATS={
+    registered:{label:"Registered",short:"Registered"},
+    non_registered:{label:"Non-registered",short:"Non-registered"},
+    petrol:{label:"Non-registered petrol",short:"Petrol (non-reg.)"},
+    driver_food:{label:"Driver food",short:"Driver food"}
+  };
+  var CAT_ORDER=["registered","non_registered","petrol","driver_food"];
+  // Older entries have no category: driver ones are driver food, others are "unclassified" until edited.
+  function catOf(e){if(e.category&&CATS[e.category])return e.category;if(e.driver||e.stream==="driver")return "driver_food";return null;}
+  function catLabel(c){return c?CATS[c].label:"Unclassified";}
+  function streamOf(e){return catOf(e)==="driver_food"?"driver":"regular";}
+  function claimKeyOf(e){return periodKeyOf(e.date)+"|"+streamOf(e);}
+  function parseClaimKey(k){var i=k.lastIndexOf("|");return {period:k.slice(0,i),stream:k.slice(i+1)};}
+  function getClaim(k){return claims[k]||{status:"open"};}
+
+  function chronological(){return entries.slice().sort(function(a,b){if(a.date<b.date)return -1;if(a.date>b.date)return 1;return a.seq-b.seq;});}
+  function runningBalances(){var map={},run=0;chronological().forEach(function(e){run+=(e.type==="in"?e.amount:-e.amount);map[e.id]=run;});return map;}
+  function totalBalance(){return entries.reduce(function(s,e){return s+(e.type==="in"?e.amount:-e.amount);},0);}
+
+  function buildClaims(){
+    var g={};
+    entries.forEach(function(e){
+      if(e.type!=="out")return;
+      var k=claimKeyOf(e);
+      if(!g[k])g[k]={claimKey:k,total:0,count:0,cats:{}};
+      g[k].total+=e.amount; g[k].count++;
+      var ck=catOf(e)||"unclassified";
+      if(!g[k].cats[ck])g[k].cats[ck]={total:0,count:0};
+      g[k].cats[ck].total+=e.amount; g[k].cats[ck].count++;
+    });
+    return Object.keys(g).map(function(k){
+      var c=getClaim(k), pc=parseClaimKey(k);
+      return {claimKey:k,period:pc.period,stream:pc.stream,total:g[k].total,count:g[k].count,cats:g[k].cats,
+              status:c.status||"open",submittedDate:c.submittedDate,reimbursedDate:c.reimbursedDate};
+    }).sort(function(a,b){
+      if(a.period!==b.period)return a.period<b.period?1:-1;   // newest period first
+      return a.stream<b.stream?-1:1;                          // driver before regular
+    });
+  }
+  function awaitingTotal(){return buildClaims().reduce(function(s,c){return c.status!=="reimbursed"?s+c.total:s;},0);}
+
+  // ---- claim status changes ----
+  function setSubmitted(k){var c=getClaim(k);c.status="submitted";c.submittedDate=today();claims[k]=c;saveAll();render();}
+  function setReimbursed(k){
+    var list=buildClaims(), item=null;
+    for(var i=0;i<list.length;i++){if(list[i].claimKey===k){item=list[i];break;}}
+    if(!item)return;
+    var pc=parseClaimKey(k);
+    var eid=newId();
+    entries.push({id:eid,seq:nextSeq(),date:today(),amount:Math.round(item.total*100)/100,type:"in",
+      description:"Reimbursement: "+periodLabel(pc.period)+" \u00b7 "+(pc.stream==="driver"?"Driver food":"Regular"),
+      stream:"reimbursement",claimKey:k});
+    var c=getClaim(k);c.status="reimbursed";c.reimbursedDate=today();c.reimbEntryId=eid;claims[k]=c;
+    saveAll();render();
+  }
+  function undoClaim(k){
+    var c=getClaim(k);
+    if(c.status==="reimbursed"){
+      if(c.reimbEntryId){entries=entries.filter(function(e){return e.id!==c.reimbEntryId;});}
+      c.status="submitted";c.reimbursedDate=null;c.reimbEntryId=null;claims[k]=c;
+    }else if(c.status==="submitted"){
+      c.status="open";c.submittedDate=null;claims[k]=c;
+    }
+    saveAll();render();
+  }
+
+  var el=function(id){return document.getElementById(id);};
+  var form=el("entryForm"), periodSel=el("period"), catSel=el("catFilter"), body=el("ledgerBody");
+
+  function selectedCat(){var r=form.querySelector('input[name="cat"]:checked');return r?r.value:null;}
+  function setCat(c){Array.prototype.forEach.call(form.querySelectorAll('input[name="cat"]'),function(r){r.checked=(r.value===c);});}
+
+  // invoice type + invoice details only for expenses; TRN only for registered invoices
+  function syncDriverVisibility(){
+    var isOut=(form.type.value==="out");
+    el("catWrap").hidden=!isOut; el("invMetaWrap").hidden=!isOut;
+    if(!isOut)setCat(null);
+    el("trnWrap").hidden=(selectedCat()!=="registered");
+  }
+  el("t-out").addEventListener("change",syncDriverVisibility);
+  el("t-in").addEventListener("change",syncDriverVisibility);
+  Array.prototype.forEach.call(form.querySelectorAll('input[name="cat"]'),function(r){r.addEventListener("change",syncDriverVisibility);});
+
+  // type filter options for the ledger
+  (function(){
+    [["all","All invoice types"]].concat(CAT_ORDER.map(function(c){return [c,CATS[c].label];}))
+      .concat([["unclassified","Unclassified"],["in","Top-ups & reimbursements"]])
+      .forEach(function(p){var o=document.createElement("option");o.value=p[0];o.textContent=p[1];catSel.appendChild(o);});
+  })();
+  function matchesCat(e,f){
+    if(f==="all")return true;
+    if(f==="in")return e.type==="in";
+    if(e.type!=="out")return false;
+    return (catOf(e)||"unclassified")===f;
+  }
+
+  function breakdownHtml(c){
+    if(c.stream==="driver")return "";
+    var parts=CAT_ORDER.concat(["unclassified"]).filter(function(k){return c.cats&&c.cats[k];}).map(function(k){
+      var v=c.cats[k];
+      return '<span>'+(k==="unclassified"?"Unclassified":CATS[k].short)+' ('+v.count+'): <b>'+money(v.total)+'</b></span>';
+    });
+    return parts.length?'<div class="breakdown">'+parts.join("")+'</div>':"";
+  }
+
+  function claimCard(c){
+    var pc={period:c.period,stream:c.stream};
+    var div=document.createElement("div");
+    div.className="claim"+(c.stream==="driver"?" driver":"");
+    var badgeText=c.status==="open"?"To submit":(c.status==="submitted"?"Awaiting money":"Reimbursed");
+    var amtLbl=c.status==="open"?"To claim":(c.status==="submitted"?"Awaiting":"Returned");
+    var meta="";
+    if(c.status==="submitted"&&c.submittedDate)meta="Sent "+fmtDate(c.submittedDate);
+    if(c.status==="reimbursed"&&c.reimbursedDate)meta="Money returned "+fmtDate(c.reimbursedDate);
+    div.innerHTML=
+      '<div class="claim-head"><div>'+
+        '<div class="claim-title">'+periodLabel(c.period)+'</div>'+
+        '<div class="claim-sub">'+(c.stream==="driver"?"Driver food":"Regular")+' \u00b7 '+c.count+' invoice'+(c.count===1?"":"s")+'</div>'+
+      '</div><span class="badge '+c.status+'">'+badgeText+'</span></div>'+
+      '<div class="claim-amt"><span class="lbl">'+amtLbl+'</span>'+money(c.total)+'</div>'+
+      breakdownHtml(c)+
+      (meta?'<div class="claim-meta">'+meta+'</div>':'<div class="claim-meta"></div>')+
+      '<div class="claim-actions"></div>';
+    var actions=div.querySelector(".claim-actions");
+    function btn(label,cls,fn){var b=document.createElement("button");b.className="btn-sm "+cls;b.textContent=label;b.addEventListener("click",fn);return b;}
+    if(c.status==="open"){
+      actions.appendChild(btn("Mark submitted","primary",function(){setSubmitted(c.claimKey);}));
+      if(GESPetty.isAdmin())actions.appendChild(btn("Money returned","sec",function(){setReimbursed(c.claimKey);}));
+    }else if(c.status==="submitted"){
+      if(GESPetty.isAdmin())actions.appendChild(btn("Money returned","primary",function(){setReimbursed(c.claimKey);}));else{var pcw=document.createElement("span");pcw.className="locked-note";pcw.textContent="An Admin records the money when it comes back";actions.appendChild(pcw);}
+      actions.appendChild(btn("Undo","link",function(){undoClaim(c.claimKey);}));
+    }else{
+      if(GESPetty.isAdmin())actions.appendChild(btn("Undo","link",function(){if(confirm("Undo this reimbursement? The top-up added to the box will be removed."))undoClaim(c.claimKey);}));
+    }
+    return div;
+  }
+
+  function renderClaims(){
+    var list=buildClaims();
+    var active=list.filter(function(c){return c.status!=="reimbursed";});
+    var closed=list.filter(function(c){return c.status==="reimbursed";});
+    var ac=el("claimsActive"); ac.innerHTML="";
+    if(list.length===0){ac.innerHTML='<div class="claims-empty">No expenses to claim yet. Add an expense above and it will appear here as a claim.</div>';}
+    else if(active.length===0){ac.innerHTML='<div class="claims-empty">All caught up \u2014 nothing waiting to be reimbursed.</div>';}
+    else{active.forEach(function(c){ac.appendChild(claimCard(c));});}
+    var cw=el("claimsClosedWrap"); cw.innerHTML="";
+    if(closed.length>0){
+      var d=document.createElement("details");d.className="closed-claims";
+      var s=document.createElement("summary");s.textContent="Closed claims ("+closed.length+")";d.appendChild(s);
+      closed.forEach(function(c){d.appendChild(claimCard(c));});
+      cw.appendChild(d);
+    }
+  }
+
+  function render(){
+    var bal=totalBalance(), bEl=el("balance");
+    bEl.innerHTML='<span class="cur">'+(bal<0?"-AED":"AED")+'</span>'+Math.abs(bal).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+    bEl.classList.toggle("neg",bal<0);
+    el("awaiting").textContent=money(awaitingTotal());
+
+    renderClaims();
+
+    // period options for ledger
+    var months={};entries.forEach(function(e){months[e.date.slice(0,7)]=true;});
+    var ymList=Object.keys(months).sort().reverse();
+    var current=periodSel.value||"all";
+    if(current!=="all"&&ymList.indexOf(current)===-1)current="all";
+    periodSel.innerHTML="";
+    var oAll=document.createElement("option");oAll.value="all";oAll.textContent="All time";periodSel.appendChild(oAll);
+    ymList.forEach(function(ym){var o=document.createElement("option");o.value=ym;o.textContent=monthLabel(ym);periodSel.appendChild(o);});
+    periodSel.value=current;
+
+    var cf=catSel.value||"all";
+    var filtered=(current==="all"?entries.slice():entries.filter(function(e){return e.date.slice(0,7)===current;}))
+      .filter(function(e){return matchesCat(e,cf);});
+    var sIn=0,sOut=0;filtered.forEach(function(e){if(e.type==="in")sIn+=e.amount;else sOut+=e.amount;});
+    el("sumIn").textContent=money(sIn);el("sumOut").textContent=money(sOut);
+
+    filtered.sort(function(a,b){if(a.date>b.date)return -1;if(a.date<b.date)return 1;return b.seq-a.seq;});
+    var balMap=runningBalances();
+    body.innerHTML="";
+    filtered.forEach(function(e){
+      var tr=document.createElement("tr");
+      if(e.id===editingId)tr.className="editing";
+      var rb=balMap[e.id];
+      var tag="";
+      if(e.stream==="reimbursement")tag='<span class="tag reimb">Reimbursement</span>';
+      else if(e.type==="out"){var ct=catOf(e);tag='<span class="tag '+(ct||"unclassified")+'">'+(ct?CATS[ct].short:"Unclassified")+'</span>';}
+      var sign=e.type==="in"?"+":"\u2212";
+      tr.innerHTML=
+        '<td class="c-date">'+fmtDate(e.date)+'</td>'+
+        '<td class="c-desc"><span class="desc-text"></span>'+tag+'</td>'+
+        '<td class="c-amt '+e.type+'">'+sign+money(e.amount).replace("AED ","AED ")+'</td>'+
+        '<td class="c-bal'+(rb<0?" neg":"")+'">'+money(rb)+'</td>'+
+        '<td class="row-actions"></td>';
+      tr.querySelector(".desc-text").textContent=e.description;
+      if(e.invoiceNo||e.trn){
+        var ref=document.createElement("span");ref.className="inv-ref";
+        ref.textContent=[e.invoiceNo?"Inv. "+e.invoiceNo:"",e.trn?"TRN "+e.trn:""].filter(Boolean).join(" · ");
+        tr.querySelector(".c-desc").appendChild(ref);
+      }
+      var act=tr.querySelector(".row-actions");
+      if(e.stream==="reimbursement"){
+        act.innerHTML='<span class="locked-note">from claim</span>';
+      }else if(!GESPetty.isAdmin()&&e.type==="out"&&getClaim(claimKeyOf(e)).status==="reimbursed"){act.innerHTML='<span class="locked-note">claim closed</span>';}else{
+        var eb=document.createElement("button");eb.className="edit";eb.textContent="Edit";eb.addEventListener("click",function(){startEdit(e.id);});
+        var db=document.createElement("button");db.className="del";db.textContent="Delete";db.addEventListener("click",function(){removeEntry(e.id);});
+        act.appendChild(eb);act.appendChild(db);
+      }
+      body.appendChild(tr);
+    });
+    el("emptyState").hidden=filtered.length>0;
+  }
+
+  function startEdit(id){
+    var e=entries.filter(function(x){return x.id===id;})[0];if(!e)return;
+    editingId=id;
+    el("t-in").checked=(e.type==="in");el("t-out").checked=(e.type==="out");
+    setCat(e.type==="out"?catOf(e):null);
+    syncDriverVisibility();
+    el("invNo").value=e.invoiceNo||"";el("trn").value=e.trn||"";
+    el("date").value=e.date;el("amount").value=e.amount;el("desc").value=e.description;
+    el("formHeading").textContent="Edit entry";el("submitBtn").textContent="Save changes";el("cancelEdit").hidden=false;
+    window.scrollTo({top:0,behavior:"smooth"});render();
+  }
+  function cancelEdit(){
+    editingId=null;form.reset();el("t-out").checked=true;syncDriverVisibility();
+    el("date").value=today();
+    el("formHeading").textContent="Add entry";el("submitBtn").textContent="Add entry";el("cancelEdit").hidden=true;render();
+  }
+  function removeEntry(id){
+    if(!confirm("Delete this entry? This cannot be undone."))return;
+    entries=entries.filter(function(x){return x.id!==id;});
+    if(editingId===id)cancelEdit();saveAll();render();
+  }
+
+  form.addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var amt=parseFloat(el("amount").value),desc=el("desc").value.trim(),date=el("date").value,type=form.type.value;
+    if(!date||!desc||isNaN(amt)||amt<=0){alert("Please enter a date, a description, and an amount greater than zero.");return;}
+    amt=Math.round(amt*100)/100;
+    var cat=type==="out"?selectedCat():null;
+    if(type==="out"&&!cat){alert("Please choose the invoice type: Registered, Non-registered, Non-registered petrol, or Driver food.");return;}
+    var invNo=type==="out"?el("invNo").value.trim():"";
+    var trn=(cat==="registered")?el("trn").value.trim():"";
+    if(trn&&!/^\d{15}$/.test(trn)&&!confirm("The supplier TRN is usually 15 digits. Save \""+trn+"\" anyway?"))return;
+    var isDriver=(cat==="driver_food");
+    function apply(e){
+      e.date=date;e.description=desc;e.amount=amt;e.type=type;e.driver=isDriver;
+      e.category=cat||undefined;e.invoiceNo=invNo||undefined;e.trn=trn||undefined;
+      e.stream=type==="out"?(isDriver?"driver":"regular"):"manual";
+    }
+    if(editingId){
+      entries.forEach(function(e){if(e.id===editingId)apply(e);});
+      editingId=null;
+    }else{
+      var ne={id:newId(),seq:nextSeq()};apply(ne);entries.push(ne);
+    }
+    saveAll();form.reset();el("t-out").checked=true;syncDriverVisibility();el("date").value=today();
+    el("formHeading").textContent="Add entry";el("submitBtn").textContent="Add entry";el("cancelEdit").hidden=true;render();
+  });
+
+  el("cancelEdit").addEventListener("click",cancelEdit);
+  periodSel.addEventListener("change",render);
+  catSel.addEventListener("change",render);
+
+  el("exportBtn").addEventListener("click",function(){
+    if(entries.length===0){alert("Nothing to export yet.");return;}
+    var rows=[["Date","Description","Type","Invoice type","Invoice no.","Supplier TRN","Claim","Claim period","Amount (AED)","Balance (AED)"]];
+    var balMap=runningBalances();
+    chronological().forEach(function(e){
+      var typeLbl=e.type==="in"?(e.stream==="reimbursement"?"Reimbursement":"Top-up"):"Expense";
+      var isOut=e.type==="out";
+      var claimLbl=isOut?(streamOf(e)==="driver"?"Driver food":"Regular"):"";
+      var per=isOut?periodLabel(periodKeyOf(e.date)):"";
+      rows.push([e.date,e.description,typeLbl,isOut?catLabel(catOf(e)):"",e.invoiceNo||"",e.trn||"",claimLbl,per,(e.type==="in"?"":"-")+e.amount.toFixed(2),balMap[e.id].toFixed(2)]);
+    });
+    var csv=rows.map(function(r){return r.map(function(c){c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;}).join(",");}).join("\n");
+    var blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+    var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="petty-cash-"+today()+".csv";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(a.href);
+  });
+
+  // Desktop-only: native full-data JSON backup via Save dialog
+  var desktopBackupBtn=el("desktopBackupBtn");
+  if(DESKTOP && desktopBackupBtn){
+    desktopBackupBtn.hidden=false;
+    desktopBackupBtn.addEventListener("click",function(){
+      var name="PettyCash-Backup-"+today()+".json";
+      try{
+        window.desktopStorage.exportBackup(serialize(),name).then(function(r){
+          if(r&&r.ok)alert("Backup saved to:\n"+r.file);
+        });
+      }catch(e){alert("Backup failed: "+(e&&e.message?e.message:e));}
+    });
+  }
+
+  // ---- Restore from a backup file (.json made by "Backup data file" or the AutoBackups folder) ----
+  function parseBackup(text){
+    var o;
+    try{o=JSON.parse(String(text).replace(/^﻿/,""));}catch(e){throw new Error("This file is not a valid JSON backup.");}
+    if(Array.isArray(o))o={entries:o};                       // tolerate a bare entries list
+    if(!o||!Array.isArray(o.entries))throw new Error("This file does not look like a Petty Cash backup (no entries found).");
+    var bad=o.entries.filter(function(e){return !e||!e.id||!/^\d{4}-\d{2}-\d{2}$/.test(e.date||"")||typeof e.amount!=="number"||(e.type!=="in"&&e.type!=="out");});
+    if(bad.length)throw new Error(bad.length+" record(s) in this file are damaged or incomplete, so it was not restored.");
+    var maxSeq=o.entries.reduce(function(m,e){return Math.max(m,e.seq||0);},0);
+    return {entries:o.entries,claims:(o.claims&&typeof o.claims==="object")?o.claims:{},seq:Math.max(o.seq||0,maxSeq)};
+  }
+  function restoreFromText(text,fileName){
+    var data;
+    try{data=parseBackup(text);}catch(err){alert("Restore failed.\n\n"+err.message);return;}
+    var dates=data.entries.map(function(e){return e.date;}).sort();
+    var range=dates.length?fmtDate(dates[0])+" – "+fmtDate(dates[dates.length-1]):"no entries";
+    var bal=data.entries.reduce(function(s,e){return s+(e.type==="in"?e.amount:-e.amount);},0);
+    var msg="Restore this backup?\n\n"+(fileName?fileName+"\n":"")+
+      data.entries.length+" entries ("+range+")\nBalance in backup: "+money(bal)+"\n\n"+
+      "Your current data ("+entries.length+" entries, balance "+money(totalBalance())+") will be REPLACED."+
+      (DESKTOP?"\nA safety copy of the current data is saved first.":"");
+    if(!confirm(msg))return;
+    function apply(safetyFile){
+      entries=data.entries;claims=data.claims;seqCounter=data.seq;
+      editingId=null;periodSel.value="all";catSel.value="all";
+      saveAll();cancelEdit();
+      alert("Backup restored: "+entries.length+" entries."+(safetyFile?"\n\nYour previous data was saved to:\n"+safetyFile:""));
+    }
+    if(DESKTOP&&entries.length>0&&window.desktopStorage.safetyBackup){
+      window.desktopStorage.safetyBackup(serialize()).then(function(r){
+        if(!r||!r.ok){if(!confirm("Could not save a safety copy of the current data"+(r&&r.error?" ("+r.error+")":"")+".\nRestore anyway?"))return;}
+        apply(r&&r.ok?r.file:null);
+      });
+    }else{apply(null);}
+  }
+  el("restoreBtn").addEventListener("click",function(){
+    if(!GESPetty.isAdmin()){alert("Only an Admin of Petty Cash can restore a backup.");return;}
+    if(DESKTOP&&window.desktopStorage.importBackup){
+      window.desktopStorage.importBackup().then(function(r){
+        if(!r||r.canceled)return;
+        if(!r.ok){alert("Could not read the backup file.\n\n"+(r.error||""));return;}
+        restoreFromText(r.data,r.file);
+      });
+    }else{el("restoreFile").value="";el("restoreFile").click();}
+  });
+  el("restoreFile").addEventListener("change",function(){
+    var f=this.files&&this.files[0];if(!f)return;
+    var rd=new FileReader();
+    rd.onload=function(){restoreFromText(rd.result,f.name);};
+    rd.onerror=function(){alert("Could not read the selected file.");};
+    rd.readAsText(f);
+  });
+
+  function init(){
+    function finish(){
+      el("date").value=today();syncDriverVisibility();render();
+      if(DESKTOP&&window.desktopStorage.getDataPath){
+        window.desktopStorage.getDataPath().then(function(p){
+          el("footerNote").textContent="Data file: "+p.dataFile+" · Daily auto-backups: "+p.backupDir;
+        }).catch(function(){});
+      }
+    }
+    if(DESKTOP){
+      window.desktopStorage.loadData().then(function(r){
+        if(r&&r.ok&&r.data)applyLoaded(r.data);
+        finish();
+      }).catch(function(){finish();});
+    }else{
+      entries=loadJSON(EKEY,[]);
+      claims=loadJSON(CKEY,{});
+      seqCounter=parseInt(localStorage.getItem(SKEY)||"0",10);
+      finish();
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -19,7 +19,7 @@
   var FIRST_CAMP = 'gv';
   /** The choices for a person in one system: [['', 'No access'], ['viewer', 'Viewer'], ...] */
   function rolesOf(a) { return [['', 'No access']].concat(a.roles.map(function (r) { return [r, Portal.roleLabel(a.id, r)]; })); }
-  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining' };
+  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash' };
   /** What each role can do in each system (shown while choosing, and in the guide). */
   var CAN = {
     camp: {
@@ -35,7 +35,12 @@
       admin: 'Everything: confirms, returns, changes and unlocks days, and decides change requests.'
     },
     duty: { viewer: 'Sees the departments ticked below.', operator: 'Manages the departments ticked below.', admin: 'Manages every department.' },
-    dining: { viewer: 'Sees records and meal reports.', operator: 'Gate guard: scans cards.', admin: 'Everything: people, cards, settings, reports and backups.' }
+    dining: { viewer: 'Sees records and meal reports.', operator: 'Gate guard: scans cards.', admin: 'Everything: people, cards, settings, reports and backups.' },
+    petty: {
+      viewer: 'Sees the balance, ledger and claims.',
+      operator: 'Enters expenses and top-ups, and marks claims as submitted. Cannot change a closed claim.',
+      admin: 'Everything: records the money returned for a claim, undoes it, and restores backups.'
+    }
   };
 
   var S = {
@@ -561,7 +566,8 @@
       manpower: s.manpower ? plural(s.manpower.mainList, 'person', 'people') + ' on the Main List' : '',
       costing: s.costing ? (s.costing.lastConfirmed ? 'Last confirmed ' + s.costing.lastConfirmed : 'Set up') : '',
       duty: s.duty ? plural(s.duty.depts, 'department') : '',
-      dining: s.dining ? plural(s.dining.total, 'meal') + ' today' : ''
+      dining: s.dining ? plural(s.dining.total, 'meal') + ' today' : '',
+      petty: s.petty ? 'Balance AED ' + s.petty.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
     };
     return '<article class="camp"><div class="camp-h">' + icon('camps') + '<div><h2>' + esc(c.name) + '</h2><small>' + plural(people, 'person has', 'people have') + ' access, plus portal admins</small></div></div>' +
       '<div class="camp-b">' + S.apps.map(function (a) {
@@ -592,7 +598,7 @@
   function addCamp() {
     ask({
       title: 'Add a camp', ok: 'Add camp',
-      html: '<p>It appears in every system. In Manpower, Daily Costing, Duty Board and Dining Halls it starts empty.</p>' +
+      html: '<p>It appears in every system. In Manpower, Daily Costing, Duty Board, Dining Halls and Petty Cash it starts empty.</p>' +
         '<label class="full">Camp name<input type="text" id="newCamp" maxlength="60" placeholder="e.g. DYCC"></label>',
       value: function () { var v = $('newCamp').value.trim(); if (!v) $('newCamp').focus(); return v; }
     }).then(function (name) {
