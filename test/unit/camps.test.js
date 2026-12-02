@@ -48,7 +48,9 @@ test('camps: Camp Management sends a person only their camps', () => {
   const out = camp.filterDoc(doc(), 'admin', alfarahOnly);
   assert.deepEqual(out.campList, [AF]);
   assert.deepEqual(Object.keys(out.BLOCKS_META), ['AF1']);
-  assert.deepEqual(Object.keys(out.campData).sort(), ['AF1', '_bathrooms', '_hkc', '_profit']);
+  assert.deepEqual(Object.keys(out.campData).sort(), ['AF1', '_bathrooms', '_entry', '_hkc', '_profit']);
+  const withChecks = doc(); withChecks.campData._entry = { [GV]: [{ id: 'c1', at: 'x' }], [AF]: [{ id: 'c2', at: 'y' }] };
+  assert.deepEqual(Object.keys(camp.filterDoc(withChecks, 'admin', alfarahOnly).campData._entry), [AF], 'only the confirmations of their camp');
   assert.deepEqual(Object.keys(out.campData._bathrooms), ['AF1']);
   assert.deepEqual(Object.keys(out.campData._hkc), [AF]);
   assert.deepEqual(Object.keys(out.campData._profit), [AF]);

@@ -7,20 +7,25 @@
  *   approvalCfg {enabled}: when on (the default), Operators cannot change beds directly;
  *               off = automatic approval (changes apply at once and are recorded as approved)
  *   deletedLog  check in/out log records an Admin deleted (counted as "Deleted" in the Movement Summary)
+ *   campData._entry  confirmations that the check in/out entry is finished (see ../camp-entries.js)
+ *   historyLog records carry enteredBy / enteredByUser: who entered them (the server checks it)
  */
 const { defineApp, UserError } = require('./common');
 const { describePath } = require('../operations');
 const Scope = require('../camp-scope');
+const Entries = require('../camp-entries');
 
 const ROOT_KEYS = Object.freeze(['campData', 'companies', 'historyLog', 'nationalities', 'BLOCKS_META', 'foodCategories',
   'campList', 'appSeeds', 'approvals', 'approvalCfg', 'deletedLog']);
-const OPERATOR_CAMP_SECTIONS = new Set(['_bathrooms', '_hkc', '_housekeeping']);
+const OPERATOR_CAMP_SECTIONS = new Set(['_bathrooms', '_hkc', '_housekeeping', '_entry']);
 const OPERATOR_ROOM_FIELDS = new Set(['L', 'W', 'size']);
 const PROFIT = '_profit';
 const DECIDED = new Set(['approved', 'rejected']);
 /** Name written on requests approved automatically (the browser writes the same, so no reload). */
 const AUTO_APPROVER = 'Automatic approval';
 const CLOCK_SKEW_MS = 10 * 60 * 1000;
+const MAX_NOTE = 500;
+const WHO = new Set(['enteredBy', 'enteredByUser']);
 
 /**
  * Admin approval of Operator bed changes is on unless an Admin switched it off.
@@ -53,6 +58,15 @@ function operatorApprovalRule(op, ctx, deny) {
   if (p[2] === 'seen' && op.v === true) return null;
   if (req.status === 'pending' && ((p[2] === 'status' && op.v === 'withdrawn') || p[2] === 'decidedAt')) return null;
   return deny('approve or reject requests');
+}
+
+/** Confirmations are only added, one at a time: never changed or removed (the server writes who and when). */
+function entryRule(op, ctx, deny) {
+  const p = op.p, current = ctx.doc && ctx.doc.campData && ctx.doc.campData[Entries.SECTION];
+  const has = camp => !!(current && Array.isArray(current[camp]));
+  if (p.length === 3 && op.o === 'ai') return null;
+  if (p.length === 3 && op.o === 's' && !has(p[2]) && Array.isArray(op.v) && op.v.length === 1) return null; // the camp's first one
+  return deny('change or remove confirmations');
 }
 
 /** The person's camps, as a Set of camp names; null = all camps (portal admin, or no camp info). */
@@ -106,12 +120,14 @@ function roleRule(role, op, ctx) {
   switch (p[0]) {
     case 'historyLog':
       if (p.length === 1 && (op.o === 'ad' || op.o === 's')) return deny('delete check in/out log records');
+      if (p.length >= 3 && WHO.has(p[2])) return deny('change who entered a record');
       return null;
     case 'approvals': return operatorApprovalRule(op, ctx, deny);
     case 'approvalCfg': return deny('switch the approval workflow on or off');
     case 'deletedLog': return deny('change the deleted-records list');
     case 'campData': {
       if (p.length === 1) return deny('replace all camp data');
+      if (p[1] === Entries.SECTION) return entryRule(op, ctx, deny);
       if (OPERATOR_CAMP_SECTIONS.has(p[1])) return null;
       if (p[1] === PROFIT) return deny('change profit figures');
       if (p.length === 2) return deny('add or delete blocks');
@@ -185,6 +201,7 @@ function filterDoc(doc, role, user) {
   if (!doc.campData || typeof doc.campData !== 'object') return doc;
   const campData = orderRooms(doc.campData);
   if (role !== 'admin') delete campData[PROFIT];
+  if (!campData[Entries.SECTION] || typeof campData[Entries.SECTION] !== 'object') campData[Entries.SECTION] = {}; // the page adds to it
   return Object.assign({}, doc, { campData });
 }
 
@@ -263,9 +280,40 @@ function prepareOps(role, user, ops, doc) {
     const adds = ops.some(op => op.p[0] === key && op.p.length === 1 && (op.o === 'ai' || op.o === 'pi'));
     if (adds && !(doc && Array.isArray(doc[key]))) out.push({ o: 's', p: [key], v: [] });
   }
+  // the confirmations section is created on the server the first time it is needed
+  const entries = doc && doc.campData && doc.campData[Entries.SECTION];
+  if (!(entries && typeof entries === 'object') && ops.some(op => op.p[0] === 'campData' && op.p[1] === Entries.SECTION && op.p.length > 2)) {
+    out.push({ o: 's', p: ['campData', Entries.SECTION], v: {} });
+  }
+  const isRecord = v => v && typeof v === 'object' && !Array.isArray(v);
+  const stampCheck = v => {
+    const s = {
+      id: String(v.id || '').slice(0, 64), at: nearNow(v.at, now), by: who, byUser: user && user.username,
+      note: typeof v.note === 'string' ? v.note.trim().slice(0, MAX_NOTE) : '',
+    };
+    for (const k of ['counts', 'pending']) if (k in v) s[k] = v[k];
+    if (!sameRecord(s, v)) changed = true;
+    return s;
+  };
+  /** Who entered a new log record: the person saving it (an Admin approving keeps the Operator's name). */
+  const stampEntry = (v, keep) => {
+    if (!isRecord(v) || !('enteredByUser' in v || 'enteredBy' in v) || keep) return v;
+    if (v.enteredByUser === (user && user.username) && v.enteredBy === who) return v;
+    changed = true;
+    return Object.assign({}, v, { enteredBy: who, enteredByUser: user && user.username });
+  };
   for (const op of ops) {
+    if (op.p[0] === 'campData' && op.p[1] === Entries.SECTION && op.p.length === 3 && (op.o === 'ai' || op.o === 's')) {
+      if (op.o === 'ai' && isRecord(op.v)) { out.push(Object.assign({}, op, { v: stampCheck(op.v) })); continue; }
+      if (op.o === 's' && Array.isArray(op.v)) { out.push(Object.assign({}, op, { v: op.v.map(c => (isRecord(c) ? stampCheck(c) : c)) })); continue; }
+    }
+    if (op.p[0] === 'historyLog' && op.p.length === 1 && op.o === 'ai') {
+      out.push(Object.assign({}, op, { v: stampEntry(op.v, role === 'admin' && isRecord(op.v) && !!op.v.requestId) }));
+      continue;
+    }
     if (role === 'operator' && op.o === 'ai' && op.p.length === 1 && op.p[0] === 'approvals' && op.v && typeof op.v === 'object') {
       const v = stampOperatorRequest(op.v, user, who, auto, now);
+      if (Array.isArray(v.hist)) v.hist = v.hist.map(e => stampEntry(e, false));
       if (!sameRecord(v, op.v)) changed = true;
       out.push(Object.assign({}, op, { v }));
       continue;

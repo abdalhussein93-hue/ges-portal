@@ -26,6 +26,9 @@ function register(router, { config, staticFiles }) {
   router.get('/shared/kv.js', { auth: 'page' }, async ctx => {
     staticFiles.serve(ctx.req, ctx.res, path.join(config.root, 'src', 'domain', 'kv.js'));
   });
+  router.get('/shared/camp-entries.js', { auth: 'page' }, async ctx => {
+    staticFiles.serve(ctx.req, ctx.res, path.join(config.root, 'src', 'domain', 'camp-entries.js'));
+  });
   router.get('/shared/leave.js', { auth: 'page' }, async ctx => {
     staticFiles.serve(ctx.req, ctx.res, path.join(config.root, 'src', 'domain', 'leave.js'));
   });

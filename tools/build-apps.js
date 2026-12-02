@@ -44,7 +44,9 @@ function buildCamp(html, seed) {
     'if(false){ // web version: the live server keeps data current');
   addApprovalsAndMovement(e);
   e.insertBefore('portal scripts', '</body>',
-    script('/patch.js') + script('/shared/portal-bar.js') + script('/shared/camp-approvals.js') + script('/shared/camp-sync.js'), { last: true });
+    script('/patch.js') + script('/shared/portal-bar.js') + script('/shared/camp-approvals.js') + script('/shared/camp-sync.js') +
+    script('/shared/camp-entries.js') + script('/shared/camp-entry.js'), { last: true }); // confirming the check in/out entry
+  e.insertBefore('entry confirmation: styles', '</head>', '<link rel="stylesheet" href="/shared/camp-entry.css">\n');
   e.mustNotContain('no written-in password', 'ABD@');
   return e.html;
 }

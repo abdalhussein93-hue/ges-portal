@@ -134,6 +134,20 @@ test('summary: dining totals by meal and hall add up; refused scans are not meal
   });
 });
 
+test('summary: check in/out entries not confirmed yet, per camp', () => {
+  const doc = {
+    BLOCKS_META: { A: {}, F: { camp: AF } },
+    historyLog: [
+      { action: 'Check In', block: 'A', ts: '2026-12-02T05:00:00.000Z' }, { action: 'Check Out', block: 'A', ts: '2026-12-02T09:00:00.000Z' },
+      { action: 'Check In', block: 'F', ts: '2026-12-02T09:30:00.000Z' }, { action: 'Check In', block: 'A', ts: '2026-11-30T09:00:00.000Z' },
+    ],
+    campData: { _entry: { [GV]: [{ at: '2026-12-02T08:00:00.000Z', by: 'Sup' }] } },
+  };
+  assert.deepEqual(S.entryNumbers(doc, GV), { unconfirmed: 1, oldest: '2026-12-02T09:00:00.000Z', lastAt: '2026-12-02T08:00:00.000Z', lastBy: 'Sup' });
+  assert.deepEqual(S.entryNumbers(doc, AF), { unconfirmed: 1, oldest: '2026-12-02T09:30:00.000Z', lastAt: null, lastBy: null });
+  assert.equal(S.entryNumbers(null, GV), null);
+});
+
 test('summary: Duty Board', () => {
   assert.deepEqual(S.dutyNumbers({ depts: [{ staff: [1, 2] }, { staff: [3] }, {}] }), { depts: 3, staff: 3 });
   assert.equal(S.dutyNumbers(null), null);

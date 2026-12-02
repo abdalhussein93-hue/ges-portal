@@ -9,6 +9,7 @@
  *   campData._bathrooms[bk]        bathrooms of block bk
  *   campData._hkc[camp name]       housekeeping of a camp; campData._housekeeping = old housekeeping of the first camp
  *   campData._profit[camp name]    location profit of a camp
+ *   campData._entry[camp name]     the supervisor's confirmations that the entry is finished
  *   historyLog / deletedLog        record.camp, else the camp of record.block, else the first camp
  *   approvals                      the camp of the blocks in the request's changes
  * Shared by all camps: companies, nationalities, food categories, settings.
@@ -18,6 +19,8 @@
 const { CAMP_APP_DEFAULT } = require('./camps');
 
 const LOGS = new Set(['historyLog', 'deletedLog']);
+/** Sections of campData kept per camp name. */
+const PER_CAMP = new Set(['_hkc', '_profit', '_entry']);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
@@ -69,7 +72,7 @@ function filterCampData(doc, campData, ok) {
   const out = {};
   for (const [k, v] of Object.entries(campData)) {
     if (k === '_bathrooms' && isObj(v)) out[k] = pick(v, bk => ok(blockCamp(doc, bk) || CAMP_APP_DEFAULT));
-    else if ((k === '_hkc' || k === '_profit') && isObj(v)) out[k] = pick(v, ok);
+    else if (PER_CAMP.has(k) && isObj(v)) out[k] = pick(v, ok);
     else if (k === '_housekeeping') { if (ok(CAMP_APP_DEFAULT)) out[k] = v; }
     else if (k.charAt(0) === '_') out[k] = v;
     else if (ok(blockCamp(doc, k) || CAMP_APP_DEFAULT)) out[k] = v;
@@ -104,7 +107,7 @@ function filterOps(ops, allowed, doc) {
     } else if (root === 'campData') {
       if (p.length === 1) out.push(Object.assign({}, op, { v: isObj(op.v) ? filterCampData(doc, op.v, ok) : op.v }));
       else if (p[1] === '_bathrooms') { if (p.length === 2 ? true : visible(p[2])) out.push(p.length === 2 && isObj(op.v) ? Object.assign({}, op, { v: pick(op.v, visible) }) : op); }
-      else if (p[1] === '_hkc' || p[1] === '_profit') { if (p.length === 2) out.push(Object.assign({}, op, { v: isObj(op.v) ? pick(op.v, ok) : op.v })); else if (ok(p[2])) out.push(op); }
+      else if (PER_CAMP.has(p[1])) { if (p.length === 2) out.push(Object.assign({}, op, { v: isObj(op.v) ? pick(op.v, ok) : op.v })); else if (ok(p[2])) out.push(op); }
       else if (p[1] === '_housekeeping') { if (ok(CAMP_APP_DEFAULT)) out.push(op); }
       else if (String(p[1]).charAt(0) === '_') out.push(op);
       else if (visible(p[1])) out.push(op);
@@ -157,8 +160,8 @@ function checkOp(op, allowed, doc, ops) {
       if (p.length === 2) return whole('The bathroom list');
       return blockOk(p[2]) ? null : other(`block ${p[2]}`);
     }
-    if (k === '_hkc' || k === '_profit') {
-      if (p.length === 2) return whole(k === '_hkc' ? 'Housekeeping' : 'Location profit');
+    if (PER_CAMP.has(k)) {
+      if (p.length === 2) return whole({ _hkc: 'Housekeeping', _profit: 'Location profit', _entry: 'The entry confirmations' }[k]);
       return ok(p[2]) ? null : other(`"${p[2]}"`);
     }
     if (k === '_housekeeping') return ok(CAMP_APP_DEFAULT) ? null : other('this housekeeping list');

@@ -125,6 +125,10 @@
     if (p.conflicts) add('red', 'alert', plural(p.conflicts, 'time') + ' a change was partly lost', 'Two people changed the same record, last 24 hours', '/admin#activity', 'See');
     S.data.camps.forEach(function (c) {
       if (c.camp && c.camp.pendingApprovals) add('amber', 'camp', plural(c.camp.pendingApprovals, 'request') + ' to approve', 'Camp Management · ' + c.name, href('camp'), 'Review');
+      var en = c.camp && c.camp.entries;
+      if (en && en.unconfirmed && en.oldest && Date.parse(S.data.at) - Date.parse(en.oldest) > 12 * 3600000) {
+        add('amber', 'camp', plural(en.unconfirmed, 'check in/out entry', 'check in/out entries') + ' not confirmed', 'Waiting more than 12 hours · Camp Management · ' + c.name, href('camp'), 'Open');
+      }
       if (c.manpower && c.manpower.toConfirm) add('amber', 'manpower', plural(c.manpower.toConfirm, 'departure') + ' to confirm', 'Vacation should have started · Manpower · ' + c.name, href('manpower', c.id), 'Confirm');
       if (c.costing && c.costing.pendingRequests) add('amber', 'costing', plural(c.costing.pendingRequests, 'change request'), 'Daily Costing · ' + c.name, href('costing', c.id), 'Review');
       if (c.costing && c.costing.lateChef) add('amber', 'costing', plural(c.costing.lateChef, 'day') + ' still waiting for the Chef', 'From yesterday or earlier · Daily Costing · ' + c.name, href('costing', c.id), 'Open');

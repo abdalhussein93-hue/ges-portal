@@ -10,6 +10,7 @@ const Camps = require('../domain/camps');
 const Scope = require('../domain/camp-scope');
 const Dining = require('../domain/dining');
 const Leave = require('../domain/leave');
+const Entries = require('../domain/camp-entries');
 const { dayState } = require('../domain/apps/costing');
 
 const ATTENTION = { 'login-failed': 'failedLogins', 'login-disabled': 'failedLogins', 'change-denied': 'blockedChanges', 'change-conflict': 'conflicts' };
@@ -102,6 +103,21 @@ function diningNumbers(rows, days) {
   }
   out.trend = [...trend].map(([day, meals]) => ({ day, meals }));
   return out;
+}
+
+/**
+ * The check in/out entry of one camp: how many records are not confirmed yet, since when, and the
+ * last confirmation (see domain/camp-entries.js).
+ */
+function entryNumbers(doc, name) {
+  if (!doc) return null;
+  const records = (Array.isArray(doc.historyLog) ? doc.historyLog : []).filter(e => isObj(e) && Scope.recordCamp(doc, e) === name);
+  const u = Entries.unconfirmed(records, Entries.checks(doc.campData, name));
+  return {
+    unconfirmed: u.list.length,
+    oldest: u.list.length ? Entries.entryTime(u.list[u.list.length - 1]) : null,
+    lastAt: u.last ? u.last.at : null, lastBy: u.last ? u.last.by || '' : null,
+  };
 }
 
 /** Leaving the company (the Manpower app's MV_STATS). */
@@ -242,7 +258,7 @@ class SummaryService {
       camps.push({
         id: c.id, name: c.name,
         camp: campDoc && Object.assign(campNumbers(campDoc, c.name, day), {
-          blockList: blockNumbers(campDoc, c.name), trend: movementTrend(campDoc, c.name, days),
+          blockList: blockNumbers(campDoc, c.name), trend: movementTrend(campDoc, c.name, days), entries: entryNumbers(campDoc, c.name),
         }),
         dining: diningDoc && Object.assign({ meal }, diningNumbers(await this.scans.countsBetween(c.id, days[0], day), days)),
         costing: costingDoc && Object.assign(costingNumbers(costingDoc, day), { trend: days.map(d => ({ day: d, status: costingStatus(costingDoc, d) })) }),
@@ -279,6 +295,6 @@ class SummaryService {
 }
 
 module.exports = {
-  SummaryService, campNumbers, blockNumbers, movementTrend, diningNumbers, costingNumbers, costingStatus, lastDays,
+  SummaryService, campNumbers, blockNumbers, entryNumbers, movementTrend, diningNumbers, costingNumbers, costingStatus, lastDays,
   manpowerNumbers, dutyNumbers, hiddenBlocks,
 };
