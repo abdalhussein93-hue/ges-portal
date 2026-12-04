@@ -3,7 +3,9 @@
  *
  *  - Pay: Viewers do not see salaries or the Timesheet (the server does not send them either).
  *  - Employee numbers: a warning before saving one that is missing or already used.
- *  - Checks page: visa expiry (expired, 30 and 60 days, Excel) and data to check.
+ *  - Checks page: visa expiry (expired, 30 and 60 days, Excel) and data to check. Admins and
+ *    Operators may mark a warning "Not important" (gesCheckIgnore): hidden for everyone until
+ *    the data it is about changes, and listed under Hidden with "Show again".
  *  - Vacation clash: each department may have a limit of people away at the same time
  *    (Settings > Departments, saved under gesVacLimits); booking over it asks first.
  *  - Leave every 1 or 2 years (staff.leaveEvery): the next due date is worked out from the
@@ -84,8 +86,28 @@
     return k ? current().filter(function (x) { return String(x.id) !== String(id) && numberOf(x.empNo) === k; }) : [];
   }
 
-  /** Everything that looks wrong, in groups: [{id, title, why, rows: [{s, text}]}] */
-  function problems() {
+  // ---- warnings marked "Not important" (saved for everyone under gesCheckIgnore: {key: {by, at, title, name}})
+  // A key holds the data the warning is about, so the warning comes back when that data changes.
+  var IGNORE_KEY = 'gesCheckIgnore';
+  function ignored() {
+    var v = null;
+    try { v = JSON.parse(localStorage.getItem(IGNORE_KEY) || 'null'); } catch (e) { v = null; }
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  }
+  function isIgnored(key) { return Object.prototype.hasOwnProperty.call(ignored(), key); }
+  function warnKey(kind, s, data) { return kind + '|' + s.id + '|' + String(data === undefined ? '' : data); }
+  /** Saves the list, keeping only warnings that still exist (the rest would never show again). */
+  function saveIgnored(map) {
+    var live = {};
+    rawProblems().forEach(function (g) { g.rows.forEach(function (r) { live[r.key] = 1; }); });
+    rawVisas().forEach(function (x) { live[x.key] = 1; });
+    var clean = {};
+    Object.keys(map).forEach(function (k) { if (live[k]) clean[k] = map[k]; });
+    localStorage.setItem(IGNORE_KEY, JSON.stringify(clean));
+  }
+
+  /** Everything that looks wrong, in groups: [{id, title, why, rows: [{s, text, key}]}] */
+  function rawProblems() {
     var list = current(), groups = [];
     function group(id, title, why, rows) { if (rows.length) groups.push({ id: id, title: title, why: why, rows: rows }); }
 
@@ -93,43 +115,59 @@
     list.forEach(function (s) { var k = numberOf(s.empNo); if (k) (byNo[k] = byNo[k] || []).push(s); });
     group('dup', 'Same employee number', 'The Duty Board and the timesheet find people by their number, so each number must belong to one person.',
       Object.keys(byNo).filter(function (k) { return byNo[k].length > 1; }).reduce(function (rows, k) {
-        return rows.concat(byNo[k].map(function (s) { return { s: s, text: 'No. ' + s.empNo + ' — also ' + byNo[k].filter(function (x) { return x !== s; }).map(function (x) { return x.name; }).join(', ') }; }));
+        return rows.concat(byNo[k].map(function (s) {
+          var others = byNo[k].filter(function (x) { return x !== s; });
+          return { s: s, text: 'No. ' + s.empNo + ' — also ' + others.map(function (x) { return x.name; }).join(', '), key: warnKey('dup', s, k + '/' + others.map(function (x) { return x.id; }).sort().join(',')) };
+        }));
       }, []));
     group('noNo', 'No employee number', 'Without it, the Duty Board and the timesheet cannot find the person.',
-      list.filter(function (s) { return !String(s.empNo || '').trim(); }).map(function (s) { return { s: s, text: '' }; }));
+      list.filter(function (s) { return !String(s.empNo || '').trim(); }).map(function (s) { return { s: s, text: '', key: warnKey('noNo', s) }; }));
 
     var byNm = {};
     list.forEach(function (s) { var k = tsNorm(s.name); if (k) (byNm[k] = byNm[k] || []).push(s); });
     group('dupName', 'Same name twice', 'Maybe the same person entered twice. If they are two people, nothing needs to change.',
       Object.keys(byNm).filter(function (k) { return byNm[k].length > 1; }).reduce(function (rows, k) {
-        return rows.concat(byNm[k].map(function (s) { return { s: s, text: 'No. ' + (s.empNo || '—') }; }));
+        return rows.concat(byNm[k].map(function (s) {
+          return { s: s, text: 'No. ' + (s.empNo || '—'), key: warnKey('dupName', s, k + '/' + byNm[k].map(function (x) { return x.id; }).sort().join(',')) };
+        }));
       }, []));
 
     group('noJoin', 'No joining date', 'The timesheet and the vacation due date need it.',
-      list.filter(function (s) { return !isDate(s.joiningDate); }).map(function (s) { return { s: s, text: '' }; }));
+      list.filter(function (s) { return !isDate(s.joiningDate); }).map(function (s) { return { s: s, text: '', key: warnKey('noJoin', s) }; }));
     group('noDept', 'Department not in the list', 'The department is empty or was removed in Settings.',
-      list.filter(function (s) { return !s.dept || DEPTS.indexOf(s.dept) < 0; }).map(function (s) { return { s: s, text: s.dept ? '"' + s.dept + '"' : 'empty' }; }));
-    group('noPos', 'No position', '', list.filter(function (s) { return !String(s.position || '').trim(); }).map(function (s) { return { s: s, text: '' }; }));
+      list.filter(function (s) { return !s.dept || DEPTS.indexOf(s.dept) < 0; }).map(function (s) { return { s: s, text: s.dept ? '"' + s.dept + '"' : 'empty', key: warnKey('noDept', s, s.dept) }; }));
+    group('noPos', 'No position', '', list.filter(function (s) { return !String(s.position || '').trim(); }).map(function (s) { return { s: s, text: '', key: warnKey('noPos', s) }; }));
     group('dates', 'Dates in the wrong order', 'One of these dates was probably typed wrong.',
       list.reduce(function (rows, s) {
-        if (isDate(s.vacationStart) && isDate(s.vacationEnd) && s.vacationEnd < s.vacationStart) rows.push({ s: s, text: 'Leave ends ' + day(s.vacationEnd) + ', before it starts ' + day(s.vacationStart) });
-        if (isDate(s.joiningDate) && isDate(s.lastWorkDay) && s.lastWorkDay < s.joiningDate) rows.push({ s: s, text: 'Last working day ' + day(s.lastWorkDay) + ', before joining ' + day(s.joiningDate) });
-        if (isDate(s.joiningDate) && s.joiningDate > addDays(today(), 366)) rows.push({ s: s, text: 'Joins on ' + day(s.joiningDate) + ', more than a year from now' });
+        if (isDate(s.vacationStart) && isDate(s.vacationEnd) && s.vacationEnd < s.vacationStart) rows.push({ s: s, text: 'Leave ends ' + day(s.vacationEnd) + ', before it starts ' + day(s.vacationStart), key: warnKey('leaveDates', s, s.vacationStart + '/' + s.vacationEnd) });
+        if (isDate(s.joiningDate) && isDate(s.lastWorkDay) && s.lastWorkDay < s.joiningDate) rows.push({ s: s, text: 'Last working day ' + day(s.lastWorkDay) + ', before joining ' + day(s.joiningDate), key: warnKey('lastDay', s, s.joiningDate + '/' + s.lastWorkDay) });
+        if (isDate(s.joiningDate) && s.joiningDate > addDays(today(), 366)) rows.push({ s: s, text: 'Joins on ' + day(s.joiningDate) + ', more than a year from now', key: warnKey('farJoin', s, s.joiningDate) });
         return rows;
       }, []));
     return groups;
   }
+  /** The warnings still to look at (not marked "Not important"). */
+  function problems() {
+    return rawProblems().map(function (g) {
+      return Object.assign({}, g, { rows: g.rows.filter(function (r) { return !isIgnored(r.key); }) });
+    }).filter(function (g) { return g.rows.length; });
+  }
   function problemCount() { return problems().reduce(function (n, g) { return n + g.rows.length; }, 0); }
 
   // ================================================================== 3. visa expiry
-  function visaGroups() {
-    var t = today(), g = { expired: [], soon: [], later: [], none: 0 };
-    current().forEach(function (s) {
-      if (!isDate(s.visaExpiry)) { g.none++; return; }
-      var d = daysBetween(t, s.visaExpiry);
-      if (d < 0) g.expired.push({ s: s, d: d });
-      else if (d <= VISA_SOON) g.soon.push({ s: s, d: d });
-      else if (d <= VISA_LATER) g.later.push({ s: s, d: d });
+  /** Every visa expired or within VISA_LATER days: [{s, d, key}] */
+  function rawVisas() {
+    var t = today();
+    return current().filter(function (s) { return isDate(s.visaExpiry); }).map(function (s) {
+      return { s: s, d: daysBetween(t, s.visaExpiry), key: warnKey('visa', s, s.visaExpiry) };
+    }).filter(function (x) { return x.d <= VISA_LATER; });
+  }
+  /** all: also the ones marked "Not important" (the Excel list is the full report). */
+  function visaGroups(all) {
+    var g = { expired: [], soon: [], later: [], none: current().filter(function (s) { return !isDate(s.visaExpiry); }).length };
+    rawVisas().forEach(function (x) {
+      if (!all && isIgnored(x.key)) return;
+      g[x.d < 0 ? 'expired' : x.d <= VISA_SOON ? 'soon' : 'later'].push(x);
     });
     ['expired', 'soon', 'later'].forEach(function (k) { g[k].sort(function (a, b) { return a.d - b.d; }); });
     return g;
@@ -137,7 +175,7 @@
   function visaText(d) { return d < 0 ? 'expired ' + (-d) + (d === -1 ? ' day' : ' days') + ' ago' : d === 0 ? 'expires today' : 'in ' + d + (d === 1 ? ' day' : ' days'); }
 
   function exportVisas() {
-    var g = visaGroups(), rows = [].concat(
+    var g = visaGroups(true), rows = [].concat(
       g.expired.map(function (x) { return [x, 'Expired', 'F5B7B1', '922B21']; }),
       g.soon.map(function (x) { return [x, 'Within ' + VISA_SOON + ' days', 'FDEBD0', '935116']; }),
       g.later.map(function (x) { return [x, 'Within ' + VISA_LATER + ' days', 'FEF9E7', '7D6608']; }));
@@ -540,9 +578,44 @@
   addPage('week', '📅 This Week', 'timesheet');
   addPage('checks', '🔔 Checks', 'timesheet');
 
-  function personRow(s, text, cls) {
-    return '<button type="button" class="mpx-row' + (cls ? ' ' + cls : '') + '" data-person="' + esc(s.id) + '"><span><b>' + esc(s.name) + '</b><small>' + esc(who(s)) + '</small></span>' +
+  /** One person; with a warning key, Admins and Operators may mark it "Not important". */
+  function personRow(s, text, cls, key, title) {
+    var row = '<button type="button" class="mpx-row' + (cls ? ' ' + cls : '') + '" data-person="' + esc(s.id) + '"><span><b>' + esc(s.name) + '</b><small>' + esc(who(s)) + '</small></span>' +
       '<em>' + esc(text || '') + '</em></button>';
+    if (!key || !canEdit()) return row;
+    return '<div class="mpx-line">' + row + '<button type="button" class="btn btn-white btn-sm mpx-hide" data-hide="' + esc(key) + '" data-title="' + esc(title || '') + '" data-name="' + esc(s.name) +
+      '" title="Not important: hide this warning for everyone. It comes back if the data changes.">Not important</button></div>';
+  }
+
+  // ---- "Not important" and "Show again"
+  function hideWarning(key, title, name) {
+    if (!canEdit()) return;
+    var me = App.user() || {}, map = ignored();
+    map[key] = { by: me.name || me.username || '', at: new Date().toISOString(), title: title, name: name };
+    saveIgnored(map);
+    updateStats();
+    toast('Hidden: ' + name + ' — ' + title + '. It is listed under "Hidden" at the bottom of Checks.', 'success');
+  }
+  function showWarning(key) {
+    if (!canEdit()) return;
+    var map = ignored();
+    delete map[key];
+    saveIgnored(map);
+    updateStats();
+    toast('The warning is shown again.', 'success');
+  }
+  document.addEventListener('click', function (e) {
+    var h = e.target.closest && e.target.closest('[data-hide], [data-unhide]');
+    if (!h) return;
+    if (h.dataset.hide) hideWarning(h.dataset.hide, h.dataset.title, h.dataset.name);
+    else showWarning(h.dataset.unhide);
+  });
+  /** The warnings marked "Not important" that still exist. */
+  function hiddenWarnings() {
+    var map = ignored(), out = [];
+    rawProblems().forEach(function (g) { g.rows.forEach(function (r) { if (map[r.key]) out.push({ s: r.s, title: g.title, text: r.text, key: r.key, by: map[r.key] }); }); });
+    rawVisas().forEach(function (x) { if (map[x.key]) out.push({ s: x.s, title: 'Visa', text: day(x.s.visaExpiry) + ' — ' + visaText(x.d), key: x.key, by: map[x.key] }); });
+    return out.sort(function (a, b) { return byName(a.s, b.s); });
   }
   function card(title, count, why, body, tone, id) {
     return '<section class="mpx-card' + (tone ? ' mpx-' + tone : '') + '"' + (id ? ' id="' + id + '"' : '') + '><h3>' + title + (count === null ? '' : ' <span>' + count + '</span>') + '</h3>' +
@@ -573,7 +646,7 @@
     var leaving = list.filter(function (s) { return inMovement(s) && inWeek(s.lastWorkDay || s.checkOutDate); })
       .map(function (s) { return personRow(s, (s.movementType || 'Leaving') + ' — last day ' + day(s.lastWorkDay || s.checkOutDate)); });
     var joining = list.filter(function (s) { return inWeek(s.joiningDate); }).map(function (s) { return personRow(s, 'joins ' + day(s.joiningDate)); });
-    var visas = list.filter(function (s) { return isDate(s.visaExpiry) && s.visaExpiry <= end; })
+    var visas = list.filter(function (s) { return isDate(s.visaExpiry) && s.visaExpiry <= end && !isIgnored(warnKey('visa', s, s.visaExpiry)); })
       .sort(function (a, b) { return a.visaExpiry < b.visaExpiry ? -1 : 1; })
       .map(function (s) { return personRow(s, 'visa ' + visaText(daysBetween(t, s.visaExpiry)), s.visaExpiry < t ? 'mpx-bad' : ''); });
 
@@ -601,8 +674,13 @@
 
   // ---- Checks: visa expiry and data to check
   function renderChecks() {
-    var out = $('mpx-checks'), v = visaGroups(), groups = problems();
-    var visaRows = function (list) { return list.map(function (x) { return personRow(x.s, day(x.s.visaExpiry) + ' — ' + visaText(x.d), x.d < 0 ? 'mpx-bad' : ''); }).join('') || '<p class="mpx-none">Nobody.</p>'; };
+    var out = $('mpx-checks'), v = visaGroups(), groups = problems(), hidden = hiddenWarnings(), edit = canEdit();
+    var visaRows = function (list) { return list.map(function (x) { return personRow(x.s, day(x.s.visaExpiry) + ' — ' + visaText(x.d), x.d < 0 ? 'mpx-bad' : '', x.key, 'Visa'); }).join('') || '<p class="mpx-none">Nobody.</p>'; };
+    var hiddenRows = hidden.map(function (h) {
+      var when = h.by && h.by.at ? day(String(h.by.at).slice(0, 10)) : '';
+      return '<div class="mpx-line">' + personRow(h.s, h.title + (h.text ? ': ' + h.text : '') + (h.by && h.by.by ? ' — hidden by ' + h.by.by + (when ? ' on ' + when : '') : '')) +
+        (edit ? '<button type="button" class="btn btn-white btn-sm mpx-hide" data-unhide="' + esc(h.key) + '">Show again</button>' : '') + '</div>';
+    }).join('');
     out.innerHTML = '<div class="mpx-head"><div><h2>Checks</h2><p>People on the list now. Click a person to open their profile and correct it.</p></div>' +
       '<button type="button" class="btn btn-blue" id="mpxVisaXls">⬇ Visa list (Excel)</button></div>' +
       '<h3 class="mpx-sub" id="mpxVisa">🛂 Visa expiry</h3><div class="mpx-grid">' +
@@ -612,8 +690,10 @@
       '</div>' + (v.none ? '<p class="mpx-why">No visa expiry date: ' + people(v.none) + '.</p>' : '') +
       '<h3 class="mpx-sub" id="mpxData">🧹 Data to check</h3>' +
       (groups.length ? '<div class="mpx-grid">' + groups.map(function (g) {
-        return card(esc(g.title), g.rows.length, esc(g.why), g.rows.map(function (r) { return personRow(r.s, r.text); }).join(''), g.id === 'dup' || g.id === 'dates' ? 'red' : 'amber');
-      }).join('') + '</div>' : '<p class="mpx-ok">✓ Nothing to check.</p>');
+        return card(esc(g.title), g.rows.length, esc(g.why), g.rows.map(function (r) { return personRow(r.s, r.text, '', r.key, g.title); }).join(''), g.id === 'dup' || g.id === 'dates' ? 'red' : 'amber');
+      }).join('') + '</div>' : '<p class="mpx-ok">✓ Nothing to check.</p>') +
+      (hidden.length ? '<details class="mpx-hidden"><summary>Hidden — marked "Not important" (' + hidden.length + ')</summary>' +
+        '<p class="mpx-why">Hidden for everyone. A warning comes back by itself if the data it is about changes.</p>' + hiddenRows + '</details>' : '');
     $('mpxVisaXls').onclick = exportVisas;
   }
 
