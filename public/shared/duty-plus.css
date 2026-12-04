@@ -1,0 +1,120 @@
+/* Duty Board - the portal's additions (see duty-plus.js). Uses the app's own colours. */
+
+/* day bar */
+.gd-daybar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.gd-daybar button{padding:6px 10px}
+.gd-daybar input[type=date]{background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--text);font-size:12.5px;padding:5px 8px;font-family:inherit}
+.gd-daybar input[type=date]:disabled{opacity:.45}
+.gd-std.on{background:var(--signal);color:#20180a;border-color:transparent}
+.gd-info{font-size:12px;color:var(--muted);margin-left:4px}
+.gd-info a{color:#B26A00;font-weight:700}
+
+/* timeline */
+/* the row buttons float over the hours when the row is pointed at, so they never squeeze the name */
+.namecell .rowbtns{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:#FBFCFE;padding:2px;border-radius:8px;box-shadow:0 0 0 1px var(--line);pointer-events:none}
+.lane:hover .namecell .rowbtns{pointer-events:auto}
+.gd-sub{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;white-space:nowrap;line-height:1.2}
+.gd-pos{font-size:9.5px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.gd-tag{flex:0 0 auto;font-size:9px;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:9px;border:1px solid transparent;line-height:1.4;font-family:inherit;cursor:default}
+button.gd-tag{cursor:pointer}
+button.gd-tag:hover{filter:brightness(.95)}
+.gd-OFF{background:#FFE1AE;color:#8A5300}
+.gd-LV{background:#FFE0EA;color:#B83A63}
+.gd-LEFT{background:#E5E7EB;color:#374151}
+.gd-HALF{background:#FFF3D2;color:#B98A1E}
+.gd-changed{background:#E0EAFF;color:#1D4ED8;border-color:#C7D7FE}
+.gd-w-red{background:#FDE2E2;color:#B91C1C;border-color:#F8B4B4}
+.gd-w-amber{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
+.gd-nolink{background:transparent;color:var(--muted2);border-color:var(--line);font-weight:600}
+.gd-cover{background:#16A34A;color:#fff}
+.lane.gd-away .track{background:repeating-linear-gradient(45deg,#F6F7F9,#F6F7F9 8px,#EEF1F5 8px,#EEF1F5 16px)!important}
+.lane.gd-away .namecell .nm{color:var(--muted)}
+.blk.gd-ghost{background:transparent!important;color:#9AA6B4!important;border:1.5px dashed #C9D1DC;box-shadow:none;pointer-events:none}
+.blk.gd-ghost.gd-covered{border-color:#86D3A3;color:#15803D!important}
+.gd-awaylbl{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:7px;padding:2px 8px;pointer-events:none;z-index:2}
+.blk.gd-clash{box-shadow:0 0 0 2px #DC2626,0 1px 2px rgba(0,0,0,.14)}
+.gd-edit .blk:not(.gd-ghost){touch-action:none}
+.gd-edit .blk:not(.gd-ghost)::before,.gd-edit .blk:not(.gd-ghost)::after{content:"";position:absolute;top:0;bottom:0;width:6px;cursor:ew-resize}
+.gd-edit .blk:not(.gd-ghost)::before{left:0}
+.gd-edit .blk:not(.gd-ghost)::after{right:0}
+.blk.gd-dragging{opacity:.85;z-index:30;transition:none;cursor:grabbing}
+.lane.gd-droplane .track{background:#FFF6DE!important}
+.stat.gd-statlink{cursor:pointer}
+.stat.gd-statlink:hover span{text-decoration:underline}
+.stat.gd-hot b{color:#B91C1C}
+
+/* duty window */
+.gd-scopeopts{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.gd-scopeopts label{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text);margin:0;cursor:pointer}
+.gd-scopenote{font-size:11.5px;color:var(--muted);margin-top:4px}
+.gd-mwarn:empty{display:none}
+.gd-w{font-size:12px;padding:5px 8px;border-radius:7px;margin-top:5px;border:1px solid transparent}
+
+/* windows */
+.modal.gd-wide{width:min(720px,100%)}
+.gd-wlist{max-height:60vh;overflow:auto}
+.gd-wrow{padding:8px 0;border-bottom:1px solid var(--line)}
+.gd-picklist{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px}
+.gd-pick{display:block;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+.gd-pick:hover{background:var(--panel2)}
+.gd-pick small{display:block;color:var(--muted);font-size:11px;margin:3px 0 0 24px}
+.gd-pick.gd-dis{opacity:.55;cursor:default}
+.gd-pick i{color:var(--muted);font-size:11px}
+.gd-emp{font-size:11px;color:var(--muted)}
+.gd-warnc{color:#B91C1C}
+.gd-pickbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.gd-pickbar .in{flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;font-family:inherit;color:var(--text)}
+.gd-chip{display:inline-block;padding:1px 7px;border-radius:5px;font-size:10.5px;font-weight:700;margin:1px 0;white-space:nowrap}
+.gd-need{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.gd-needhd{margin-bottom:6px}
+.gd-ok{color:#15803D;font-size:12px;font-weight:700}
+.gd-cand{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px;border-top:1px solid var(--line)}
+.gd-cand small{display:block;color:var(--muted);font-size:11px}
+.gd-cand button{flex:0 0 auto;padding:6px 14px}
+.gd-rule{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gd-rule label{text-transform:none!important;letter-spacing:0!important;font-size:13px!important;color:var(--text)!important;margin:0!important}
+.gd-rule label small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.gd-rule .in{width:90px;flex:0 0 90px;text-align:center}
+.gd-mpbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 10px;font-size:12px;color:var(--muted)}
+.gd-mpbtns{display:flex;gap:6px;flex-wrap:wrap}
+.staffrow .sidx.gd-linked{color:#fff;background:#16A34A;border-radius:50%;width:20px;height:20px;line-height:20px;font-weight:700}
+
+/* off days from Manpower */
+.offcell.gd-mp{background-image:linear-gradient(135deg,transparent 0 78%,rgba(255,255,255,.75) 78%)}
+.offcell.gd-mpleft{background:#E5E7EB;color:#6B7280}
+
+/* areas */
+.gd-awaycard .zonehead{background:#E5E7EB;color:#374151}
+
+/* week view */
+.gd-weekwrap{flex:1;overflow:auto;padding:18px}
+.gd-weekbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 2px 12px;font-size:15px}
+.gd-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+.gd-k{font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid transparent}
+.gd-weekscroll{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.gd-week{border-collapse:separate;border-spacing:0;width:100%;min-width:900px;font-size:12px}
+.gd-week th,.gd-week td{border-bottom:1px solid var(--line);border-right:1px solid #EEF1F5;padding:6px 7px;vertical-align:top;text-align:left}
+.gd-week thead th{position:sticky;top:0;background:#EEF2F7;z-index:3;font-size:11px;letter-spacing:.04em;color:var(--muted);cursor:pointer;white-space:nowrap}
+.gd-week thead th.gd-today{color:#B26A00}
+.gd-week thead th.gd-sel{box-shadow:inset 0 -3px 0 var(--signal)}
+.gd-week .gd-wname{position:sticky;left:0;background:#FBFCFE;z-index:2;min-width:170px;max-width:220px}
+.gd-week thead .gd-wname{z-index:4}
+.gd-week .gd-wname small{display:block;color:var(--muted2);font-size:10px;font-weight:400}
+.gd-cell{cursor:pointer;min-width:118px}
+.gd-cell:hover{outline:2px solid var(--signal);outline-offset:-2px}
+.gd-cell.gd-changed{box-shadow:inset 3px 0 0 #3B82F6}
+.gd-cell.gd-w-red{background:#FEF2F2}
+.gd-cell.gd-w-amber{background:#FFFBEB}
+.gd-cell.gd-OFF{background:#FFF1D6}
+.gd-cell.gd-LV{background:#FFEDF2}
+.gd-cell.gd-LEFT{background:#F3F4F6}
+.gd-cell .gd-offlbl{font-weight:800;font-size:11px;color:var(--muted)}
+.gd-cell .gd-hrs{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#B26A00;font-weight:700;margin-top:2px}
+.gd-none{color:var(--muted2)}
+.gd-wtot{font-family:"JetBrains Mono",monospace;font-weight:700;white-space:nowrap}
+.gd-wtot.gd-over{color:#B91C1C;background:#FEF2F2}
+.gd-week tfoot td{background:#F7F9FC;font-size:11px;color:var(--muted);white-space:nowrap}
+.gd-week tfoot td.gd-gap{color:#B91C1C;font-weight:700}
+
+@media print{.gd-daybar,.gd-weekwrap{display:none!important}}
+@media (max-width:760px){.gd-info{display:block;width:100%;margin:2px 0 0}}

@@ -12,6 +12,7 @@ const Dining = require('../domain/dining');
 const Leave = require('../domain/leave');
 const Entries = require('../domain/camp-entries');
 const Petty = require('../domain/petty-cash');
+const { MOVEMENTS } = require('../domain/manpower-people');
 const { dayState } = require('../domain/apps/costing');
 
 const ATTENTION = { 'login-failed': 'failedLogins', 'login-disabled': 'failedLogins', 'change-denied': 'blockedChanges', 'change-conflict': 'conflicts' };
@@ -120,9 +121,6 @@ function entryNumbers(doc, name) {
     lastAt: u.last ? u.last.at : null, lastBy: u.last ? u.last.by || '' : null,
   };
 }
-
-/** Leaving the company (the Manpower app's MV_STATS). */
-const MOVEMENTS = new Set(['Resigned', 'Terminated', 'Transferred', 'Other Location', 'Visa Issue']);
 
 /**
  * Manpower, counted exactly like the app's own "Main List" (updateStats / countsInMain):

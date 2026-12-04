@@ -126,4 +126,5 @@ module.exports = defineApp({
   checkPermission,
   prepareOps,
   importDocument,
+  staffOf,
 });

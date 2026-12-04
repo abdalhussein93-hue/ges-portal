@@ -31,6 +31,7 @@ function createApp(deps) {
   require('./routes/apps').register(router, shared);
   require('./routes/admin').register(router, shared);
   require('./routes/dining').register(router, shared);
+  require('./routes/duty').register(router, shared);
 
   function makeContext(req, res, url) {
     const https = isHttps(req, config.trustProxy);

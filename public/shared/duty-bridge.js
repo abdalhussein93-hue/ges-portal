@@ -50,9 +50,15 @@
 
   // Only Admins add, delete or replace departments (the server enforces it as well).
   // The built page asks GESDuty.canManageDepts() before loading a backup file.
-  var isAdmin = false;
-  window.GESDuty = { canManageDepts: function () { return isAdmin; } };
+  // duty-plus.js waits for GESDuty.ready and asks canEdit() before offering changes.
+  var isAdmin = false, role = null;
+  window.GESDuty = {
+    ready: engine.ready,
+    canManageDepts: function () { return isAdmin; },
+    canEdit: function () { return role === 'admin' || role === 'operator'; }
+  };
   engine.ready.then(function (r) {
+    role = r.role;
     isAdmin = r.role === 'admin';
     if (isAdmin) return;
     var css = document.createElement('style');
