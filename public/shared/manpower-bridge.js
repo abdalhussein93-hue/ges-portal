@@ -42,7 +42,7 @@
     };
     window.tsDbGet = function () {
       return fetch(Portal.withCamp('/api/apps/manpower/files/workbook'), { credentials: 'same-origin' }).then(function (r) {
-        if (r.status === 404) return null;
+        if (r.status === 404 || r.status === 403) return null; // none yet, or a Viewer (the timesheet holds pay)
         if (!r.ok) throw new Error('Could not load the timesheet file (' + r.status + ')');
         return r.arrayBuffer().then(function (buf) {
           return {
@@ -97,8 +97,12 @@
     getDataPath: function () { return Promise.resolve({ dataFile: 'Saved on the portal server', backupDir: 'Kept on the portal server' }); }
   };
 
+  /** Admins and Operators see pay and change data; Viewers only look. */
+  function canEdit() { var r = engine.state.role; return r === 'admin' || r === 'operator'; }
+
   window.GESApp = {
     isAppAdmin: engine.isAppAdmin, verifyOwnPassword: engine.verifyOwnPassword,
-    user: function () { return engine.state.me; }
+    user: function () { return engine.state.me; },
+    ready: engine.ready, canEdit: canEdit, seesPay: canEdit
   };
 })();

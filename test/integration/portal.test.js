@@ -232,14 +232,16 @@ describe('GES Operations Portal (PostgreSQL)', () => {
     assert.equal(after.find(s => s.id === 1).dept, 'Kitchen');
   });
 
-  it('manpower: the timesheet workbook is stored on the server for everyone', async () => {
+  it('manpower: the timesheet workbook is stored on the server; it holds pay, so a Viewer cannot open it', async () => {
     const bytes = Buffer.from([0x50, 0x4b, 3, 4, 1, 2, 3, 250, 251, 252]);
     const put = await P.request('PUT', '/api/apps/manpower/files/workbook?fileName=Timesheet%20Nov.xlsx&saved=2026-11-15', { cookie: admin, raw: bytes, headers: { 'Content-Type': 'application/octet-stream' } });
     assert.equal(put.status, 200, put.text);
-    const get = await P.request('GET', '/api/apps/manpower/files/workbook', { cookie: oper });
+    const get = await P.request('GET', '/api/apps/manpower/files/workbook', { cookie: admin });
     assert.equal(get.status, 200);
     assert.deepEqual(get.buffer, bytes);
     assert.equal(decodeURIComponent(get.headers.get('x-file-name')), 'Timesheet Nov.xlsx');
+    // op.one is a Viewer of Manpower
+    assert.equal((await P.request('GET', '/api/apps/manpower/files/workbook', { cookie: oper })).status, 403);
     const denied = await P.request('PUT', '/api/apps/manpower/files/workbook', { cookie: oper, raw: bytes, headers: { 'Content-Type': 'application/octet-stream' } });
     assert.equal(denied.status, 403);
     assert.equal((await P.request('GET', '/api/apps/manpower/files/other', { cookie: admin })).status, 404);

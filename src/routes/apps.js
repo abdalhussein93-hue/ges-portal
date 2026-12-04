@@ -136,8 +136,10 @@ function register(router, { apps, documents, files, live, audit, config, camps }
   });
 
   router.get('/api/apps/:app/files/:name', async ctx => {
-    const { app, key } = appAccess(ctx, apps);
-    if (!app.files[ctx.params.name]) throw new UserError('Unknown file.', 404);
+    const { app, role, key } = appAccess(ctx, apps);
+    const spec = app.files[ctx.params.name];
+    if (!spec) throw new UserError('Unknown file.', 404);
+    if (spec.readRole && !atLeast(role, spec.readRole)) throw new UserError('Your role in this app cannot open this file.', 403);
     const file = await files.get(key, ctx.params.name);
     if (!file) throw new UserError('No file has been saved yet.', 404);
     ctx.send(200, file.content, 'application/octet-stream', {

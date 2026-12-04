@@ -1,0 +1,60 @@
+/* GES Manpower: Checks, This Week, vacation clash, leave rule and change many (see manpower-plus.js). */
+
+/* pages */
+.mpx-page{padding:18px}
+.mpx-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.mpx-head h2{margin:0;font-size:20px;color:#1a3c5e}
+.mpx-head p{margin:3px 0 0;font-size:13px;color:#5b6b7c}
+.mpx-filter{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#1a3c5e}
+.mpx-filter select{min-height:36px;border:1px solid #b8c6d4;border-radius:8px;padding:5px 9px;font:inherit;font-weight:600;background:#fff}
+.mpx-sub{margin:20px 0 10px;font-size:15px;color:#1a3c5e}
+.mpx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-items:start}
+.mpx-card{background:#fff;border:1px solid #dde5ee;border-radius:14px;padding:14px 16px 8px;box-shadow:0 1px 2px rgba(16,40,70,.05)}
+.mpx-card h3{margin:0 0 6px;font-size:14px;color:#1a3c5e;display:flex;align-items:center;gap:8px}
+.mpx-card h3 span{background:#e8eef5;color:#1a3c5e;border-radius:999px;font-size:12px;padding:1px 9px}
+.mpx-card.mpx-red{border-color:#f3b4ae}
+.mpx-card.mpx-red h3 span{background:#b3261e;color:#fff}
+.mpx-card.mpx-amber{border-color:#f5d38a}
+.mpx-card.mpx-amber h3 span{background:#b45309;color:#fff}
+.mpx-why{margin:0 0 6px;font-size:12px;color:#5b6b7c}
+.mpx-none{margin:4px 0 10px;font-size:12.5px;color:#9aa8b6}
+.mpx-ok{font-size:13.5px;font-weight:700;color:#1e7e34}
+.mpx-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:9px 2px;border:0;border-top:1px solid #edf1f5;background:none;text-align:left;font:inherit;cursor:pointer}
+.mpx-row:hover{background:#f6f9fc}
+.mpx-row.mpx-static{cursor:default}
+.mpx-row.mpx-static:hover{background:none}
+.mpx-row span{min-width:0}
+.mpx-row b{display:block;font-size:13px;color:#1a3c5e;overflow-wrap:anywhere}
+.mpx-row small{display:block;font-size:11.5px;color:#6b7a89}
+.mpx-row em{font-style:normal;font-size:12px;color:#33475b;text-align:right;flex:0 1 50%}
+.mpx-row.mpx-bad em{color:#b3261e;font-weight:700}
+.mpx-row.mpx-warnrow em{color:#92400e;font-weight:600}
+.stat-item.mpx-stat{border-left:1px solid rgba(255,255,255,.22);margin-left:5px;padding-left:12px}
+
+/* staff window and booking */
+.mpx-hint{display:block;margin-top:4px;font-size:11.5px;color:#6b7a89;font-weight:400;text-transform:none;letter-spacing:0}
+.mpx-warn{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fff7e6;border:1px solid #f5c26b;color:#7a4a00;font-size:12.5px;font-weight:600}
+
+/* settings: most away per department */
+.mpx-lim{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#5b6b7c;white-space:nowrap;margin:0 4px}
+.mpx-lim input{width:58px;min-height:32px;border:1px solid #b8c6d4;border-radius:7px;padding:4px 6px;font:inherit;font-size:13px;text-align:center}
+.mpx-lim input:disabled{background:#f2f4f7}
+
+/* change many people at once */
+#mpxSelBtn.active{background:#1a3c5e;color:#fff}
+.mpx-tick,.mpx-tick-all{width:18px;height:18px;cursor:pointer;accent-color:#1a3c5e}
+tr.mpx-chosen td{background:#e6f0fb!important}
+#mpxBulk{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  max-width:calc(100vw - 24px);padding:10px 14px;border-radius:14px;background:#1a3c5e;color:#fff;box-shadow:0 10px 30px rgba(10,30,60,.35)}
+#mpxBulk b{font-size:13px;white-space:nowrap}
+.mpx-bulk-btns,.mpx-bulk-end{display:flex;gap:6px;flex-wrap:wrap}
+#mpxBulk .btn:disabled{opacity:.45;cursor:default}
+#mpxModal select,#mpxModal textarea{width:100%}
+
+@media (max-width:700px){
+  .mpx-grid{grid-template-columns:1fr}
+  .mpx-row{flex-direction:column;align-items:flex-start;gap:3px}
+  .mpx-row em{text-align:left}
+  #mpxBulk{left:12px;right:12px;transform:none;bottom:10px}
+}
+@media print{#mpxBulk{display:none!important}}

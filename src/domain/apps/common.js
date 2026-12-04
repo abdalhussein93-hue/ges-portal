@@ -8,7 +8,7 @@
  *   roles                                   {role: name shown}, the roles people can have in this app
  *   textMode                                'strict' | 'markup' (see text.js)
  *   seedFile                                optional starting data file name in seed/
- *   files                                   files the app may store: {name: {maxBytes, writeRole}}
+ *   files                                   files the app may store: {name: {maxBytes, writeRole, readRole?}}
  *   isRootKey(key)                          is this a valid top-level section of the document?
  *   checkPermission(role, op, {doc, user})  null if allowed, else a message for the user
  *   prepareOps(role, user, ops, doc)        optional: adjust ops before saving -> {ops, changed, added}

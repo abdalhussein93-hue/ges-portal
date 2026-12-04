@@ -6,6 +6,10 @@
  *
  * Operators change everything, except that only an Admin confirms that someone left for
  * vacation (see ../leave.js).
+ *
+ * Pay is seen only by Admins and Operators: a Viewer never receives the salary of a staff
+ * record, the salaries read from the timesheet (gesSalary), the timesheet's own edits with
+ * pay (gesTimesheet) or the timesheet workbook.
  */
 const { defineApp, editorsMayChangeAll, UserError } = require('./common');
 const KV = require('../kv');
@@ -94,6 +98,67 @@ function prepareOps(role, user, ops) {
   return { ops: out, changed };
 }
 
+// ------------------------------------------------------------------ pay: Admins and Operators only
+const PAY_KEYS = new Set(['gesSalary', 'gesTimesheet']);
+const PAY_FIELD = 'salary';
+const seesPay = role => role === 'admin' || role === 'operator';
+
+function withoutPay(record) {
+  if (!isObj(record) || !(PAY_FIELD in record)) return record;
+  const out = Object.assign({}, record);
+  delete out[PAY_FIELD];
+  return out;
+}
+const listWithoutPay = list => (Array.isArray(list) ? list.map(withoutPay) : list);
+/** The staff list as stored: {j: [...]} or {s: "[...]"} (text that is not a list is not sent). */
+function entryWithoutPay(entry) {
+  if (!isObj(entry)) return entry;
+  if ('j' in entry) return Object.assign({}, entry, { j: listWithoutPay(entry.j) });
+  return Object.assign({}, entry, { s: textWithoutPay(entry.s) });
+}
+function textWithoutPay(text) {
+  let list;
+  try { list = JSON.parse(text); } catch { return '[]'; }
+  return JSON.stringify(Array.isArray(list) ? list.map(withoutPay) : []);
+}
+function keysWithoutPay(keys) {
+  if (!isObj(keys)) return keys;
+  const out = {};
+  for (const k of Object.keys(keys)) {
+    if (PAY_KEYS.has(k)) continue;
+    out[k] = k === STAFF ? entryWithoutPay(keys[k]) : keys[k];
+  }
+  return out;
+}
+
+function filterDoc(doc, role) {
+  if (!doc || seesPay(role)) return doc;
+  return Object.assign({}, doc, { keys: keysWithoutPay(doc.keys) });
+}
+
+/** One change as a Viewer may see it, or null. Paths: ['keys', key, 'j'|'s', record, field, ...] */
+function opWithoutPay(op) {
+  const p = op.p;
+  if (p[0] !== 'keys') return op;
+  if (p.length === 1) return op.o === 's' ? Object.assign({}, op, { v: keysWithoutPay(op.v) }) : op;
+  if (PAY_KEYS.has(p[1])) return null;
+  if (p[1] !== STAFF || !('v' in op)) return op;
+  const at = v => Object.assign({}, op, { v });
+  switch (p.length) {
+    case 2: return at(entryWithoutPay(op.v));
+    case 3:
+      if (p[2] === 's') return at(typeof op.v === 'string' ? textWithoutPay(op.v) : op.v);
+      return at(op.o === 'ai' ? withoutPay(op.v) : listWithoutPay(op.v));
+    case 4: return at(withoutPay(op.v));
+    default: return p[4] === PAY_FIELD ? null : op;
+  }
+}
+
+function filterOps(ops, role) {
+  if (seesPay(role)) return ops;
+  return ops.map(opWithoutPay).filter(Boolean);
+}
+
 /** Accepts the desktop program's app_data.json: {app, saved, data: {key: text}} */
 function importDocument(file) {
   if (file && typeof file === 'object' && file.data && typeof file.data === 'object' && !Array.isArray(file.data)) {
@@ -120,11 +185,14 @@ module.exports = defineApp({
   textMode: 'markup',
   seedFile: 'manpower.json',
   files: {
-    workbook: { maxBytes: 40 * 1024 * 1024, writeRole: 'operator', label: 'Timesheet workbook (.xlsx)' },
+    // the timesheet holds everyone's pay
+    workbook: { maxBytes: 40 * 1024 * 1024, readRole: 'operator', writeRole: 'operator', label: 'Timesheet workbook (.xlsx)' },
   },
   isRootKey: k => k === 'keys',
   checkPermission,
   prepareOps,
+  filterDoc,
+  filterOps,
   importDocument,
   staffOf,
 });

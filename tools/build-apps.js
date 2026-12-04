@@ -110,8 +110,9 @@ function buildManpower(html, seed) {
   e.replaceOnce('timesheet message', 'Timesheet file loaded and remembered in this browser.', 'Timesheet file loaded and saved on the server for everyone.');
   e.insertBefore('portal scripts', '<script>',
     script('/patch.js') + script('/shared/kv.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/manpower-bridge.js') +
-    script('/shared/leave.js') + '<link rel="stylesheet" href="/shared/manpower.css">\n');
-  e.insertBefore('portal screens', '</body>', script('/shared/manpower.js'), { last: true }); // after the app's own functions
+    script('/shared/leave.js') + '<link rel="stylesheet" href="/shared/manpower.css">\n<link rel="stylesheet" href="/shared/manpower-plus.css">\n');
+  // after the app's own functions: checks, visas, vacation clash, leave rule, change many, This Week (manpower-plus.js)
+  e.insertBefore('portal screens', '</body>', script('/shared/manpower.js') + script('/shared/manpower-plus.js'), { last: true });
   e.mustNotContain('no written-in password', 'ABD@');
   return e.html;
 }
