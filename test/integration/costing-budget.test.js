@@ -68,5 +68,9 @@ describe('Daily Costing budget (PostgreSQL)', () => {
     assert.ok(days > 0 && bud > days);
     assert.match(r.text, /\/shared\/costing-budget\.css/);
     assert.equal((await P.request('GET', '/shared/costing-budget.js', { cookie: admin })).status, 200);
+    // and the safe price-file loader, after the Budget screen
+    assert.ok(r.text.indexOf('/shared/costing-prices.js') > bud);
+    assert.match(r.text, /\/shared\/costing-prices\.css/);
+    assert.equal((await P.request('GET', '/shared/costing-prices.js', { cookie: admin })).status, 200);
   });
 });

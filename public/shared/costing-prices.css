@@ -1,0 +1,25 @@
+/* Daily Costing: loading a price file (see costing-prices.js). */
+.modal.px-wide{max-width:1100px}
+.px-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.px-box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff}
+.px-box b{display:block;font-size:22px;font-family:var(--mono)}
+.px-box span{font-size:12px;color:var(--muted)}
+.px-box.good{border-color:var(--good);background:var(--good-soft)}
+.px-box.warn{border-color:#e0a23b;background:#fff7e6}
+.px-limit{font-size:13px;color:var(--ink);margin-bottom:12px}
+.px-limit .qty-in{width:64px;margin:0 4px}
+.px-h{font-weight:700;font-size:13.5px;margin:6px 0 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.px-scroll{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.px-table{width:100%}
+.px-table th{position:sticky;top:0;background:var(--card);z-index:1}
+.px-table td{vertical-align:top;padding:7px 8px;border-top:1px solid var(--line);font-size:12.5px}
+.px-table .px-pack{font-size:12px;max-width:260px}
+.px-lbl{display:inline-block;min-width:44px;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.px-table .px-choice{min-width:190px;padding:5px 8px;font-size:12.5px}
+.px-table .px-typed{width:90px;margin-top:5px}
+.px-muted{color:var(--muted);font-size:12px}
+.px-up{color:#c0392b;font-weight:700}
+.px-down{color:#2f8f6b;font-weight:700}
+.px-missing{margin-top:12px;font-size:12.5px}
+.px-missing summary{cursor:pointer;color:var(--muted);font-weight:600}
+.px-missing div{margin-top:6px;max-height:160px;overflow:auto;line-height:1.6}
