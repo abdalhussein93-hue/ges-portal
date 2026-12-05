@@ -76,5 +76,9 @@ describe('Daily Costing budget (PostgreSQL)', () => {
     assert.ok(r.text.indexOf('/shared/costing-price-impact.js') > r.text.indexOf('/shared/costing-prices.js'));
     assert.match(r.text, /\/shared\/costing-price-impact\.css/);
     assert.equal((await P.request('GET', '/shared/costing-price-impact.js', { cookie: admin })).status, 200);
+    // and the price-change history, last
+    assert.ok(r.text.indexOf('/shared/costing-price-history.js') > r.text.indexOf('/shared/costing-price-impact.js'));
+    assert.match(r.text, /\/shared\/costing-price-history\.css/);
+    assert.equal((await P.request('GET', '/shared/costing-price-history.js', { cookie: admin })).status, 200);
   });
 });

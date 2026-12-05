@@ -133,7 +133,8 @@ function buildCosting(html) {
     script('/shared/costing-days.js') + // Chef approval of each day + change requests (needs the app's functions below)
     script('/shared/costing-budget.js') + '<link rel="stylesheet" href="/shared/costing-budget.css">\n' + // the Budget page
     script('/shared/costing-prices.js') + '<link rel="stylesheet" href="/shared/costing-prices.css">\n' + // loading a price file safely
-    script('/shared/costing-price-impact.js') + '<link rel="stylesheet" href="/shared/costing-price-impact.css">\n'); // live cost impact on the Prices page
+    script('/shared/costing-price-impact.js') + '<link rel="stylesheet" href="/shared/costing-price-impact.css">\n' + // live cost impact on the Prices page
+    script('/shared/costing-price-history.js') + '<link rel="stylesheet" href="/shared/costing-price-history.css">\n'); // the price-change history
   for (const fn of ['dayCons', 'setDayCons', 'dayRecv', 'setDayRecv', 'drawDaily', 'viewDaily', 'render', 'ensureMonth', 'save', 'go', 'migrate']) {
     if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-days.js needs function ${fn}() in the app`);
   }
@@ -143,6 +144,10 @@ function buildCosting(html) {
   for (const fn of ['importPrices', 'viewPrices', 'drawPrices', 'drawPriceBar', 'buildPriceDoc', 'normRef', 'showModal', 'closeModal', 'dayConsQty', 'monthConsQty', 'filtItems', 'fmtDMY']) {
     if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-prices.js needs function ${fn}() in the app`);
   }
+  for (const fn of ['drawPriceHistory', 'showPriceBatch', 'deletePriceBatch', 'editPriceBatch', 'monthConsQtyFrom', 'newestMonth', 'save']) {
+    if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-price-history.js needs function ${fn}() in the app`);
+  }
+  if (!/id="pHist"/.test(e.html) || !/db\.priceChanges\.unshift\(\{when:/.test(e.html)) throw new Error('costing: costing-price-history.js needs the price history (#pHist, db.priceChanges)');
   if (!/id="pFile"/.test(e.html) || !/state\.priceEdits\[it\.id\]/.test(e.html)) throw new Error('costing: costing-prices.js needs the Prices page (pFile, state.priceEdits)');
   if (!/\nconst TITLES=\{[^}]*\n {2}budget:/.test(e.html)) throw new Error('costing: costing-budget.js needs TITLES.budget in the app');
   return e.html;

@@ -1,0 +1,54 @@
+/* Daily Costing: the Prices page's price history (see costing-price-history.js). */
+.ph-up{color:#c0392b}
+.ph-down{color:#2f8f6b}
+.ph-flat{color:var(--muted)}
+.ph-muted{color:var(--muted)}
+.ph-l{display:block;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.ph-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.ph-search input{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:13px;min-width:240px;background:#fff}
+.ph-search input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.ph-month{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.ph-mh{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:18px auto 1fr auto auto;align-items:center;gap:14px;padding:13px 16px;cursor:pointer}
+.ph-mh:hover{background:#faf9f6}
+.ph-mh:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.ph-caret{color:var(--muted);font-size:13px}
+.ph-mname{font-weight:800;font-size:15px}
+.ph-msub{font-size:12.5px;color:var(--muted)}
+.ph-mtot{text-align:right;min-width:110px}
+.ph-mtot b,.ph-imp b{font-family:var(--mono);font-size:15px;white-space:nowrap}
+.ph-batches{border-top:1px solid var(--line);background:#fbfaf7;padding:8px}
+.ph-row{display:grid;grid-template-columns:1fr 130px 130px auto;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-left:4px solid transparent;border-radius:10px;padding:10px 14px;margin:6px 0}
+.ph-row.ph-flag{border-left-color:#e0a03a}
+.ph-imp{text-align:right}
+.ph-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ph-chip{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#f3f1ec}
+.ph-chip.ph-up{background:#fdecea}
+.ph-chip.ph-down{background:var(--good-soft)}
+.ph-warn{color:#a8650f}
+.ph-chip.ph-warn{background:#fdf1dc}
+.ph-hits{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:12px}
+.ph-hits>span{background:#f6f4ef;border-radius:8px;padding:3px 8px}
+.ph-more{display:block;margin:4px auto 0}
+.ph-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.ph-stats>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ph-stats b{display:block;font-family:var(--mono);font-size:18px;margin-top:2px}
+.ph-stats small{font-size:11px;color:var(--muted)}
+.ph-stats .ph-sbad{border-color:#efc98a;background:#fdf7ec}
+.ph-vtools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.ph-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer}
+/* the app's dialog makes every field full width: keep this toolbar on one line */
+#modal .ph-vtools .ph-search input{width:240px;margin:0}
+#modal .ph-vtools .sel{width:auto;min-width:170px;margin:0}
+#modal .ph-vtools .ph-chk{display:inline-flex;width:auto;margin:0;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600}
+#modal .ph-vtools .ph-chk input{width:auto;margin:0}
+.ph-vt small{color:inherit;opacity:.85}
+.ph-bigrow td{background:#fffaf0}
+.ph-list{margin:4px 0 0;padding-left:20px;line-height:1.7;font-size:13.5px}
+.ph-warnline{color:#a8650f}
+@media (max-width:900px){
+  .ph-mh{grid-template-columns:18px 1fr auto;row-gap:4px}
+  .ph-msub{grid-column:2 / -1}
+  .ph-row{grid-template-columns:1fr 1fr}
+  .ph-main,.ph-btns{grid-column:1 / -1}
+  .ph-stats{grid-template-columns:repeat(2,1fr)}
+}
