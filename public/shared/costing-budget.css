@@ -27,3 +27,9 @@
 .bud-note{margin:0 0 6px;padding:10px 14px;border-radius:10px;background:var(--blue-soft);color:var(--ink);font-size:13px}
 .bud-empty{padding:22px;color:var(--muted)}
 .bud-copy{font-size:13px}
+.bud-tbl td.bud-under,td.bud-under{color:var(--good);font-weight:700}
+.bud-tbl td.bud-over,td.bud-over{color:var(--warn);font-weight:700}
+/* Daily Entry: the day's budget in the bar under the table */
+.receipt .bud-rgrp .gv{color:#fff}
+.receipt .bud-rgrp .gv.bud-runder{color:#6fd3a5}
+.receipt .bud-rgrp .gv.bud-rover{color:#ff9b8a}

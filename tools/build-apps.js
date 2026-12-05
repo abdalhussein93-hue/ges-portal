@@ -135,7 +135,7 @@ function buildCosting(html) {
   for (const fn of ['dayCons', 'setDayCons', 'dayRecv', 'setDayRecv', 'drawDaily', 'viewDaily', 'render', 'ensureMonth', 'save', 'go', 'migrate']) {
     if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-days.js needs function ${fn}() in the app`);
   }
-  for (const fn of ['viewBudget', 'viewSettings', 'monthLabel', 'daysInMonth', 'download', 'money', 'qfmt', 'esc', 'toast']) {
+  for (const fn of ['viewBudget', 'viewSettings', 'updateReceipt', 'item', 'priceFor', 'dayKey', 'monthLabel', 'daysInMonth', 'download', 'money', 'qfmt', 'esc', 'toast']) {
     if (!new RegExp(`\\n(function |const )${fn}\\b`).test(e.html)) throw new Error(`costing: costing-budget.js needs ${fn} in the app`);
   }
   if (!/\nconst TITLES=\{[^}]*\n {2}budget:/.test(e.html)) throw new Error('costing: costing-budget.js needs TITLES.budget in the app');

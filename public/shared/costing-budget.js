@@ -6,33 +6,36 @@
  *   - "Per person" / "Per unit" categories: count of the day × rate.
  *   - "Automatic" categories (Laundry, Housekeeping, ...): the day's counts of the categories they are
  *     based on × rate. Refreshment, for example, is based on Senior + Junior + ADNOC.
- *   - Extras: count × a % of a category's rate (extra meals), or count × a price (ASAB parcel).
+ *   - Extras: count × a % of a category's rate (extra meals), or count × a fixed price.
+ * Each day's budget is compared with the food cost entered on the Daily Entry page (the same figure
+ * as its "Total consumed"): on this page, and in the bar under the Daily Entry table.
  * Saved in db.budget (see src/domain/apps/costing.js). Only an Admin changes it: the server refuses
  * anyone else, so this page never writes db.budget for them. Loaded in <head>; it replaces the
  * app's viewBudget() once the app's script has run.
  */
 (function () {
   'use strict';
-  /* global db, state, render, save, toast, esc, money, qfmt, monthLabel, daysInMonth, download, cur, TITLES */
+  /* global db, state, render, save, toast, esc, money, qfmt, monthLabel, daysInMonth, download, cur, TITLES, item, priceFor, dayKey */
   var role = null;
 
+  // the company's rates (December 2026 budget workbook); the first month saved starts with these
   var DEFAULT_CATS = [
-    { id: 'senior', name: 'Senior', kind: 'person', rate: 0 },
-    { id: 'junior', name: 'Junior', kind: 'person', rate: 0 },
-    { id: 'labour', name: 'Labour', kind: 'person', rate: 0 },
-    { id: 'parcel', name: 'Back charge / Parcel', kind: 'unit', rate: 0 },
-    { id: 'site', name: 'Site Office', kind: 'person', rate: 0 },
-    { id: 'adnoc', name: 'ADNOC', kind: 'person', rate: 0 },
-    { id: 'laundry', name: 'Laundry', kind: 'auto', rate: 0, of: ['senior', 'junior', 'labour', 'adnoc'] },
-    { id: 'house', name: 'Housekeeping', kind: 'auto', rate: 0, of: ['senior', 'junior', 'labour', 'adnoc'] },
-    { id: 'kitchen', name: 'Kitchen Cleaning', kind: 'auto', rate: 0, of: ['senior', 'junior', 'labour', 'adnoc'] },
-    { id: 'refresh', name: 'Refreshment', kind: 'auto', rate: 0, of: ['senior', 'junior', 'adnoc'] },
-    { id: 'dispos', name: 'Disposable', kind: 'auto', rate: 0, of: ['senior', 'junior', 'labour', 'adnoc'] }
+    { id: 'senior', name: 'Senior', kind: 'person', rate: 17.8 },
+    { id: 'junior', name: 'Junior', kind: 'person', rate: 12.53 },
+    { id: 'labour', name: 'Labour', kind: 'person', rate: 7.31 },
+    { id: 'parcel', name: 'Back charge / Parcel', kind: 'unit', rate: 1 },
+    { id: 'site', name: 'Site Office', kind: 'person', rate: 3.18 },
+    { id: 'adnoc', name: 'ADNOC', kind: 'person', rate: 29.82 },
+    { id: 'asab', name: 'ASAB Parcel', kind: 'person', rate: 16 },
+    { id: 'laundry', name: 'Laundry', kind: 'auto', rate: 0.05, of: ['senior', 'junior', 'labour', 'adnoc'] },
+    { id: 'house', name: 'Housekeeping', kind: 'auto', rate: 0.16, of: ['senior', 'junior', 'labour', 'adnoc'] },
+    { id: 'kitchen', name: 'Kitchen Cleaning', kind: 'auto', rate: 0.08, of: ['senior', 'junior', 'labour', 'adnoc'] },
+    { id: 'refresh', name: 'Refreshment', kind: 'auto', rate: 1.51, of: ['senior', 'junior', 'adnoc'] },
+    { id: 'dispos', name: 'Disposable', kind: 'auto', rate: 0.4, of: ['senior', 'junior', 'labour', 'adnoc'] }
   ];
   var DEFAULT_EXTRAS = [
     { id: 'xsenior', name: 'Extra meal Senior', how: 'pct', of: 'senior', value: 40, count: 0 },
-    { id: 'xlabour', name: 'Extra meal Labour', how: 'pct', of: 'labour', value: 40, count: 0 },
-    { id: 'asab', name: 'ASAB Parcel', how: 'price', value: 16, count: 0 }
+    { id: 'xlabour', name: 'Extra meal Labour', how: 'pct', of: 'labour', value: 40, count: 0 }
   ];
   var KINDS = { person: 'Per person / day', unit: 'Per unit / day', auto: 'Automatic' };
 
@@ -100,6 +103,22 @@
   }
   function extraAmount(m, e) { return num(e.count) * extraRate(m, e); }
   function extrasTotal(m) { return m.extras.reduce(function (s, e) { return s + extraAmount(m, e); }, 0); }
+  /** The food cost entered on the Daily Entry page for a day (the same figure as its "Total consumed"). */
+  function foodCost(mk, d) {
+    var mo = db.months && db.months[mk], row = mo && isObj(mo.cons) ? mo.cons[String(d)] : null, s = 0;
+    if (!isObj(row)) return 0;
+    Object.keys(row).forEach(function (id) {
+      var it = item(id), g = row[id], q = 0;
+      if (!it || !isObj(g)) return;
+      db.groups.forEach(function (gr) { q += num(g[gr.id]); });
+      if (q) s += q * priceFor(it, dayKey(mk, d));
+    });
+    return s;
+  }
+  function monthFood(mk, dim) { var s = 0; for (var d = 1; d <= dim; d++) s += foodCost(mk, d); return s; }
+  /** Budget − cost: + is under the budget, − is over it. */
+  function diffText(v) { return (v < 0 ? '−' : '+') + money(Math.abs(v)); }
+  function diffClass(v) { return v < 0 ? 'bud-over' : 'bud-under'; }
   function daysEntered(m, dim) {
     var n = 0;
     for (var d = 1; d <= dim; d++) if (counted(m).some(function (c) { return countOn(m, d, c.id); })) n++;
@@ -130,7 +149,7 @@
     $('#topActions').innerHTML = '<button class="btn sm" id="budXls">⬇ Excel</button>';
     var mk = state.month, own = isObj(months()[mk]), prev = previousMonth(mk);
     var info = own ? '' : 'No budget saved for ' + esc(monthLabel(mk)) + ' yet. ' +
-      (prev ? 'It starts with the rates of ' + esc(monthLabel(prev)) + '.' : 'Enter the rates in “Rates & extras”.');
+      (prev ? 'It starts with the rates of ' + esc(monthLabel(prev)) + '.' : 'It starts with the standard rates (see “Rates & extras”).');
     if (!canEdit()) info += (info ? ' ' : '') + 'Only an Admin can change the budget.';
     $('#content').innerHTML =
       '<div class="controls">' +
@@ -156,15 +175,19 @@
 
   function drawStats() {
     var mk = state.month, m = monthOf(mk), dim = daysInMonth(mk);
-    var bud = monthBudget(m, dim), ex = extrasTotal(m), n = daysEntered(m, dim);
-    function stat(k, v, color, id) {
+    var bud = monthBudget(m, dim), ex = extrasTotal(m), n = daysEntered(m, dim), food = monthFood(mk, dim), diff = bud + ex - food;
+    var c = '<small>' + esc(cur()) + '</small>';
+    function stat(k, v, color, id, style) {
       return '<div class="stat"><span class="tag" style="background:' + color + '"></span><div class="k">' + k + '</div>' +
-        '<div class="v" id="' + id + '">' + v + '</div></div>';
+        '<div class="v" id="' + id + '"' + (style ? ' style="' + style + '"' : '') + '>' + v + '</div></div>';
     }
     $('#budStats').innerHTML = '<div class="stats">' +
-      stat('Total budget (with extras)', money(bud + ex) + '<small>' + esc(cur()) + '</small>', 'var(--accent)', 'bsTotal') +
-      stat('Daily budget total', money(bud) + '<small>' + esc(cur()) + '</small>', 'var(--blue)', 'bsDaily') +
-      stat('Extras', money(ex) + '<small>' + esc(cur()) + '</small>', 'var(--good)', 'bsExtras') +
+      stat('Total budget (with extras)', money(bud + ex) + c, 'var(--accent)', 'bsTotal') +
+      stat('Daily budget total', money(bud) + c, 'var(--blue)', 'bsDaily') +
+      stat('Extras', money(ex) + c, 'var(--good)', 'bsExtras') +
+      stat('Daily Entry cost', money(food) + c, 'var(--ink)', 'bsFood') +
+      stat(diff < 0 ? 'Over budget' : 'Under budget', money(Math.abs(diff)) + c, diff < 0 ? 'var(--warn)' : 'var(--good)', 'bsDiff',
+        'color:' + (diff < 0 ? 'var(--warn)' : 'var(--good)')) +
       stat('Days entered', n + ' / ' + dim, 'var(--muted-2)', 'bsDays') +
       '</div>';
   }
@@ -179,7 +202,9 @@
       '<div class="tablecard"><div class="tablescroll"><table class="bud-tbl" id="budLog"><thead><tr><th>#</th><th>Date</th><th>Day</th>';
     cs.forEach(function (c) { h += '<th class="t-r bud-hin">' + esc(c.name) + '<small>' + money(c.rate) + (c.kind === 'unit' ? ' / unit' : '') + '</small></th>'; });
     as.forEach(function (c) { h += '<th class="t-r bud-hauto" title="' + esc(c.name + ': ' + basedOnText(m, c) + ' × ' + money(c.rate)) + '">' + esc(c.name) + '<small>' + money(c.rate) + ' × people</small></th>'; });
-    h += '<th class="t-r bud-hauto">Budget (' + esc(cur()) + ')</th>' + (edit ? '<th></th>' : '') + '</tr></thead><tbody>';
+    h += '<th class="t-r bud-hauto">Budget (' + esc(cur()) + ')</th>' +
+      '<th class="t-r" title="The food cost entered on the Daily Entry page">Daily Entry cost<small>food consumed</small></th>' +
+      '<th class="t-r">Under / Over<small>+ under · − over</small></th>' + (edit ? '<th></th>' : '') + '</tr></thead><tbody>';
     for (var d = 1; d <= dim; d++) {
       var we = dateOf(mk, d).getDay() === 5 ? ' class="bud-fri"' : '';
       h += '<tr' + we + '><td class="num bud-n">' + d + '</td><td class="num bud-date">' + esc(shortDate(mk, d)) + '</td><td>' + esc(dayName(mk, d)) + '</td>';
@@ -190,14 +215,14 @@
           : '<span class="num">' + (v ? qfmt(v) : '–') + '</span>') + '</td>';
       });
       as.forEach(function (c) { h += '<td class="t-r num bud-auto" data-k="a|' + d + '|' + esc(c.id) + '"></td>'; });
-      h += '<td class="t-r amt bud-auto" data-k="b|' + d + '"></td>';
+      h += '<td class="t-r amt bud-auto" data-k="b|' + d + '"></td><td class="t-r num" data-k="f|' + d + '"></td><td class="t-r num" data-k="v|' + d + '"></td>';
       if (edit) h += '<td>' + (d > 1 ? '<button class="rowact bud-copy" data-copy="' + d + '" title="Same counts as the day before">⧉</button>' : '') + '</td>';
       h += '</tr>';
     }
     h += '<tr class="tot-row"><td></td><td>TOTAL</td><td></td>';
     cs.forEach(function (c) { h += '<td class="t-r num" data-k="tc|' + esc(c.id) + '"></td>'; });
     as.forEach(function (c) { h += '<td class="t-r num" data-k="ta|' + esc(c.id) + '"></td>'; });
-    h += '<td class="t-r amt" data-k="tb"></td>' + (edit ? '<td></td>' : '') + '</tr></tbody></table></div></div>';
+    h += '<td class="t-r amt" data-k="tb"></td><td class="t-r num" data-k="tf"></td><td class="t-r num" data-k="tv"></td>' + (edit ? '<td></td>' : '') + '</tr></tbody></table></div></div>';
     $('#budBody').innerHTML = h;
     fillNumbers();
 
@@ -233,6 +258,14 @@
       else if (k[0] === 'tc') el.textContent = c ? qfmt(monthCount(m, c, dim)) : '0';
       else if (k[0] === 'ta') el.textContent = c ? money(monthCost(m, c, dim)) : '0.00';
       else if (k[0] === 'tb') el.textContent = money(monthBudget(m, dim));
+      else if (k[0] === 'f') { v = foodCost(mk, Number(k[1])); el.textContent = v ? money(v) : '–'; }
+      else if (k[0] === 'tf') el.textContent = money(monthFood(mk, dim));
+      else if (k[0] === 'v' || k[0] === 'tv') {
+        var b = k[0] === 'v' ? dayBudget(m, Number(k[1])) : monthBudget(m, dim), f = k[0] === 'v' ? foodCost(mk, Number(k[1])) : monthFood(mk, dim);
+        el.textContent = b || f ? diffText(b - f) : '–';
+        el.classList.toggle('bud-over', (b || f) && b - f < 0);
+        el.classList.toggle('bud-under', (b || f) && b - f >= 0);
+      }
     });
     drawStats();
   }
@@ -263,8 +296,15 @@
     });
     h += '<tr class="tot-row"><td>Total extras</td><td></td><td></td><td class="t-r amt" id="budExTot">' + money(ex) + '</td></tr>' +
       '<tr class="grand-row"><td>TOTAL BUDGET (with extras)</td><td></td><td></td><td class="t-r amt" id="budGrand">' + money(bud + ex) + '</td></tr>' +
+      '<tr><td>Daily Entry cost (food consumed this month)</td><td></td><td></td><td class="t-r amt">' + money(monthFood(mk, dim)) + '</td></tr>' +
+      '<tr class="tot-row"><td>Under (+) / Over (−) budget</td><td></td><td></td><td class="t-r amt" id="budVsFood"></td></tr>' +
       '</tbody></table></div></div>';
     $('#budBody').innerHTML = h;
+    function vsFood(total) {
+      var el = $('#budVsFood'), v = total - monthFood(state.month, daysInMonth(state.month));
+      el.textContent = diffText(v); el.className = 't-r amt ' + diffClass(v);
+    }
+    vsFood(bud + ex);
 
     if (!edit) return;
     [].forEach.call(document.querySelectorAll('#budExtras [data-xc]'), function (inp) {
@@ -279,7 +319,9 @@
         if (cell) cell.textContent = money(extraAmount(mm, e));
         var s = shape(mm);
         $('#budExTot').textContent = money(extrasTotal(s));
-        $('#budGrand').textContent = money(monthBudget(s, daysInMonth(state.month)) + extrasTotal(s));
+        var grand = monthBudget(s, daysInMonth(state.month)) + extrasTotal(s);
+        $('#budGrand').textContent = money(grand);
+        vsFood(grand);
         drawStats();
       };
     });
@@ -430,16 +472,19 @@
     }).join('');
     var head = '<tr><th>#</th><th>Date</th><th>Day</th>' +
       cs.map(function (c) { return '<th class="in">' + esc(c.name) + '</th>'; }).join('') +
-      as.map(function (c) { return '<th class="au">' + esc(c.name) + '</th>'; }).join('') + '<th class="au">Budget (' + c3 + ')</th></tr>';
-    var rows = '';
+      as.map(function (c) { return '<th class="au">' + esc(c.name) + '</th>'; }).join('') + '<th class="au">Budget (' + c3 + ')</th>' +
+      '<th>Daily Entry cost (' + c3 + ')</th><th>Under (+) / Over (−)</th></tr>';
+    var rows = '', food = monthFood(mk, dim);
     for (var d = 1; d <= dim; d++) {
+      var dayBud = dayBudget(m, d), f = foodCost(mk, d);
       rows += '<tr>' + td(d) + td(esc(shortDate(mk, d)) + ' ' + esc(mk.slice(0, 4)), 'L') + td(esc(dayName(mk, d)), 'L') +
         cs.map(function (c) { var v = countOn(m, d, c.id); return td(v ? qfmt(v) : ''); }).join('') +
-        as.map(function (c) { return td(money(dayCost(m, c, d))); }).join('') + td(money(dayBudget(m, d))) + '</tr>';
+        as.map(function (c) { return td(money(dayCost(m, c, d))); }).join('') + td(money(dayBud)) +
+        td(money(f)) + td(dayBud || f ? diffText(dayBud - f) : '') + '</tr>';
     }
     rows += '<tr class="tot">' + td('') + td('TOTAL', 'L') + td('') +
       cs.map(function (c) { return td(qfmt(monthCount(m, c, dim))); }).join('') +
-      as.map(function (c) { return td(money(monthCost(m, c, dim))); }).join('') + td(money(bud)) + '</tr>';
+      as.map(function (c) { return td(money(monthCost(m, c, dim))); }).join('') + td(money(bud)) + td(money(food)) + td(diffText(bud - food)) + '</tr>';
     var sum = m.cats.map(function (c) {
       return '<tr>' + td(esc(c.name), 'L') + td(qfmt(monthCount(m, c, dim))) + td(money(c.rate)) + td(money(monthCost(m, c, dim))) + '</tr>';
     }).join('') + '<tr class="tot">' + td('Total monthly budget', 'L') + td('') + td('') + td(money(bud)) + '</tr>' +
@@ -447,7 +492,9 @@
         return '<tr>' + td(esc(e.name), 'L') + td(qfmt(num(e.count))) + td(money(extraRate(m, e))) + td(money(extraAmount(m, e))) + '</tr>';
       }).join('') +
       '<tr class="tot">' + td('Total extras', 'L') + td('') + td('') + td(money(ex)) + '</tr>' +
-      '<tr class="grand">' + td('TOTAL BUDGET (with extras)', 'L') + td('') + td('') + td(money(bud + ex)) + '</tr>';
+      '<tr class="grand">' + td('TOTAL BUDGET (with extras)', 'L') + td('') + td('') + td(money(bud + ex)) + '</tr>' +
+      '<tr>' + td('Daily Entry cost (food consumed)', 'L') + td('') + td('') + td(money(food)) + '</tr>' +
+      '<tr class="tot">' + td('Under (+) / Over (−) budget', 'L') + td('') + td('') + td(diffText(bud + ex - food)) + '</tr>';
     var doc = '<html><head><meta charset="utf-8"><style>body{font-family:Arial}table{border-collapse:collapse;font-size:11px}' +
       'th{background:#1b2230;color:#fff;padding:5px;border:1px solid #999}th.in{background:#1f4e8c}th.au{background:#2f7a55}' +
       'td{padding:3px 7px;border:1px solid #ccc}.L{text-align:left}.R{text-align:right}.tot td{background:#fdf1e3;font-weight:bold}' +
@@ -461,9 +508,26 @@
     toast('Budget exported', 'ok');
   }
 
+  // ------------------------------------------------------------------ Daily Entry
+  /** Adds the day's budget and Under / Over to the bar under the Daily Entry table (for everyone, read-only). */
+  function receiptBudget() {
+    var bar = document.getElementById('receipt'), grand = bar && bar.querySelector('.grand');
+    if (!grand || state.view !== 'daily') return;
+    var mk = state.month, d = Number(state.day), bud = dayBudget(monthOf(mk), d), f = foodCost(mk, d), v = bud - f;
+    var html = '<div class="sep"></div><div class="grp bud-rgrp" title="This day\'s budget from the Budget page"><span class="gn">Day budget</span><span class="gv">' +
+      (bud ? money(bud) : '—') + '</span></div>';
+    if (bud) {
+      html += '<div class="grp bud-rgrp"><span class="gn">' + (v < 0 ? 'Over budget' : 'Under budget') + '</span>' +
+        '<span class="gv ' + (v < 0 ? 'bud-rover' : 'bud-runder') + '">' + money(Math.abs(v)) + '</span></div>';
+    }
+    grand.insertAdjacentHTML('beforebegin', html);
+  }
+
   // ------------------------------------------------------------------ install
   function install() {
     window.viewBudget = viewBudget;
+    var receipt = window.updateReceipt;
+    window.updateReceipt = function () { receipt.apply(this, arguments); receiptBudget(); };
     TITLES.budget = ['Budget', 'Rates × people per day, with the month’s extras'];
     // the old "cost centers & budget rules" belonged to the old budget: the rates are now on the Budget page
     var settings = window.viewSettings;
