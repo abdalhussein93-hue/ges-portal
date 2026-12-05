@@ -12,6 +12,11 @@
  *   dayLocks     {"YYYY-MM-DD": {by, byUser, at, round?}}  days whose entry was confirmed
  *   dayRequests  [{id, day, by, byUser, at, reason, status, changes:[{s, i, g?, from, to}], ...}]
  *                changes to a confirmed day, asked for by a Store Keeper or Chef; an Admin decides
+ * and the Budget page's own section (public/shared/costing-budget.js), changed only by an Admin:
+ *   budget       {months: {"YYYY-MM": {cats, days, extras}}}
+ *                cats    [{id, name, kind: person|unit|auto, rate, of?: [cat ids], note?}]  the month's rates
+ *                days    {"1": {catId: count}}  people (or units) per day
+ *                extras  [{id, name, count, how: pct|price, of?: cat id, value}]  added once for the month
  *
  * Who does what (the role "operator" is called Store Keeper in this app):
  *   Store Keeper  enters a day, sends it to the Chef (its amounts are then locked), never confirms
@@ -296,6 +301,7 @@ function checkPermission(role, op, ctx = {}) {
     case 'dayLocks': return lockRule(role, op, ctx);
     case 'dayRequests': return requestRule(op, ctx, deny);
     case 'months': return role === 'chef' ? chefAmountsProblem(op, ctx.doc) : amountsProblem(op, ctx.doc);
+    case 'budget': return deny('change the budget');
     default: return role === 'chef' ? CHEF_ONLY : null;
   }
 }

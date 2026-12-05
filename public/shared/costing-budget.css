@@ -1,0 +1,29 @@
+/* Daily Costing: the Budget page (see costing-budget.js). */
+.bud-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.bud-legend{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;color:var(--muted)}
+.bud-key{display:inline-block;width:14px;height:14px;border-radius:4px;margin-left:8px}
+.bud-key:first-child{margin-left:0}
+.bud-blue{background:var(--blue-soft);border:1px solid var(--blue)}
+.bud-green{background:var(--good-soft);border:1px solid var(--good)}
+.bud-tbl th small{display:block;font-weight:500;font-size:10.5px;color:var(--muted-2);text-transform:none;letter-spacing:0;white-space:nowrap}
+.bud-tbl th.bud-hin{color:var(--blue)}
+.bud-tbl th.bud-hauto{color:var(--good)}
+.bud-tbl td.bud-cin{background:var(--blue-soft)}
+.bud-tbl td.bud-auto{background:var(--good-soft);color:var(--good);white-space:nowrap}
+.bud-tbl td.bud-auto.amt{color:var(--ink)}
+.bud-tbl tr.bud-fri td{border-top:2px solid var(--line)}
+.bud-tbl .bud-n{color:var(--muted)}
+.bud-tbl .bud-date{white-space:nowrap}
+.bud-tbl .bud-in{width:84px}
+.bud-tbl .bud-in.filled{border-color:var(--blue);color:var(--blue);font-weight:700}
+.bud-tbl .bud-in:disabled{background:#f4f4f1;color:var(--muted)}
+.bud-text{width:100%;min-width:150px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff}
+.bud-text:disabled{background:#f4f4f1;color:var(--ink)}
+.bud-notein{min-width:180px}
+.bud-of{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px}
+.bud-of label{display:flex;align-items:center;gap:4px;white-space:nowrap;cursor:pointer}
+.bud-unit{margin-left:6px;font-size:12px;color:var(--muted)}
+.bud-muted{color:var(--muted);font-size:12.5px}
+.bud-note{margin:0 0 6px;padding:10px 14px;border-radius:10px;background:var(--blue-soft);color:var(--ink);font-size:13px}
+.bud-empty{padding:22px;color:var(--muted)}
+.bud-copy{font-size:13px}
