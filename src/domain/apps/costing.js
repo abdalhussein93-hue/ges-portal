@@ -13,7 +13,7 @@
  *   dayRequests  [{id, day, by, byUser, at, reason, status, changes:[{s, i, g?, from, to}], ...}]
  *                changes to a confirmed day, asked for by a Store Keeper or Chef; an Admin decides
  * and the Budget page's own section (public/shared/costing-budget.js), changed only by an Admin:
- *   budget       {months: {"YYYY-MM": {cats, days, extras}}}
+ *   budget       {months: {"YYYY-MM": {cats, days, extras, asabDaily?}}}
  *                cats    [{id, name, kind: person|unit|auto, rate, of?: [cat ids], note?}]  the month's rates
  *                days    {"1": {catId: count}}  people (or units) per day
  *                extras  [{id, name, count, how: pct|price, of?: cat id, value}]  added once for the month

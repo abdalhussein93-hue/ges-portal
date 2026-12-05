@@ -47,8 +47,28 @@
   function newId(prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   function months() { return db && isObj(db.budget) && isObj(db.budget.months) ? db.budget.months : {}; }
+  /**
+   * Months saved before ASAB Parcel became a daily category get it, after the last category that is
+   * entered (once: `asabDaily` marks a month that has it, so an Admin may still remove it). The old
+   * monthly "ASAB Parcel" extra goes when nothing was entered in it, and gives its price.
+   * Returns new lists; the month itself is not changed.
+   */
+  function withAsab(m) {
+    var cats = Array.isArray(m.cats) ? m.cats : [], extras = Array.isArray(m.extras) ? m.extras : [];
+    if (m.asabDaily || cats.some(function (c) { return c.id === 'asab'; })) return { cats: cats, extras: extras, changed: false };
+    var old = extras.filter(function (e) { return e.id === 'asab'; })[0];
+    var at = 0;
+    cats.forEach(function (c, i) { if (c.kind !== 'auto') at = i + 1; });
+    var asab = { id: 'asab', name: 'ASAB Parcel', kind: 'person', rate: old && old.how !== 'pct' && num(old.value) ? num(old.value) : 16 };
+    return {
+      cats: cats.slice(0, at).concat([asab], cats.slice(at)),
+      extras: old && !num(old.count) ? extras.filter(function (e) { return e !== old; }) : extras,
+      changed: true
+    };
+  }
   function shape(m) {
-    return { cats: Array.isArray(m.cats) ? m.cats : [], days: isObj(m.days) ? m.days : {}, extras: Array.isArray(m.extras) ? m.extras : [] };
+    var a = withAsab(m);
+    return { cats: a.cats, days: isObj(m.days) ? m.days : {}, extras: a.extras };
   }
   /** The month before `mk` that has rates, or null. */
   function previousMonth(mk) {
@@ -61,7 +81,7 @@
     var prev = previousMonth(mk), src = prev ? shape(months()[prev]) : null;
     var extras = clone(src && src.extras.length ? src.extras : DEFAULT_EXTRAS);
     extras.forEach(function (e) { e.count = 0; });
-    return { cats: clone(src ? src.cats : DEFAULT_CATS), days: {}, extras: extras };
+    return { cats: clone(src ? src.cats : DEFAULT_CATS), days: {}, extras: extras, asabDaily: true };
   }
   /** The month to show (never written). */
   function monthOf(mk) { var m = months()[mk]; return isObj(m) ? shape(m) : template(mk); }
@@ -74,6 +94,9 @@
     if (!Array.isArray(m.cats)) m.cats = [];
     if (!isObj(m.days)) m.days = {};
     if (!Array.isArray(m.extras)) m.extras = [];
+    var a = withAsab(m);
+    if (a.changed) { m.cats = a.cats; m.extras = a.extras; }
+    m.asabDaily = true;
     return m;
   }
   function store() { save(); } // the portal sends the change to the server (Admin only)
