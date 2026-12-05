@@ -132,14 +132,15 @@ function buildCosting(html) {
     script('/patch.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/costing-bridge.js') +
     script('/shared/costing-days.js') + // Chef approval of each day + change requests (needs the app's functions below)
     script('/shared/costing-budget.js') + '<link rel="stylesheet" href="/shared/costing-budget.css">\n' + // the Budget page
-    script('/shared/costing-prices.js') + '<link rel="stylesheet" href="/shared/costing-prices.css">\n'); // loading a price file safely
+    script('/shared/costing-prices.js') + '<link rel="stylesheet" href="/shared/costing-prices.css">\n' + // loading a price file safely
+    script('/shared/costing-price-impact.js') + '<link rel="stylesheet" href="/shared/costing-price-impact.css">\n'); // live cost impact on the Prices page
   for (const fn of ['dayCons', 'setDayCons', 'dayRecv', 'setDayRecv', 'drawDaily', 'viewDaily', 'render', 'ensureMonth', 'save', 'go', 'migrate']) {
     if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-days.js needs function ${fn}() in the app`);
   }
   for (const fn of ['viewBudget', 'viewSettings', 'updateReceipt', 'item', 'priceFor', 'dayKey', 'monthLabel', 'daysInMonth', 'download', 'money', 'qfmt', 'esc', 'toast']) {
     if (!new RegExp(`\\n(function |const )${fn}\\b`).test(e.html)) throw new Error(`costing: costing-budget.js needs ${fn} in the app`);
   }
-  for (const fn of ['importPrices', 'viewPrices', 'drawPrices', 'normRef', 'showModal', 'closeModal']) {
+  for (const fn of ['importPrices', 'viewPrices', 'drawPrices', 'drawPriceBar', 'buildPriceDoc', 'normRef', 'showModal', 'closeModal', 'dayConsQty', 'monthConsQty', 'filtItems', 'fmtDMY']) {
     if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-prices.js needs function ${fn}() in the app`);
   }
   if (!/id="pFile"/.test(e.html) || !/state\.priceEdits\[it\.id\]/.test(e.html)) throw new Error('costing: costing-prices.js needs the Prices page (pFile, state.priceEdits)');
