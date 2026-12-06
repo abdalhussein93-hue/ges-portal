@@ -180,6 +180,14 @@ function buildDuty(html) {
     if (!e.html.includes(`id="${id}"`)) throw new Error(`duty: duty-look.js needs the element #${id} in the app`);
   }
   if (!/\nlet covPeak=0,covGaps=0,covShort=0;/.test(e.html)) throw new Error('duty: duty-look.js needs covPeak/covGaps/covShort in the app');
+  for (const fn of ['renderCoverage', 'renderTaskList', 'dutyMins', 'escapeHtml']) {
+    if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`duty: duty-look.js needs function ${fn}() in the app`);
+  }
+  if (!/\nconst toHHMM=/.test(e.html)) throw new Error('duty: duty-look.js needs toHHMM in the app');
+  if (!/\nconst winStart=\(\)=>.*winEnd=\(\)=>/.test(e.html) || !/\nconst pxPerMin=\(\)=>/.test(e.html)) throw new Error('duty: duty-look.js needs winStart/winEnd/pxPerMin in the app');
+  for (const id of ['taskAdd', 'taskScrim', 'covTrack', 'rulerTrack']) {
+    if (!e.html.includes(`id="${id}"`)) throw new Error(`duty: duty-look.js needs the element #${id} in the app`);
+  }
   for (const fn of ['render', 'renderBoard', 'renderAreas', 'renderOff', 'renderLegend', 'renderStats', 'renderSummary', 'renderStaffList',
     'openDuty', 'fillSelects', 'updDur', 'buildPrint', 'deptCoverage', 'buildDeptSheets', 'sanSheet', 'setView', 'save', 'renderDeptPills']) {
     if (!new RegExp(`(?:^|[^\\w$.])function ${fn}\\(`).test(e.html)) throw new Error(`duty: duty-plus.js needs function ${fn}() in the app`);

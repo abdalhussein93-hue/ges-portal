@@ -62,6 +62,36 @@
 .dl .covbar.short{background:linear-gradient(180deg,#F5B54A,#D98A12)}
 .dl .covbar.gap{background:repeating-linear-gradient(45deg,#F7C5C5,#F7C5C5 4px,#E89999 4px,#E89999 8px)}
 
+/* hours above the coverage bars: the most people on duty in that hour */
+/* keep the full timeline width (the app's flex:1 squeezed it to the screen, so bars went missing after scrolling right) */
+.dl .covtrack{position:relative;flex:0 0 auto}
+.dl .cov{width:max-content;min-width:100%}
+.dl-covnum{position:absolute;top:3px;transform:translateX(-50%);font-size:10.5px;font-weight:800;color:#1F8A5B;font-variant-numeric:tabular-nums;pointer-events:none}
+.dl-covnum.dl-cn-short{color:#B45309}
+.dl-covnum.dl-cn-gap{color:var(--danger)}
+
+/* ---------- the timeline ---------- */
+.dl .tick{border-left-color:#DCE3EC}
+.dl-night{position:absolute;top:0;bottom:0;background:rgba(30,41,59,.045);pointer-events:none}
+.dl-past{position:absolute;top:0;bottom:0;left:0;background:rgba(148,163,184,.10);pointer-events:none}
+.dl-nowl{position:absolute;top:0;bottom:0;width:0;border-left:2px solid rgba(243,168,28,.75);pointer-events:none;z-index:3}
+.dl .blk{transition:opacity .12s,box-shadow .12s}
+.dl .blk.dl-narrow{padding-left:4px;padding-right:4px}
+.dl .blk.dl-narrow .bt{display:none}
+.dl .blk.dl-narrow .bh{font-size:10px;font-weight:700;white-space:nowrap}
+.dl .blk.dl-mid .bh,.dl .blk.dl-full .bh{white-space:nowrap}
+.dl .blk .bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl .blk.dl-cut{border-top-right-radius:0;border-bottom-right-radius:0;box-shadow:inset -3px 0 0 rgba(255,255,255,.55)}
+.dl-cont{position:absolute;right:6px;bottom:3px;font-size:10px;font-weight:800;opacity:.9;white-space:nowrap}
+#lanes.dl-hl .blk[data-task]:not(.dl-same){opacity:.28}
+#lanes.dl-hl .blk.dl-same{box-shadow:0 0 0 2px rgba(15,23,42,.35),0 4px 12px rgba(15,23,42,.18)}
+.dl .lane:hover .namecell{background:#F1F5FB}
+.dl .lane:hover .namecell .nm{color:#1D4ED8}
+
+/* Tasks window: "Suggest clearly different colours" (only for people who can edit) */
+.dl-sugcol{display:none;width:100%;margin-top:6px}
+.gd-edit .dl-sugcol{display:block}
+
 /* ---------- footer ---------- */
 .dl-saved{font-size:12px;color:#15803D;font-weight:600}
 
