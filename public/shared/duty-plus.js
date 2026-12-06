@@ -856,8 +856,20 @@
     var sc = modal('gdPickScrim', '<h3>Add staff from Manpower</h3><p class="hint">Tick the people to add to “' + esc(S.name) + '”. Their employee number links them, so vacations and departures show on the board.</p>' +
       '<div class="gd-pickbar"><input class="in" id="gdPickQ" placeholder="Search name, number or position"><select class="in" id="gdPickDept"><option value="">All departments</option>' +
       depts.map(function (d) { return '<option' + (d === guess ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="gd-pickall"><label><input type="checkbox" id="gdPickAll"> <b>Select all</b> <span id="gdPickAllN"></span></label>' +
+        '<button type="button" class="btn-ghost" id="gdPickNone">Clear</button></div>' +
       '<div class="gd-picklist" id="gdPickList"></div><div class="mact"><button class="btn-ghost" id="gdPickCancel">Cancel</button><button class="btn-signal" id="gdPickOk">Add</button></div>', true);
-    var picked = new Set();
+    var picked = new Set(), shown = [];
+    /** People "Select all" can tick: the ones shown that are not here already. */
+    function free(list) { return list.filter(function (p) { return !(p.empNo && here.has(p.empNo)); }); }
+    function count() {
+      $('gdPickOk').textContent = picked.size ? 'Add ' + picked.size : 'Add';
+      var f = free(shown), on = f.filter(function (p) { return picked.has(String(p.id)); }).length, all = $('gdPickAll');
+      all.checked = f.length > 0 && on === f.length;
+      all.indeterminate = on > 0 && on < f.length;
+      all.disabled = !f.length;
+      $('gdPickAllN').textContent = '(' + f.length + ' shown' + (picked.size ? ' · ' + picked.size + ' ticked' : '') + ')';
+    }
     function draw() {
       var q = $('gdPickQ').value.trim().toLowerCase(), dep = $('gdPickDept').value;
       var list = state.mp.list.filter(function (p) {
@@ -865,7 +877,8 @@
         if (dep && p.dept !== dep) return false;
         return !q || (p.name + ' ' + p.empNo + ' ' + p.position).toLowerCase().indexOf(q) >= 0;
       });
-      $('gdPickList').innerHTML = list.slice(0, 400).map(function (p) {
+      shown = list.slice(0, 400);
+      $('gdPickList').innerHTML = shown.map(function (p) {
         var isHere = p.empNo && here.has(p.empNo), notes = [];
         if (p.dept) notes.push(esc(p.dept));
         if (p.position) notes.push(esc(p.position));
@@ -876,15 +889,21 @@
         return '<label class="gd-pick' + (isHere ? ' gd-dis' : '') + '"><input type="checkbox" data-id="' + esc(p.id) + '"' + (isHere ? ' disabled checked' : picked.has(String(p.id)) ? ' checked' : '') + '> <b>' + esc(p.name) + '</b>' +
           (p.empNo ? ' <span class="mono gd-emp">' + esc(p.empNo) + '</span>' : '') + (isHere ? ' <i>already here</i>' : '') + '<small>' + notes.join(' · ') + '</small></label>';
       }).join('') || '<div class="empty">Nobody found.</div>';
-      $('gdPickOk').textContent = picked.size ? 'Add ' + picked.size : 'Add';
+      count();
     }
     $('gdPickQ').oninput = draw; $('gdPickDept').onchange = draw;
     $('gdPickList').addEventListener('change', function (e) {
       var id = e.target.dataset.id;
       if (!id) return;
       if (e.target.checked) picked.add(id); else picked.delete(id);
-      $('gdPickOk').textContent = picked.size ? 'Add ' + picked.size : 'Add';
+      count();
     });
+    $('gdPickAll').onchange = function () {
+      var on = this.checked;
+      free(shown).forEach(function (p) { if (on) picked.add(String(p.id)); else picked.delete(String(p.id)); });
+      draw();
+    };
+    $('gdPickNone').onclick = function () { picked.clear(); draw(); };
     $('gdPickCancel').onclick = function () { close('gdPickScrim'); };
     $('gdPickOk').onclick = function () {
       if (!picked.size) { alert('Tick at least one person.'); return; }

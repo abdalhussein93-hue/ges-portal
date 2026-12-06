@@ -116,5 +116,11 @@ describe('Duty Board and Manpower people (PostgreSQL)', () => {
     assert.match(r.text, /\/shared\/duty-plus\.css/);
     const js = await P.request('GET', '/shared/duty-plus.js', { cookie: admin });
     assert.equal(js.status, 200);
+    // the calmer screen comes last, after duty-plus.js has added its buttons (Rules, Week)
+    assert.ok(r.text.indexOf('/shared/duty-look.js') > r.text.indexOf('/shared/duty-plus.js'));
+    assert.match(r.text, /\/shared\/duty-look\.css/);
+    assert.equal((await P.request('GET', '/shared/duty-look.js', { cookie: admin })).status, 200);
+    // "Reset to sample" stays in the page for the app's own script; duty-look.js removes it
+    assert.match(r.text, /id="resetBtn"/);
   });
 });

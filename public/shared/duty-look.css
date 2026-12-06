@@ -1,0 +1,70 @@
+/* Duty Board - a calmer, easier screen (see duty-look.js). Sizes only: lane heights and the
+   timeline scale are not changed, so dragging and placing duties work as before. */
+
+/* ---------- top bars ---------- */
+.dl .deptbar{padding:8px 16px}
+.dl .deptpill{font-size:13.5px;padding:7px 16px}
+.dl .bar{gap:10px;padding:10px 16px}
+.dl .brand h1{font-size:16px}
+.dl .tabs{padding:3px}
+.dl .tab{font-size:13.5px;padding:7px 14px}
+.dl header button{font-size:13px;min-height:36px}
+.dl #addBtn{font-weight:800;padding:7px 16px}
+.dl #staffBtn{font-weight:700}
+
+/* ---------- menus: "More ▾" and "⚙ View" ---------- */
+.dl-dd{position:relative}
+.dl-ddbtn[aria-expanded="true"]{background:var(--panel2);border-color:var(--line2)}
+.dl-ddbox{position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:270px;background:#fff;border:1px solid var(--line2);border-radius:12px;box-shadow:0 16px 40px rgba(15,23,42,.18);padding:6px}
+#boardCtrls .dl-ddbox{right:auto;left:0}
+.dl-dh{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);padding:8px 10px 4px}
+.dl-dh:first-child{padding-top:4px}
+.dl .dl-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:8px 10px;min-height:0}
+.dl .dl-item:hover,.dl .dl-item:focus-visible{background:var(--panel2)}
+.dl-item b{display:block;font-size:13px}
+.dl-item small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}
+.dl-ic{font-size:16px;width:22px;text-align:center;flex:0 0 22px}
+.dl .dl-field{display:flex;justify-content:space-between;margin:4px;padding:8px 10px}
+.dl .dl-field label{font-size:12.5px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:600}
+.dl .dl-field input[type=number]{width:60px;text-align:right}
+.dl .dl-field input[type=range]{width:120px!important}
+
+/* ---------- sidebar ---------- */
+.dl .side{width:230px;flex-basis:230px}
+.dl .side h2{font-size:11px}
+.dl .leg{font-size:13px;padding:6px 8px}
+.dl .stat{font-size:12.5px;padding:2px 4px;border-radius:6px}
+.dl .stat b{font-size:16px}
+.dl .stat.dl-bad b{color:var(--danger)}
+.dl .stat.dl-warn b{color:#B45309}
+
+/* ---------- names and badges ---------- */
+.dl .namecell .nm{font-size:14.5px}
+.dl .gd-pos{font-size:11px}
+.dl .gd-tag{font-size:10.5px}
+
+/* ---------- coverage: green = enough, amber = below a minimum, red = nobody ---------- */
+.dl .covlabel{text-transform:none;letter-spacing:0;font-size:12px;padding:8px 12px}
+.dl-covh{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.dl-covl{display:flex;gap:10px;margin:4px 0;font-size:11.5px;color:var(--muted)}
+.dl-covl span{display:inline-flex;align-items:center;gap:4px}
+.dl-k{display:inline-block;width:10px;height:10px;border-radius:3px}
+.dl-k-ok{background:#22A06B}
+.dl-k-short{background:#F0A030}
+.dl-k-gap{background:#DC2626}
+.dl-covn{display:grid;grid-template-columns:1fr auto;gap:1px 10px;font-size:12px;color:var(--muted);margin-top:2px}
+.dl-covn em{font-style:normal;font-weight:800;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.dl .covtrack{height:84px}
+.dl-tw{color:#B45309}
+.dl-tb{color:var(--danger)}
+.dl-tg{color:#15803D}
+.dl .covbar{background:linear-gradient(180deg,#34B27B,#1F8A5B)}
+.dl .covbar.short{background:linear-gradient(180deg,#F5B54A,#D98A12)}
+.dl .covbar.gap{background:repeating-linear-gradient(45deg,#F7C5C5,#F7C5C5 4px,#E89999 4px,#E89999 8px)}
+
+/* ---------- footer ---------- */
+.dl-saved{font-size:12px;color:#15803D;font-weight:600}
+
+@media (max-width:900px){
+  .dl-ddbox{position:fixed;left:12px!important;right:12px!important;top:auto;bottom:12px;max-height:70vh;overflow:auto}
+}

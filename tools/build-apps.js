@@ -171,9 +171,15 @@ function buildDuty(html) {
     'if(intoCur===null)return;if(intoCur){d.id=S.id;');
   e.insertBefore('portal scripts', '</head>',
     script('/patch.js') + script('/shared/portal-bar.js') + script('/shared/bridge.js') + script('/shared/duty-bridge.js') +
-    '<link rel="stylesheet" href="/shared/duty-plus.css">\n');
-  // days, rules, Manpower, week view, drag, copy and cover (code in public/shared/duty-plus.js)
-  e.insertBefore('portal screens', '</body>', script('/shared/duty-plus.js'), { last: true }); // after the app's own functions
+    '<link rel="stylesheet" href="/shared/duty-plus.css">\n' + '<link rel="stylesheet" href="/shared/duty-look.css">\n');
+  // days, rules, Manpower, week view, drag, copy and cover (code in public/shared/duty-plus.js),
+  // then the calmer screen: menus, coverage in words, no "Reset to sample" (public/shared/duty-look.js)
+  e.insertBefore('portal screens', '</body>', script('/shared/duty-plus.js') + script('/shared/duty-look.js'), { last: true }); // after the app's own functions
+  // duty-look.js removes "Reset to sample" after the app has wired it (removing it from the page would stop the app's script)
+  for (const id of ['resetBtn', 'boardCtrls', 'staffBtn', 'sumBtn', 'printBtn', 'downloadBtn', 'uploadBtn', 'stGaps', 'stShort', 'stPeak', 'stHours', 'covPeakLbl']) {
+    if (!e.html.includes(`id="${id}"`)) throw new Error(`duty: duty-look.js needs the element #${id} in the app`);
+  }
+  if (!/\nlet covPeak=0,covGaps=0,covShort=0;/.test(e.html)) throw new Error('duty: duty-look.js needs covPeak/covGaps/covShort in the app');
   for (const fn of ['render', 'renderBoard', 'renderAreas', 'renderOff', 'renderLegend', 'renderStats', 'renderSummary', 'renderStaffList',
     'openDuty', 'fillSelects', 'updDur', 'buildPrint', 'deptCoverage', 'buildDeptSheets', 'sanSheet', 'setView', 'save', 'renderDeptPills']) {
     if (!new RegExp(`(?:^|[^\\w$.])function ${fn}\\(`).test(e.html)) throw new Error(`duty: duty-plus.js needs function ${fn}() in the app`);

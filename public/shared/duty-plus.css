@@ -54,6 +54,11 @@ button.gd-tag:hover{filter:brightness(.95)}
 .modal.gd-wide{width:min(720px,100%)}
 .gd-wlist{max-height:60vh;overflow:auto}
 .gd-wrow{padding:8px 0;border-bottom:1px solid var(--line)}
+.gd-pickall{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;margin-bottom:6px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+.gd-pickall label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.gd-pickall input{width:16px;height:16px}
+.gd-pickall span{color:var(--muted);font-size:12px}
+.gd-pickall button{padding:4px 10px;font-size:12px}
 .gd-picklist{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px}
 .gd-pick{display:block;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
 .gd-pick:hover{background:var(--panel2)}
