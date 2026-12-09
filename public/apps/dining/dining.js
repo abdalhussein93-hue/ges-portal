@@ -630,7 +630,7 @@
     });
   }
 
-  function hallRank(id) { var i = cols().map(function (h) { return h.id; }).indexOf(id); return i < 0 ? 99 : i; }
+  function hallRank(id) { var i = halls().map(function (h) { return h.id; }).indexOf(id); return i < 0 ? 99 : i; }
 
   function renderReport() {
     var cols = reportHalls();
@@ -649,7 +649,7 @@
     var body = rows.map(function (r) {
       var first = r.day !== prev; prev = r.day;
       return '<tr><td>' + (first ? '<b>' + esc(dayLabel(r.day)) + '</b>' : '') + '</td><td class="m-' + esc(r.meal) + '">' + esc(mealName(r.meal)) + '</td>' +
-        cols.map(function (h) { var n = r.cols[h.id] || 0; sums[h.id] = (sums[h.id] || 0) + n; return '<td class="' + (n ? '' : 'zero') + '">' + (n || '–') + '</td>'; }).join('') +
+        cols.map(function (h) { var n = r.halls[h.id] || 0; sums[h.id] = (sums[h.id] || 0) + n; return '<td class="' + (n ? '' : 'zero') + '">' + (n || '–') + '</td>'; }).join('') +
         '<td class="tot">' + r.total + '</td></tr>';
     }).join('');
     var sum = rows.length ? '<tr class="sum"><td>Total</td><td></td>' + cols.map(function (h) { return '<td>' + (sums[h.id] || 0) + '</td>'; }).join('') + '<td class="tot">' + total + '</td></tr>' : '';
@@ -668,7 +668,7 @@
     if (!report) return;
     var cols = reportHalls();
     var rows = [['Date', 'Meal'].concat(cols.map(function (h) { return h.label; }), ['Total'])];
-    dailyRows().forEach(function (r) { rows.push([r.day, mealName(r.meal)].concat(cols.map(function (h) { return r.cols[h.id] || 0; }), [r.total])); });
+    dailyRows().forEach(function (r) { rows.push([r.day, mealName(r.meal)].concat(cols.map(function (h) { return r.halls[h.id] || 0; }), [r.total])); });
     download('dining_meals_per_day_' + report.from + '_to_' + report.to + '.csv', csv(rows));
   };
   $('rep-csv-co').onclick = function () {
