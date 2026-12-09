@@ -228,6 +228,65 @@ describe('Dining Halls Management (PostgreSQL)', () => {
     assert.equal((await scan(guard, 'Worker1', 'MH00010')).json.result, 'allowed');
   });
 
+  it('Settings: renamed and switched-off halls, renamed meals with minutes, closed between meals, other card letters', async () => {
+    let { rev, doc } = (await P.request('GET', '/api/apps/dining/data', { cookie: admin })).json;
+    const before = doc.settings;
+    const settings = Object.assign({}, before, {
+      halls: [
+        { id: 'Senior', label: 'Senior Mess', short: 'Senior', sub: 'Officers', color: '#1a3a8f' },
+        { id: 'Junior', label: 'Junior Mess', short: 'Junior', sub: '', color: '#8f6a00', off: true },
+        { id: 'Worker1', label: 'Workers Hall', short: 'WH', sub: '', color: '#1a7a4a' },
+        { id: 'Hall8', label: 'Tent Hall', short: 'Tent', sub: 'New', color: '#6d28d9' },
+      ],
+      meals: [
+        { id: 'Breakfast', name: 'Breakfast', from: '05:30', to: '09:30' },
+        { id: 'Lunch', name: 'Ghada', from: '12:00', to: '15:00' },
+        { id: 'Dinner', name: 'Dinner', from: '18:30', to: '21:00' },
+      ],
+      closedBetween: true,
+      card: { prefix: 'GV', size: 'large', title: 'Test Camp' },
+    });
+    assert.equal((await P.request('POST', '/api/apps/dining/patch', { cookie: guard, body: { baseRev: rev, ops: [{ o: 's', p: ['settings'], v: settings }] } })).status, 403, 'guards cannot change settings');
+    let r = await P.request('POST', '/api/apps/dining/patch', { cookie: admin, body: { baseRev: rev, ops: [{ o: 's', p: ['settings'], v: settings }, { o: 's', p: ['cardPools'], v: { GV: 2 } }] } });
+    assert.equal(r.status, 200, r.text);
+    rev = r.json.rev;
+
+    setClock(at('2026-12-01', '10:00'));
+    let t = (await P.request('GET', '/api/dining/today', { cookie: guard })).json;
+    assert.equal(t.open, false);
+    assert.match(t.closedText, /Ghada starts at 12:00/);
+    r = await scan(guard, 'Worker1', 'MH00010');
+    assert.equal(r.json.code, 'closed', r.text);
+    assert.equal(r.json.result, 'denied');
+
+    setClock(at('2026-12-01', '12:30'));
+    t = (await P.request('GET', '/api/dining/today', { cookie: guard })).json;
+    assert.deepEqual([t.open, t.meal, t.mealName], [true, 'Lunch', 'Ghada']);
+    r = await scan(guard, 'Worker1', 'MH00010');
+    assert.equal(r.json.result, 'allowed', r.text);
+    assert.equal(r.json.reason, 'Welcome to Workers Hall');
+    assert.equal(r.json.meal, 'Lunch', 'the meal id stays: renaming never lets anybody in twice');
+    r = await scan(guard, 'Junior', 'MH00500');
+    assert.equal(r.status, 400);
+    assert.match(r.json.error, /switched off/);
+    assert.equal((await scan(guard, 'Hall8', 'MH00600')).json.result, 'unregistered', 'a new hall works at the gate');
+    assert.equal((await P.request('GET', '/api/dining/scans?from=2026-11-27&to=2026-11-27&hall=Junior', { cookie: viewer })).status, 200, 'a hall that is off can still be looked up');
+
+    const rep = (await P.request('GET', '/api/dining/report?from=2026-12-01&to=2026-12-01', { cookie: viewer })).json;
+    assert.deepEqual(rep.halls.map(h => h.id), ['Senior', 'Junior', 'Worker1', 'Hall8']);
+    assert.deepEqual(rep.mealList.map(m => m.name), ['Breakfast', 'Ghada', 'Dinner']);
+    const csv = await P.request('GET', '/api/dining/scans.csv?from=2026-12-01&to=2026-12-01', { cookie: viewer });
+    assert.match(csv.text, /"Ghada","Workers Hall","allowed"/);
+    const file = JSON.parse((await P.request('GET', '/api/dining/backup?from=2026-12-01&to=2026-12-01', { cookie: admin })).text);
+    assert.equal(file.barcodePool.length, 1002);
+    assert.deepEqual(file.barcodePool.slice(-2).map(c => c.barcode), ['GV00001', 'GV00002']);
+    assert.deepEqual(file.cardPools, { GV: 2 });
+
+    // back to the settings the next tests expect
+    r = await P.request('POST', '/api/apps/dining/patch', { cookie: admin, body: { baseRev: rev, ops: [{ o: 's', p: ['settings'], v: before }] } });
+    assert.equal(r.status, 200, r.text);
+  });
+
   it('the scans are kept after a restart', async () => {
     const before = (await P.request('GET', '/api/dining/scans?from=2026-10-01&to=2026-11-30&limit=200', { cookie: admin })).json.rows.length;
     await P.close();

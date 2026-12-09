@@ -10,7 +10,9 @@
   var P = window.GVCPatch, Portal = window.GESPortal;
 
   var TZ = 'Asia/Dubai';
-  var HALLS = [
+  // the built-in halls; an Admin renames, adds or switches off halls in Settings (settings.halls).
+  // A hall's id never changes: people, cards and scan records point at it.
+  var DEFAULT_HALLS = [
     { id: 'Senior', label: 'Senior Mess', short: 'Senior', sub: 'Officers', color: '#1a3a8f' },
     { id: 'Junior', label: 'Junior Mess', short: 'Junior', sub: 'Enlisted', color: '#8f6a00' },
     { id: 'Worker1', label: 'Worker 1', short: 'W1', sub: 'Mess hall', color: '#1a7a4a' },
@@ -19,8 +21,9 @@
     { id: 'Worker4', label: 'Worker 4', short: 'W4', sub: 'Mess hall', color: '#283593' },
     { id: 'Worker5', label: 'Worker 5', short: 'W5', sub: 'Mess hall', color: '#ad1457' }
   ];
-  var MEALS = ['Breakfast', 'Lunch', 'Dinner'];
   var DEFAULTS = { entryRule: 'meal', lunchFrom: 11, dinnerFrom: 17, allowUnregistered: true };
+  var MAX_HALLS = 30, MAX_MEALS = 6;
+  var HALL_COLORS = ['#1a3a8f', '#8f6a00', '#1a7a4a', '#00695c', '#558b2f', '#283593', '#ad1457', '#b45309', '#6d28d9', '#0e7490', '#be123c', '#4d7c0f'];
   var POOL_START = 1000;
   var LIST_PAGE = 100, CARDS_SHOWN = 100, PRINT_MAX = 3000;
   var RESULT_MS = 4000, SAME_CODE_MS = 4000, RETRY_MS = 5000;
@@ -39,15 +42,43 @@
   function esc(s) { return Portal.esc(s); }
   function readLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function writeLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
-  function hallOf(id) { return HALLS.find(function (h) { return h.id === id; }) || { id: id, label: id || '—', short: id || '—', color: '#6b7280' }; }
+  function settings() { return Object.assign({}, DEFAULTS, (D && D.settings) || {}); }
+  /** All halls (on and off), as the Admin set them; the built-in halls until then. */
+  function halls() {
+    var l = D && D.settings && D.settings.halls;
+    return Array.isArray(l) && l.some(function (h) { return h && h.id && !h.off; }) ? l : DEFAULT_HALLS;
+  }
+  /** Halls where people are scanned (not switched off). */
+  function openHalls() { return halls().filter(function (h) { return !h.off; }); }
+  function hallOf(id) {
+    return halls().find(function (h) { return h.id === id; }) || DEFAULT_HALLS.find(function (h) { return h.id === id; }) ||
+      { id: id, label: id || '—', short: id || '—', color: '#6b7280', unknown: true };
+  }
   function badge(id) { var h = hallOf(id); return '<span class="badge" style="--hc:' + h.color + '">' + esc(h.short) + '</span>'; }
+  function hhmm(min) { return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+  function toMin(s) { var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+  /** The meals in time order: the Admin's, or the ones from the older lunch / dinner hours. Same rules as the server. */
+  function meals() {
+    var l = D && D.settings && D.settings.meals;
+    if (Array.isArray(l) && l.length) return l.slice().sort(function (a, b) { return toMin(a.from) - toMin(b.from); });
+    var s = settings();
+    return [
+      { id: 'Breakfast', name: 'Breakfast', from: '05:00', to: hhmm(s.lunchFrom * 60) },
+      { id: 'Lunch', name: 'Lunch', from: hhmm(s.lunchFrom * 60), to: hhmm(s.dinnerFrom * 60) },
+      { id: 'Dinner', name: 'Dinner', from: hhmm(s.dinnerFrom * 60), to: '23:59' }
+    ];
+  }
+  function mealName(id) { var m = meals().find(function (x) { return x.id === id; }); return m ? m.name : String(id || ''); }
+  function cardSettings() {
+    var c = (D && D.settings && D.settings.card) || {};
+    return { title: c.title || '', size: ['small', 'medium', 'large'].indexOf(c.size) >= 0 ? c.size : 'medium', prefix: /^[A-Z]{1,4}$/.test(c.prefix || '') ? c.prefix : 'MH' };
+  }
   function isAdmin() { return role === 'admin'; }
   function canScan() { return role === 'admin' || role === 'operator'; }
-  function settings() { return Object.assign({}, DEFAULTS, (D && D.settings) || {}); }
   function people() { return (D && Array.isArray(D.people)) ? D.people : []; }
   function companies() { return (D && Array.isArray(D.companies)) ? D.companies : []; }
   function norm(code) { return String(code == null ? '' : code).replace(/\s+/g, '').toUpperCase(); }
-  function poolCode(n) { return 'MH' + String(n).padStart(5, '0'); }
+  function poolCode(n, prefix) { return (prefix || 'MH') + String(n).padStart(5, '0'); }
   /** Dining Halls API, for this page's camp. */
   function api(method, path, body) { return Portal.api(method, Portal.withCamp(path), body); }
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
@@ -136,11 +167,7 @@
     $('bk-all').href = Portal.withCamp('/api/dining/backup');
     document.querySelectorAll('.admin-only').forEach(function (el) { if (!isAdmin()) el.hidden = true; });
     document.querySelectorAll('.admin-op').forEach(function (el) { if (!canScan()) el.hidden = true; });
-    if (!HALLS.some(function (h) { return h.id === S.hall; })) S.hall = 'Senior';
-    fillHallSelect($('rec-hall'), 'All dining halls');
-    fillHallSelect($('cards-hall'), 'All dining halls');
-    fillHallSelect($('rel-hall'), 'All dining halls');
-    fillHallSelect($('pf-hall'));
+    fillHallSelects();
     renderHallButtons();
     tickClock(); setInterval(tickClock, 30000);
     $('rec-from').value = $('rec-to').value = today();
@@ -162,9 +189,19 @@
     $('clock').textContent = dayLabel(today()) + ' · ' + fmtTime.format(now);
   }
 
-  function fillHallSelect(sel, allLabel) {
+  function fillHallSelect(sel, allLabel, list) {
+    var keep = sel.value;
     sel.innerHTML = (allLabel ? '<option value="">' + esc(allLabel) + '</option>' : '') +
-      HALLS.map(function (h) { return '<option value="' + h.id + '">' + esc(h.label) + '</option>'; }).join('');
+      (list || halls()).map(function (h) { return '<option value="' + esc(h.id) + '">' + esc(h.label) + (h.off ? ' (switched off)' : '') + '</option>'; }).join('');
+    if (keep && sel.querySelector('option[value="' + CSS.escape(keep) + '"]')) sel.value = keep;
+  }
+  /** Hall lists follow the settings (an Admin may rename or switch off a hall on another device). */
+  function fillHallSelects() {
+    if (!openHalls().some(function (h) { return h.id === S.hall; })) S.hall = openHalls()[0].id;
+    fillHallSelect($('rec-hall'), 'All dining halls');
+    fillHallSelect($('cards-hall'), 'All dining halls');
+    fillHallSelect($('rel-hall'), 'All dining halls');
+    fillHallSelect($('pf-hall'), null, openHalls());
   }
 
   // ------------------------------------------------------------------ panels
@@ -177,6 +214,7 @@
     renderPanel(name);
   }
   function renderPanel(name) {
+    if (!$('dlg-person').open) fillHallSelects();
     if (name === 'scan') { renderHallButtons(); refreshToday(); refreshRecent(); keepAwake(); focusCode(); }
     else if (name === 'records') loadRecords(true);
     else if (name === 'reports') loadReport();
@@ -195,8 +233,8 @@
 
   // ================================================================== SCAN
   function renderHallButtons() {
-    $('halls').innerHTML = HALLS.map(function (h) {
-      return '<button type="button" data-hall="' + h.id + '" style="--hc:' + h.color + '" class="' + (h.id === S.hall ? 'on' : '') + '">' +
+    $('halls').innerHTML = openHalls().map(function (h) {
+      return '<button type="button" data-hall="' + esc(h.id) + '" style="--hc:' + esc(h.color) + '" class="' + (h.id === S.hall ? 'on' : '') + '">' +
         esc(h.label) + '<small>' + esc(h.sub) + '</small></button>';
     }).join('');
     $('halls').querySelectorAll('button').forEach(function (b) {
@@ -326,7 +364,9 @@
     return api('GET', '/api/dining/today').then(function (t) {
       setOnline(true);
       S.counts = t.counts;
-      $('meal-now').textContent = t.entryRule === 'day' ? 'One entry per day' : t.meal;
+      $('meal-now').textContent = t.open === false ? '⛔ Closed — no meal now' : t.entryRule === 'day' ? 'One entry per day' : (t.mealName || mealName(t.meal));
+      $('meal-now').classList.toggle('closed', t.open === false);
+      $('meal-now').title = t.open === false ? t.closedText || '' : '';
       updateCounts();
     }, function (e) { if (!e || !e.status || e.status >= 502) setOnline(false); });
   }
@@ -507,7 +547,7 @@
     var who = r.name || (unreg ? 'Card not registered' : '—');
     return '<div class="item"><span class="sdot ' + r.status + '"></span><div class="info">' +
       '<div class="name">' + esc(who) + ' <span class="pill ' + (r.status === 'allowed' ? 'ok' : 'no') + '">' + (r.status === 'allowed' ? 'IN' : 'DENIED') + '</span></div>' +
-      '<div class="meta">' + badge(r.hall) + ' ' + esc([r.company, r.meal, r.reason + (r.released ? ' (let in again)' : ''), r.scannedByName].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="meta">' + badge(r.hall) + ' ' + esc([r.company, mealName(r.meal), r.reason + (r.released ? ' (let in again)' : ''), r.scannedByName].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="mono">' + (r.method === 'nfc' ? '📶 ' : '') + esc(r.barcode) + (r.source === 'import' ? ' · from a backup' : '') + '</div></div>' +
       '<div class="time">' + esc(timeOf(r.at)) + '<br><small>' + esc(dayLabel(r.day)) + '</small></div></div>';
   }
@@ -561,7 +601,15 @@
     api('GET', '/api/dining/report?from=' + from + '&to=' + to).then(function (r) { report = r; renderReport(); }, function (e) { toast(e.message); });
   }
 
-  function mealRank(m) { var i = MEALS.indexOf(m); return i < 0 ? 9 : i; }
+  function mealRank(m) { var i = meals().map(function (x) { return x.id; }).indexOf(m); return i < 0 ? 9 : i; }
+  /** Report columns: every hall that is on, plus any hall (switched off or removed) that has meals in these dates. */
+  function reportHalls() {
+    var used = {};
+    report.daily.forEach(function (x) { used[x.hall] = 1; });
+    var list = halls().filter(function (h) { return !h.off || used[h.id]; });
+    Object.keys(used).forEach(function (id) { if (!list.some(function (h) { return h.id === id; })) list.push(hallOf(id)); });
+    return list;
+  }
 
   function dailyRows() {
     var map = {};
@@ -577,12 +625,15 @@
     return report.byCompany.slice().sort(function (a, b) {
       if (a.day !== b.day) return a.day < b.day ? 1 : -1;
       if (a.meal !== b.meal) return mealRank(a.meal) - mealRank(b.meal);
-      if (a.hall !== b.hall) return HALLS.indexOf(hallOf(a.hall)) - HALLS.indexOf(hallOf(b.hall));
+      if (a.hall !== b.hall) return hallRank(a.hall) - hallRank(b.hall);
       return String(a.company).localeCompare(String(b.company));
     });
   }
 
+  function hallRank(id) { var i = cols().map(function (h) { return h.id; }).indexOf(id); return i < 0 ? 99 : i; }
+
   function renderReport() {
+    var cols = reportHalls();
     var rows = dailyRows();
     var total = rows.reduce(function (a, r) { return a + r.total; }, 0);
     var days = {}; rows.forEach(function (r) { days[r.day] = 1; });
@@ -593,36 +644,37 @@
     $('rep-avg').textContent = nDays ? Math.round(total / nDays) : 0;
     $('rep-cos').textContent = Object.keys(cos).length;
 
-    var head = '<tr><th>Date</th><th>Meal</th>' + HALLS.map(function (h) { return '<th>' + esc(h.short) + '</th>'; }).join('') + '<th class="tot">Total</th></tr>';
+    var head = '<tr><th>Date</th><th>Meal</th>' + cols.map(function (h) { return '<th>' + esc(h.short) + '</th>'; }).join('') + '<th class="tot">Total</th></tr>';
     var sums = {}, prev = null;
     var body = rows.map(function (r) {
       var first = r.day !== prev; prev = r.day;
-      return '<tr><td>' + (first ? '<b>' + esc(dayLabel(r.day)) + '</b>' : '') + '</td><td class="m-' + esc(r.meal) + '">' + esc(r.meal) + '</td>' +
-        HALLS.map(function (h) { var n = r.halls[h.id] || 0; sums[h.id] = (sums[h.id] || 0) + n; return '<td class="' + (n ? '' : 'zero') + '">' + (n || '–') + '</td>'; }).join('') +
+      return '<tr><td>' + (first ? '<b>' + esc(dayLabel(r.day)) + '</b>' : '') + '</td><td class="m-' + esc(r.meal) + '">' + esc(mealName(r.meal)) + '</td>' +
+        cols.map(function (h) { var n = r.cols[h.id] || 0; sums[h.id] = (sums[h.id] || 0) + n; return '<td class="' + (n ? '' : 'zero') + '">' + (n || '–') + '</td>'; }).join('') +
         '<td class="tot">' + r.total + '</td></tr>';
     }).join('');
-    var sum = rows.length ? '<tr class="sum"><td>Total</td><td></td>' + HALLS.map(function (h) { return '<td>' + (sums[h.id] || 0) + '</td>'; }).join('') + '<td class="tot">' + total + '</td></tr>' : '';
-    $('rep-daily').innerHTML = head + (body || '<tr><td colspan="' + (HALLS.length + 3) + '" class="empty">No meals in these dates</td></tr>') + sum;
+    var sum = rows.length ? '<tr class="sum"><td>Total</td><td></td>' + cols.map(function (h) { return '<td>' + (sums[h.id] || 0) + '</td>'; }).join('') + '<td class="tot">' + total + '</td></tr>' : '';
+    $('rep-daily').innerHTML = head + (body || '<tr><td colspan="' + (cols.length + 3) + '" class="empty">No meals in these dates</td></tr>') + sum;
 
     var cr = companyRows(); prev = null;
     $('rep-co').innerHTML = '<tr><th>Date</th><th>Meal</th><th>Hall</th><th>Company</th><th class="tot">Meals</th></tr>' +
       (cr.map(function (x) {
         var first = x.day !== prev; prev = x.day;
-        return '<tr><td>' + (first ? '<b>' + esc(dayLabel(x.day)) + '</b>' : '') + '</td><td class="m-' + esc(x.meal) + '">' + esc(x.meal) + '</td><td>' + badge(x.hall) + '</td>' +
+        return '<tr><td>' + (first ? '<b>' + esc(dayLabel(x.day)) + '</b>' : '') + '</td><td class="m-' + esc(x.meal) + '">' + esc(mealName(x.meal)) + '</td><td>' + badge(x.hall) + '</td>' +
           '<td class="co">' + esc(x.company || '(no company)') + '</td><td class="tot">' + x.n + '</td></tr>';
       }).join('') || '<tr><td colspan="5" class="empty">No meals in these dates</td></tr>');
   }
 
   $('rep-csv-daily').onclick = function () {
     if (!report) return;
-    var rows = [['Date', 'Meal'].concat(HALLS.map(function (h) { return h.label; }), ['Total'])];
-    dailyRows().forEach(function (r) { rows.push([r.day, r.meal].concat(HALLS.map(function (h) { return r.halls[h.id] || 0; }), [r.total])); });
+    var cols = reportHalls();
+    var rows = [['Date', 'Meal'].concat(cols.map(function (h) { return h.label; }), ['Total'])];
+    dailyRows().forEach(function (r) { rows.push([r.day, mealName(r.meal)].concat(cols.map(function (h) { return r.cols[h.id] || 0; }), [r.total])); });
     download('dining_meals_per_day_' + report.from + '_to_' + report.to + '.csv', csv(rows));
   };
   $('rep-csv-co').onclick = function () {
     if (!report) return;
     var rows = [['Date', 'Meal', 'Dining hall', 'Company', 'Meals']];
-    companyRows().forEach(function (x) { rows.push([x.day, x.meal, hallOf(x.hall).label, x.company || '(no company)', x.n]); });
+    companyRows().forEach(function (x) { rows.push([x.day, mealName(x.meal), hallOf(x.hall).label, x.company || '(no company)', x.n]); });
     download('dining_meals_per_company_' + report.from + '_to_' + report.to + '.csv', csv(rows));
   };
 
@@ -633,6 +685,12 @@
     var list = [], seen = {};
     var top = Math.max(POOL_START, (Number(D.nextBarcode) || POOL_START + 1) - 1);
     for (var i = 1; i <= top; i++) { var c = poolCode(i); seen[c] = 1; list.push({ code: c, person: byCode[c] || null }); }
+    // cards added after an Admin chose another prefix (Settings > Cards): {PREFIX: how many}
+    var pools = (D.cardPools && typeof D.cardPools === 'object') ? D.cardPools : {};
+    Object.keys(pools).sort().forEach(function (pre) {
+      if (pre === 'MH' || !/^[A-Z]{1,4}$/.test(pre)) return;
+      for (var j = 1, n = Math.min(Number(pools[pre]) || 0, 99999); j <= n; j++) { var k = poolCode(j, pre); if (!seen[k]) { seen[k] = 1; list.push({ code: k, person: byCode[k] || null }); } }
+    });
     Object.keys(byCode).forEach(function (c) { if (!seen[c]) list.push({ code: c, person: byCode[c] }); });
     return list;
   }
@@ -701,9 +759,19 @@
   $('gen-btn').onclick = function () {
     var n = parseInt($('gen-count').value, 10);
     if (!(n >= 1 && n <= 500)) { toast('Enter 1 to 500'); return; }
-    var next = Math.max(Number(D.nextBarcode) || POOL_START + 1, POOL_START + 1);
-    if (!confirm('Add ' + n + ' new cards: ' + poolCode(next) + ' to ' + poolCode(next + n - 1) + '?')) return;
-    D.nextBarcode = next + n; save(); renderCards();
+    var pre = cardSettings().prefix;
+    if (pre === 'MH') {
+      var next = Math.max(Number(D.nextBarcode) || POOL_START + 1, POOL_START + 1);
+      if (!confirm('Add ' + n + ' new cards: ' + poolCode(next) + ' to ' + poolCode(next + n - 1) + '?')) return;
+      D.nextBarcode = next + n;
+    } else {
+      var have = (D.cardPools && Number(D.cardPools[pre])) || 0;
+      if (have + n > 99999) { toast('No more card numbers for ' + pre); return; }
+      if (!confirm('Add ' + n + ' new cards: ' + poolCode(have + 1, pre) + ' to ' + poolCode(have + n, pre) + '?')) return;
+      if (!D.cardPools || typeof D.cardPools !== 'object') D.cardPools = {};
+      D.cardPools[pre] = have + n;
+    }
+    save(); renderCards();
     toast(n + ' cards added');
   };
 
@@ -711,10 +779,12 @@
     var list = filteredCards();
     if (!list.length) { toast('No cards to print'); return; }
     if (list.length > PRINT_MAX) { alert('Too many cards (' + list.length + '). Use the filters to print at most ' + PRINT_MAX + ' at a time.'); return; }
-    var area = $('print-area');
+    var area = $('print-area'), cs = cardSettings();
+    area.className = 'size-' + cs.size;
     area.innerHTML = list.map(function (x) {
       var p = x.person, h = p ? hallOf(p.hall) : null;
-      return '<div class="pcard" style="--hc:' + (h ? h.color : '#9aa0ab') + '"><div class="ph">' + esc(h ? h.label.toUpperCase() : 'UNASSIGNED') + '</div>' +
+      return '<div class="pcard" style="--hc:' + esc(h ? h.color : '#9aa0ab') + '">' + (cs.title ? '<div class="pt">' + esc(cs.title) + '</div>' : '') +
+        '<div class="ph">' + esc(h ? h.label.toUpperCase() : 'UNASSIGNED') + '</div>' +
         '<svg data-code="' + esc(x.code) + '"></svg><div class="pc">' + esc(x.code) + '</div>' +
         '<div class="pn">' + esc(p ? p.name : '—') + '</div><div class="pi">' + esc(p ? (p.company || '-') + ' | Rm ' + (p.room || '-') : '') + '</div></div>';
     }).join('');
@@ -733,7 +803,11 @@
     $('pf-code').textContent = '🔲 ' + editing.code;
     $('pf-name').value = p ? p.name : '';
     $('pf-room').value = p ? p.room : '';
-    $('pf-hall').value = p && hallOf(p.hall).color !== '#6b7280' ? p.hall : (S.hall || 'Senior');
+    // a person in a hall that is switched off keeps it until the Admin chooses another
+    var hallList = openHalls().slice();
+    if (p && !hallOf(p.hall).unknown && !hallList.some(function (h) { return h.id === p.hall; })) hallList.push(hallOf(p.hall));
+    fillHallSelect($('pf-hall'), null, hallList);
+    $('pf-hall').value = p && !hallOf(p.hall).unknown ? p.hall : S.hall;
     var cos = companies().slice();
     if (p && p.company && cos.indexOf(p.company) < 0) cos.push(p.company);
     $('pf-co').innerHTML = '<option value="">— Choose company —</option>' + cos.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
@@ -848,24 +922,197 @@
   };
 
   // ================================================================== SETTINGS
-  function hourOptions(sel, from, to) {
-    var h = '';
-    for (var i = from; i <= to; i++) h += '<option value="' + i + '">' + String(i).padStart(2, '0') + ':00</option>';
-    sel.innerHTML = h;
+  // Each section has its own Save. Changes made on another device redraw a section only while it
+  // has no unsaved changes here (S.edit[section] = the copy being edited).
+  S.edit = {};
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  /** Saves some settings and keeps all the others (halls, meals, cards ...). */
+  function saveSettings(part) {
+    D.settings = Object.assign({}, DEFAULTS, D.settings || {}, part);
+    save();
   }
   function renderSettings() {
     var s = settings();
-    document.querySelectorAll('input[name="rule"]').forEach(function (r) { r.checked = r.value === s.entryRule; });
-    hourOptions($('set-lunch'), 1, 22); hourOptions($('set-dinner'), 2, 23);
-    $('set-lunch').value = s.lunchFrom; $('set-dinner').value = s.dinnerFrom;
-    $('set-unreg').checked = s.allowUnregistered !== false;
+    if (!S.edit.rule) {
+      document.querySelectorAll('input[name="rule"]').forEach(function (r) { r.checked = r.value === s.entryRule; });
+      $('set-unreg').checked = s.allowUnregistered !== false;
+    }
+    if (!S.edit.meals) { S.mealEdit = clone(meals()); $('set-closed').checked = s.closedBetween === true; drawMeals(); }
+    if (!S.edit.halls) { S.hallEdit = clone(halls()).map(function (h) { h.off = h.off === true; return h; }); drawHalls(); }
+    if (!S.edit.card) { var c = cardSettings(); $('set-prefix').value = c.prefix; $('set-title').value = c.title; $('set-size').value = c.size; drawCardDemo(); }
   }
+  function dirty(section) { S.edit[section] = true; }
+  document.querySelectorAll('input[name="rule"]').forEach(function (r) { r.onchange = function () { dirty('rule'); }; });
+  $('set-unreg').onchange = function () { dirty('rule'); };
   $('set-save').onclick = function () {
     var rule = (document.querySelector('input[name="rule"]:checked') || {}).value || 'meal';
-    var lunch = Number($('set-lunch').value), dinner = Number($('set-dinner').value);
-    if (!(lunch < dinner)) { alert('Dinner must start after lunch.'); return; }
-    D.settings = { entryRule: rule, lunchFrom: lunch, dinnerFrom: dinner, allowUnregistered: $('set-unreg').checked };
-    save(); toast('Settings saved');
+    saveSettings({ entryRule: rule, allowUnregistered: $('set-unreg').checked });
+    S.edit.rule = false; toast('Entry rule saved');
+  };
+
+  // ---------- meals
+  function mealId(name, taken) {
+    var base = String(name).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 20) || 'Meal', id = base, n = 2;
+    while (id === 'Day' || taken[id]) id = base + n++;
+    return id;
+  }
+  function drawMeals() {
+    var list = S.mealEdit;
+    $('meal-rows').innerHTML = list.map(function (m, i) {
+      return '<div class="set-row meal-row" data-i="' + i + '">' +
+        '<input class="sr-name" data-k="name" maxlength="30" value="' + esc(m.name) + '" placeholder="Meal name" aria-label="Meal name">' +
+        '<label class="sr-time">from<input type="time" data-k="from" value="' + esc(m.from) + '"></label>' +
+        '<label class="sr-time">to<input type="time" data-k="to" value="' + esc(m.to) + '"></label>' +
+        '<button type="button" class="sr-x" data-del="' + i + '" title="Remove this meal"' + (list.length < 2 ? ' disabled' : '') + '>✕</button></div>';
+    }).join('');
+    $('meal-add').disabled = list.length >= MAX_MEALS;
+    $('meal-note').textContent = list.length + ' meal' + (list.length !== 1 ? 's' : '');
+    checkMeals();
+  }
+  /** Same rules as the server: names, from before to, no overlap, at most 6. Returns the error text or ''. */
+  function checkMeals() {
+    var list = S.mealEdit.slice().sort(function (a, b) { return (toMin(a.from) || 0) - (toMin(b.from) || 0); }), err = '', names = {};
+    list.forEach(function (m, i) {
+      if (err) return;
+      var f = toMin(m.from), t = toMin(m.to), key = String(m.name).trim().toLowerCase();
+      if (!key) err = 'Every meal needs a name.';
+      else if (names[key]) err = 'Two meals are called "' + m.name.trim() + '".';
+      else if (f == null || t == null) err = m.name + ': choose both times.';
+      else if (t <= f) err = m.name + ': "to" must be after "from".';
+      else if (i && f < toMin(list[i - 1].to)) err = m.name + ' starts before ' + list[i - 1].name + ' ends.';
+      names[key] = 1;
+    });
+    $('meal-error').textContent = err;
+    return err;
+  }
+  $('meal-rows').addEventListener('input', function (e) {
+    var row = e.target.closest('.set-row'), k = e.target.dataset.k;
+    if (!row || !k) return;
+    S.mealEdit[Number(row.dataset.i)][k] = e.target.value;
+    dirty('meals'); checkMeals();
+  });
+  $('meal-rows').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-del]');
+    if (!b) return;
+    var m = S.mealEdit[Number(b.dataset.del)];
+    if (!confirm('Remove the meal "' + m.name + '"? Past records keep it.')) return;
+    S.mealEdit.splice(Number(b.dataset.del), 1); dirty('meals'); drawMeals();
+  });
+  $('meal-add').onclick = function () {
+    // the first free hour of the day (on the half hour), so the new meal does not overlap another
+    var free = function (f, t) { return S.mealEdit.every(function (m) { var a = toMin(m.from), b = toMin(m.to); return a == null || b == null || t < a || f > b; }); };
+    var from = null;
+    for (var x = 0; x + 60 < 24 * 60 && from === null; x += 30) if (free(x, x + 60)) from = x;
+    S.mealEdit.push({ id: '', name: '', from: from === null ? '' : hhmm(from), to: from === null ? '' : hhmm(from + 60) });
+    dirty('meals'); drawMeals();
+    var inputs = $('meal-rows').querySelectorAll('.sr-name'); inputs[inputs.length - 1].focus();
+  };
+  $('set-closed').onchange = function () { dirty('meals'); };
+  $('meal-save').onclick = function () {
+    if (checkMeals()) return;
+    var taken = {};
+    var list = S.mealEdit.map(function (m) { return { id: m.id, name: String(m.name).trim(), from: m.from, to: m.to }; });
+    list.forEach(function (m) { if (m.id) taken[m.id] = 1; });
+    list.forEach(function (m) { if (!m.id) { m.id = mealId(m.name, taken); taken[m.id] = 1; } });
+    list.sort(function (a, b) { return toMin(a.from) - toMin(b.from); });
+    var closed = $('set-closed').checked;
+    if (closed && !settings().closedBetween && !confirm('Refuse scans between meals?\n\nGuards will see "NO MEAL NOW" outside these times:\n' +
+      list.map(function (m) { return m.name + '  ' + m.from + ' – ' + m.to; }).join('\n'))) return;
+    saveSettings({ meals: list, closedBetween: closed });
+    S.edit.meals = false; S.mealEdit = clone(list); drawMeals(); refreshToday();
+    toast('Meals saved');
+  };
+
+  // ---------- dining halls
+  function drawHalls() {
+    var list = S.hallEdit, on = list.filter(function (h) { return !h.off; }).length;
+    $('hall-rows').innerHTML = list.map(function (h, i) {
+      return '<div class="set-row hall-row' + (h.off ? ' off' : '') + '" data-i="' + i + '">' +
+        '<input type="color" data-k="color" value="' + esc(h.color) + '" title="Colour" aria-label="Colour">' +
+        '<input class="sr-name" data-k="label" maxlength="40" value="' + esc(h.label) + '" placeholder="Hall name" aria-label="Hall name">' +
+        '<input class="sr-short" data-k="short" maxlength="10" value="' + esc(h.short) + '" placeholder="Short" title="Short name (badges, reports)" aria-label="Short name">' +
+        '<input class="sr-sub" data-k="sub" maxlength="40" value="' + esc(h.sub || '') + '" placeholder="Note, e.g. Officers" aria-label="Note">' +
+        '<label class="sr-on" title="At the gates"><input type="checkbox" data-k="on"' + (h.off ? '' : ' checked') + '> On</label>' +
+        '<span class="sr-move"><button type="button" data-up="' + i + '" title="Move up"' + (i ? '' : ' disabled') + '>▲</button>' +
+        '<button type="button" data-down="' + i + '" title="Move down"' + (i < list.length - 1 ? '' : ' disabled') + '>▼</button></span></div>';
+    }).join('');
+    $('hall-add').disabled = list.length >= MAX_HALLS;
+    $('hall-note').textContent = on + ' on' + (list.length > on ? ' · ' + (list.length - on) + ' off' : '');
+    checkHalls();
+  }
+  function checkHalls() {
+    var err = '', names = {};
+    S.hallEdit.forEach(function (h) {
+      if (err) return;
+      var key = String(h.label).trim().toLowerCase();
+      if (!key) err = 'Every dining hall needs a name.';
+      else if (names[key]) err = 'Two dining halls are called "' + h.label.trim() + '".';
+      names[key] = 1;
+    });
+    if (!err && !S.hallEdit.some(function (h) { return !h.off; })) err = 'At least one dining hall must be on.';
+    $('hall-error').textContent = err;
+    return err;
+  }
+  $('hall-rows').addEventListener('input', function (e) {
+    var row = e.target.closest('.set-row'), k = e.target.dataset.k;
+    if (!row || !k) return;
+    var h = S.hallEdit[Number(row.dataset.i)];
+    if (k === 'on') { h.off = !e.target.checked; row.classList.toggle('off', h.off); }
+    else h[k] = e.target.value;
+    dirty('halls'); checkHalls();
+  });
+  $('hall-rows').addEventListener('click', function (e) {
+    var up = e.target.closest('[data-up]'), down = e.target.closest('[data-down]');
+    if (!up && !down) return;
+    var i = Number(up ? up.dataset.up : down.dataset.down), j = up ? i - 1 : i + 1, l = S.hallEdit;
+    var t = l[i]; l[i] = l[j]; l[j] = t;
+    dirty('halls'); drawHalls();
+  });
+  $('hall-add').onclick = function () {
+    var ids = {}, n = S.hallEdit.length + 1;
+    S.hallEdit.forEach(function (h) { ids[h.id] = 1; });
+    while (ids['Hall' + n]) n++;
+    S.hallEdit.push({ id: 'Hall' + n, label: '', short: '', sub: '', color: HALL_COLORS[S.hallEdit.length % HALL_COLORS.length], off: false });
+    dirty('halls'); drawHalls();
+    var inputs = $('hall-rows').querySelectorAll('.sr-name'); inputs[inputs.length - 1].focus();
+  };
+  $('hall-save').onclick = function () {
+    if (checkHalls()) return;
+    var list = S.hallEdit.map(function (h) {
+      var label = String(h.label).trim();
+      return { id: h.id, label: label, short: String(h.short || '').trim() || label.slice(0, 10), sub: String(h.sub || '').trim(), color: h.color, off: h.off === true };
+    });
+    var count = {};
+    people().forEach(function (p) { count[p.hall] = (count[p.hall] || 0) + 1; });
+    var goingOff = list.filter(function (h) { return h.off && !hallOf(h.id).off && count[h.id]; });
+    if (goingOff.length && !confirm('Switch off ' + goingOff.map(function (h) { return h.label + ' (' + count[h.id] + ' people)'; }).join(', ') +
+      '?\n\nThese people cannot be scanned until you give them another hall or switch the hall on again.')) return;
+    saveSettings({ halls: list });
+    S.edit.halls = false; S.hallEdit = clone(list); drawHalls(); fillHallSelects(); renderHallButtons();
+    toast('Dining halls saved');
+  };
+
+  // ---------- cards
+  function drawCardDemo() {
+    var pre = $('set-prefix').value.trim().toUpperCase(), title = $('set-title').value.trim(), h = openHalls()[0];
+    var ok = /^[A-Z]{1,4}$/.test(pre);
+    $('card-demo').className = 'card-demo size-' + $('set-size').value;
+    $('card-demo').innerHTML = '<div class="pcard" style="--hc:' + esc(h.color) + '">' + (title ? '<div class="pt">' + esc(title) + '</div>' : '') +
+      '<div class="ph">' + esc(h.label.toUpperCase()) + '</div><div class="bars"></div><div class="pc">' + esc(poolCode(1, ok ? pre : 'MH')) + '</div>' +
+      '<div class="pn">Sample Name</div><div class="pi">Company | Rm 101</div></div>';
+    $('card-error').textContent = ok ? '' : 'Use 1 to 4 letters (A–Z).';
+    var have = ok && pre !== 'MH' ? ((D.cardPools && Number(D.cardPools[pre])) || 0) : 0;
+    $('prefix-note').textContent = !ok ? '' : pre === 'MH'
+      ? '"Add cards" makes MH cards, as before.'
+      : '"Add cards" will make ' + poolCode(have + 1, pre) + ', ' + poolCode(have + 2, pre) + ' … Cards already made (MH…) keep working.';
+  }
+  ['set-prefix', 'set-title', 'set-size'].forEach(function (id) { $(id).addEventListener('input', function () { dirty('card'); drawCardDemo(); }); });
+  $('card-save').onclick = function () {
+    var pre = $('set-prefix').value.trim().toUpperCase();
+    if (!/^[A-Z]{1,4}$/.test(pre)) { drawCardDemo(); return; }
+    saveSettings({ card: { prefix: pre, title: $('set-title').value.trim(), size: $('set-size').value } });
+    S.edit.card = false; $('set-prefix').value = pre; drawCardDemo();
+    toast('Card settings saved');
   };
 
   // ------------------------------------------------------------------ backup download

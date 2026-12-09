@@ -173,8 +173,15 @@
 
   function systems() {
     return system('dining', numbers('dining'), function (all) {
-      var meals = ['Breakfast', 'Lunch', 'Dinner'].map(function (m) { return [m, num(all.reduce(function (n, d) { return n + (d.byMeal[m] || 0); }, 0))]; });
-      var now = all.every(function (d) { return d.meal === all[0].meal; }) ? ' · now: ' + all[0].meal : '';
+      // meal ids in time order, with the names the Admins gave them (Dining Halls settings)
+      var ids = [], names = {};
+      all.forEach(function (d) {
+        (d.meals || [{ id: 'Breakfast', name: 'Breakfast' }, { id: 'Lunch', name: 'Lunch' }, { id: 'Dinner', name: 'Dinner' }]).forEach(function (m) {
+          if (ids.indexOf(m.id) < 0) { ids.push(m.id); names[m.id] = m.name; }
+        });
+      });
+      var meals = ids.map(function (m) { return [names[m], num(all.reduce(function (n, d) { return n + (d.byMeal[m] || 0); }, 0))]; });
+      var now = all.every(function (d) { return d.meal === all[0].meal; }) ? ' · now: ' + (all[0].mealName || all[0].meal) : '';
       var refused = sum(all, 'denied');
       return value(num(sum(all, 'total')), 'meals scanned today' + now) + rows(meals.concat(refused ? [['Refused scans', num(refused), true]] : []));
     }) +
@@ -261,14 +268,18 @@
     var list = numbers('dining');
     if (!list.length) return '';
     var days = addTrends(list, ['meals']), series = [['meals', 'Meals scanned', BLUE]], halls = {};
-    list.forEach(function (c) { Object.keys(c.d.byHall).forEach(function (k) { halls[k] = (halls[k] || 0) + c.d.byHall[k]; }); });
-    var order = Object.keys(HALLS), names = Object.keys(halls).sort(function (a, b) {
+    var label = Object.assign({}, HALLS), order = Object.keys(HALLS);
+    list.forEach(function (c) {
+      Object.keys(c.d.byHall).forEach(function (k) { halls[k] = (halls[k] || 0) + c.d.byHall[k]; });
+      (c.d.halls || []).forEach(function (h) { label[h.id] = h.label; if (order.indexOf(h.id) < 0) order.push(h.id); }); // names from Dining Halls settings
+    });
+    var names = Object.keys(halls).sort(function (a, b) {
       var x = order.indexOf(a), y = order.indexOf(b);
       return (x < 0 ? 99 : x) - (y < 0 ? 99 : y);
     });
     return '<section class="ov-card ov-chart"><div class="ov-head"><div><h2>Meals scanned</h2><p class="sub">Dining Halls, last 7 days</p></div></div>' +
       columns('meals', days, series, 'No meals scanned in the last 7 days.') +
-      (names.length ? '<div class="ov-halls"><span>Today by hall:</span>' + names.map(function (k) { return '<span>' + esc(HALLS[k] || k) + ' <b>' + num(halls[k]) + '</b></span>'; }).join('') + '</div>' : '') +
+      (names.length ? '<div class="ov-halls"><span>Today by hall:</span>' + names.map(function (k) { return '<span>' + esc(label[k] || k) + ' <b>' + num(halls[k]) + '</b></span>'; }).join('') + '</div>' : '') +
       table('meals', days, series) + '</section>';
   }
 

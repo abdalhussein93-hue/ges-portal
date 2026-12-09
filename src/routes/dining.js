@@ -69,7 +69,7 @@ function register(router, { dining, audit, config, apps, camps }) {
   router.get('/api/dining/scans.csv', async ctx => {
     const a = role(ctx, 'viewer');
     const q = ctx.url.searchParams;
-    dining.filter(q, true); // check the range before the download starts
+    dining.filter(a.campId, q, true); // check the range before the download starts
     await audit.record({ username: ctx.user.username, appId: key(a.campId), action: 'dining-export', details: { from: q.get('from'), to: q.get('to') }, ip: ctx.ip });
     await stream(ctx, 'text/csv; charset=utf-8', `dining_scans_${fileCamp(a.campId)}_${q.get('from')}_to_${q.get('to')}.csv`, write => dining.exportCsv(a.campId, q, write));
   });
@@ -78,7 +78,7 @@ function register(router, { dining, audit, config, apps, camps }) {
   router.get('/api/dining/backup', async ctx => {
     const a = role(ctx, 'admin');
     const q = ctx.url.searchParams;
-    if (q.get('from') || q.get('to')) dining.filter(q, true); // check the range before the download starts
+    if (q.get('from') || q.get('to')) dining.filter(a.campId, q, true); // check the range before the download starts
     dining.setup(a.campId);
     await audit.record({ username: ctx.user.username, appId: key(a.campId), action: 'dining-backup', details: { from: q.get('from') || 'all', to: q.get('to') || 'all' }, ip: ctx.ip });
     const stamp = new Date().toISOString().slice(0, 10);

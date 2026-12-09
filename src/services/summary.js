@@ -90,9 +90,9 @@ function movementTrend(doc, name, days) {
 }
 
 /** Dining numbers from countsBetween rows: today's totals by hall and meal, and the allowed meals of each day. */
-function diningNumbers(rows, days) {
+function diningNumbers(rows, days, mealIds = Dining.MEALS) {
   const today = days[days.length - 1];
-  const out = { total: 0, denied: 0, byHall: {}, byMeal: Object.fromEntries(Dining.MEALS.map(m => [m, 0])) };
+  const out = { total: 0, denied: 0, byHall: {}, byMeal: Object.fromEntries(mealIds.map(m => [m, 0])) };
   const trend = new Map(days.map(day => [day, 0]));
   for (const r of rows) {
     if (r.status === 'allowed') {
@@ -246,20 +246,23 @@ class SummaryService {
 
   async build() {
     const at = this.now();
-    const { day, hour } = Dining.localParts(at);
+    const { day, hour, minute } = Dining.localParts(at);
     const days = lastDays(day, TREND_DAYS);
     const campDoc = this.doc('camp', null);
     const camps = [];
     for (const c of this.camps.list()) {
       const diningDoc = this.doc('dining', c.id);
       const costingDoc = this.doc('costing', c.id);
-      const meal = Dining.mealOf(hour, Dining.settingsOf(diningDoc));
+      const ds = Dining.settingsOf(diningDoc);
+      const meal = Dining.mealAt(hour * 60 + minute, ds);
+      // names as the Admin set them in Dining Halls settings (the ids never change)
+      const diningNames = { mealName: Dining.mealName(meal, ds), meals: ds.meals.map(m => ({ id: m.id, name: m.name })), halls: ds.halls.map(h => ({ id: h.id, label: h.label })) };
       camps.push({
         id: c.id, name: c.name,
         camp: campDoc && Object.assign(campNumbers(campDoc, c.name, day), {
           blockList: blockNumbers(campDoc, c.name), trend: movementTrend(campDoc, c.name, days), entries: entryNumbers(campDoc, c.name),
         }),
-        dining: diningDoc && Object.assign({ meal }, diningNumbers(await this.scans.countsBetween(c.id, days[0], day), days)),
+        dining: diningDoc && Object.assign({ meal }, diningNames, diningNumbers(await this.scans.countsBetween(c.id, days[0], day), days, ds.meals.map(m => m.id))),
         costing: costingDoc && Object.assign(costingNumbers(costingDoc, day), { trend: days.map(d => ({ day: d, status: costingStatus(costingDoc, d) })) }),
         manpower: manpowerNumbers(this.doc('manpower', c.id), at.toISOString().slice(0, 10)),
         duty: dutyNumbers(this.doc('duty', c.id)),

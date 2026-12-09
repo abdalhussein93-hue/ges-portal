@@ -22,11 +22,6 @@ function personView(p) {
   return p ? { id: String(p.id), name: p.name || '', company: p.company || '', room: p.room || '', hall: p.hall || '', barcode: p.barcode || '', allowed: p.allowed !== false } : null;
 }
 
-function hallLabel(id) {
-  const h = Dining.HALLS.find(x => x.id === id);
-  return h ? h.label : id;
-}
-
 function daysBetween(from, to) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 }
@@ -49,14 +44,21 @@ class DiningService {
     return doc;
   }
 
-  /** Today in camp time, the current meal and the settings. */
+  /** Today in camp time, the current meal (its id), whether a meal is being served, and the settings. */
   clock(campId) {
     const doc = this.documents.get(this.key(campId)).doc;
     const settings = Dining.settingsOf(doc);
     const at = this.now();
-    const { day, hour } = Dining.localParts(at);
-    const meal = Dining.mealOf(hour, settings);
-    return { at, day, meal, slot: Dining.slotOf(meal, settings), settings };
+    const { day, hour, minute } = Dining.localParts(at);
+    const minutes = hour * 60 + minute;
+    const meal = Dining.mealAt(minutes, settings);
+    const open = !settings.closedBetween || Dining.serving(minutes, settings);
+    return { at, day, meal, slot: Dining.slotOf(meal, settings), settings, open, next: open ? null : Dining.nextMeal(minutes, settings) };
+  }
+
+  /** Why the gate is closed now ("refuse scans between meals" is on). */
+  closedText(next) {
+    return next ? `No meal is served now. ${next.name} starts at ${next.from}.` : 'No meal is served now. The meals of today are over.';
   }
 
   /**
@@ -68,15 +70,17 @@ class DiningService {
    */
   async scan(campId, user, role, input) {
     const hall = String((input && input.hall) || '');
-    if (!Dining.HALL_IDS.has(hall)) throw new UserError('Choose the dining hall first.');
+    const doc = this.setup(campId);
+    const { at, day, meal, slot, settings, open, next } = this.clock(campId);
+    if (!Dining.isOpenHall(hall, settings)) {
+      throw new UserError(Dining.isKnownHall(hall, settings) ? 'This dining hall is switched off in Settings. Choose another hall.' : 'Choose the dining hall first.');
+    }
     const read = Dining.normBarcode(input && input.barcode);
     if (!read) throw new UserError('This is not a valid barcode.');
     const method = input && input.method === 'nfc' ? 'nfc' : 'code';
     const decision = input && input.decision;
     if (decision !== undefined && decision !== 'allow' && decision !== 'deny') throw new UserError('Bad request.');
 
-    const doc = this.setup(campId);
-    const { at, day, meal, slot, settings } = this.clock(campId);
     const person = Dining.findPerson(doc, read);
     // one person = one card: an NFC tag counts as the card it is linked to
     const barcode = person ? Dining.normBarcode(person.barcode) || read : read;
@@ -94,6 +98,7 @@ class DiningService {
       return deny('already', 'ALREADY ENTERED', this.alreadyText(meal, settings), first && first.at);
     };
 
+    if (!open) return deny('closed', 'NO MEAL NOW', this.closedText(next));
     if (!person) {
       if (!decision) return { result: 'unregistered', barcode, hall, meal, method, canAllow: settings.allowUnregistered || role === 'admin' };
       if (decision === 'deny') return deny('manual-deny', 'DENIED', 'Card not registered - denied by security');
@@ -105,14 +110,14 @@ class DiningService {
       return allow('manual-allow', 'MANUALLY ALLOWED', 'Card not registered - allowed by security');
     }
     if (person.allowed === false) return deny('blocked', 'ACCESS DENIED', 'Blocked by the Admin');
-    if (person.hall !== hall) return deny('wrong-hall', 'WRONG DINING HALL', `Belongs to ${hallLabel(person.hall)}`);
+    if (person.hall !== hall) return deny('wrong-hall', 'WRONG DINING HALL', `Belongs to ${Dining.hallLabel(person.hall, settings)}`);
     const first = await this.scans.findEntry(entryKey);
     if (first) return deny('already', 'ALREADY ENTERED', this.alreadyText(meal, settings), first.at);
-    return allow('ok', 'ACCESS GRANTED', `Welcome to ${hallLabel(hall)}`);
+    return allow('ok', 'ACCESS GRANTED', `Welcome to ${Dining.hallLabel(hall, settings)}`);
   }
 
   alreadyText(meal, settings) {
-    return settings.entryRule === 'day' ? 'Already entered today' : `Already entered for ${meal.toLowerCase()} today`;
+    return settings.entryRule === 'day' ? 'Already entered today' : `Already entered for ${Dining.mealName(meal, settings).toLowerCase()} today`;
   }
 
   async record(base, extra, view) {
@@ -132,14 +137,14 @@ class DiningService {
 
   /** Numbers for today (camp time). */
   async today(campId) {
-    const { day, meal, settings } = this.clock(campId);
+    const { day, meal, settings, open, next } = this.clock(campId);
     const counts = await this.scans.dayCounts(campId, day);
-    return { day, meal, entryRule: settings.entryRule, counts };
+    return { day, meal, mealName: Dining.mealName(meal, settings), open, closedText: open ? '' : this.closedText(next), entryRule: settings.entryRule, counts };
   }
 
   /** Scan records, newest first. */
   async list(campId, query) {
-    const f = Object.assign(this.filter(query, false), { campId });
+    const f = Object.assign(this.filter(campId, query, false), { campId });
     const limit = Math.min(Math.max(Number(query.get('limit')) || 100, 1), MAX_LIST);
     const beforeId = Number(query.get('beforeId'));
     if (Number.isInteger(beforeId) && beforeId > 0) f.beforeId = beforeId;
@@ -147,7 +152,7 @@ class DiningService {
   }
 
   /** Filters from the URL, checked. */
-  filter(query, needRange) {
+  filter(campId, query, needRange) {
     const f = {};
     const from = query.get('from'), to = query.get('to');
     if (from || to || needRange) {
@@ -155,7 +160,10 @@ class DiningService {
       f.from = from; f.to = to;
     }
     const hall = query.get('hall');
-    if (hall) { if (!Dining.HALL_IDS.has(hall)) throw new UserError('Unknown dining hall.'); f.hall = hall; }
+    if (hall) {
+      if (!Dining.isKnownHall(hall, this.settings(campId))) throw new UserError('Unknown dining hall.');
+      f.hall = hall;
+    }
     const status = query.get('status');
     if (status) { if (status !== 'allowed' && status !== 'denied') throw new UserError('Bad status.'); f.status = status; }
     const q = String(query.get('q') || '').trim().slice(0, 60);
@@ -165,15 +173,25 @@ class DiningService {
 
   /** Meals per day / meal / hall and per company, for a date range. */
   async report(campId, query) {
-    const { from, to } = this.filter(query, true);
+    const { from, to } = this.filter(campId, query, true);
     if (daysBetween(from, to) > MAX_REPORT_DAYS) throw new UserError(`Choose at most ${MAX_REPORT_DAYS} days.`);
     const r = await this.scans.report(campId, from, to);
-    return { from, to, halls: Dining.HALLS, meals: Dining.MEALS, daily: r.daily, byCompany: r.byCompany, firstDay: await this.scans.firstDay(campId) };
+    const settings = this.settings(campId);
+    return {
+      from, to, halls: settings.halls, meals: settings.meals.map(m => m.id), mealList: settings.meals,
+      daily: r.daily, byCompany: r.byCompany, firstDay: await this.scans.firstDay(campId),
+    };
+  }
+
+  /** The camp's settings, checked and with defaults (see domain/dining.js settingsOf). */
+  settings(campId) {
+    return Dining.settingsOf(this.documents.get(this.key(campId)).doc);
   }
 
   /** Writes every scan in the range as CSV (Excel opens it). */
   async exportCsv(campId, query, write) {
-    const f = Object.assign(this.filter(query, true), { campId });
+    const f = Object.assign(this.filter(campId, query, true), { campId });
+    const settings = this.settings(campId);
     const cell = v => {
       let s = String(v == null ? '' : v);
       if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // never a formula in Excel
@@ -182,14 +200,14 @@ class DiningService {
     await write('﻿' + ['Date', 'Time', 'Meal', 'Dining hall', 'Status', 'Name', 'Company', 'Room', 'Barcode', 'Reason', 'Scanned by', 'Source'].join(',') + '\r\n');
     const time = new Intl.DateTimeFormat('en-GB', { timeZone: Dining.TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
     await this.scans.each(f, rows => write(rows.map(r => [
-      r.day, time.format(new Date(r.at)), r.meal, hallLabel(r.hall), r.status, r.name, r.company, r.room, r.barcode,
+      r.day, time.format(new Date(r.at)), Dining.mealName(r.meal, settings), Dining.hallLabel(r.hall, settings), r.status, r.name, r.company, r.room, r.barcode,
       r.reason + (r.released ? ' (let in again by Admin)' : ''), r.scannedByName || r.scannedBy, r.source,
     ].map(cell).join(',')).join('\r\n') + '\r\n'));
   }
 
   /** Admin: lets people in again today (one hall or all). */
   async release(campId, user, hall, ip) {
-    if (hall && !Dining.HALL_IDS.has(hall)) throw new UserError('Unknown dining hall.');
+    if (hall && !Dining.isKnownHall(hall, this.settings(campId))) throw new UserError('Unknown dining hall.');
     const { day } = this.clock(campId);
     const n = await this.scans.release({ campId, day, hall: hall || null, username: user.username });
     await this.audit.record({ username: user.username, appId: this.key(campId), action: 'dining-release', details: { day, hall: hall || 'all', entries: n }, ip });
@@ -241,20 +259,16 @@ class DiningService {
    */
   async backup(campId, campName, query, write) {
     const f = { campId };
-    if (query.get('from') || query.get('to')) Object.assign(f, this.filter(query, true));
+    if (query.get('from') || query.get('to')) Object.assign(f, this.filter(campId, query, true));
     const doc = this.setup(campId);
     const settings = Dining.settingsOf(doc);
     const next = Math.max(Number(doc.nextBarcode) || 0, Dining.FIRST_POOL + 1);
     const people = (doc.people || []).map(p => Object.assign({}, p, { category: p.hall }));
     const owner = new Map(people.map(p => [Dining.normBarcode(p.barcode), p.id]));
-    const pool = [];
-    for (let i = 1; i < next; i++) {
-      const code = Dining.poolCode(i);
-      pool.push({ barcode: code, assigned: owner.has(code), personId: owner.has(code) ? owner.get(code) : null });
-    }
+    const pool = Dining.cardCodes(doc).map(code => ({ barcode: code, assigned: owner.has(code), personId: owner.has(code) ? owner.get(code) : null }));
     const head = {
       version: 1, app: 'Dining Halls Management', camp: campName, date: this.now().toISOString(),
-      range: f.from ? { from: f.from, to: f.to } : 'all', settings, nextBarcode: next,
+      range: f.from ? { from: f.from, to: f.to } : 'all', settings, nextBarcode: next, cardPools: doc.cardPools || {},
       companies: doc.companies || [], people, barcodePool: pool, entries: {},
     };
     let s = JSON.stringify(head);

@@ -188,13 +188,43 @@
       <div class="card-body">
         <label class="opt"><input type="radio" name="rule" value="meal"><span><b>Once per meal</b><br><small>A person can come for breakfast, lunch and dinner — once each.</small></span></label>
         <label class="opt"><input type="radio" name="rule" value="day"><span><b>Once per day</b><br><small>One entry per day in their dining hall.</small></span></label>
-        <div class="row2">
-          <label class="field">Lunch starts at<select id="set-lunch"></select></label>
-          <label class="field">Dinner starts at<select id="set-dinner"></select></label>
-        </div>
-        <p class="note">Breakfast is until lunch starts. Times are camp time (UAE).</p>
         <label class="check"><input type="checkbox" id="set-unreg"> Guards may let in a card that is not registered (it is recorded with their name)</label>
-        <button type="button" class="btn-dark block" id="set-save">Save settings</button>
+        <button type="button" class="btn-dark block" id="set-save">Save entry rule</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">🕘 Meals <span class="head-note" id="meal-note"></span></div>
+      <div class="card-body">
+        <p class="note">Camp time (UAE). A scan belongs to the meal that started last; before the first meal it counts for the first meal. Renaming a meal is safe: nobody can enter twice because of it.</p>
+        <div class="set-rows" id="meal-rows"></div>
+        <button type="button" class="btn-light block" id="meal-add">➕ Add a meal (e.g. Suhoor)</button>
+        <label class="check"><input type="checkbox" id="set-closed"> Refuse scans between meals (outside the times above)</label>
+        <div class="error" id="meal-error"></div>
+        <button type="button" class="btn-dark block" id="meal-save">Save meals</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">🏛 Dining halls <span class="head-note" id="hall-note"></span></div>
+      <div class="card-body">
+        <p class="note">The halls the guards choose at the gate. A hall that is switched off is not at the gates any more; its people, cards and records stay.</p>
+        <div class="set-rows" id="hall-rows"></div>
+        <button type="button" class="btn-light block" id="hall-add">➕ Add a dining hall</button>
+        <div class="error" id="hall-error"></div>
+        <button type="button" class="btn-dark block" id="hall-save">Save dining halls</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">🔲 Cards and printing</div>
+      <div class="card-body">
+        <div class="row2">
+          <label class="field">Barcode letters for new cards<input id="set-prefix" maxlength="4" autocapitalize="characters" placeholder="MH"></label>
+          <label class="field">Card size when printing<select id="set-size"><option value="small">Small — 4 per row</option><option value="medium">Medium — 3 per row</option><option value="large">Large — 2 per row</option></select></label>
+        </div>
+        <label class="field">Title printed on top of each card (optional)<input id="set-title" maxlength="60" placeholder="e.g. Global Village Camp"></label>
+        <div class="card-demo" id="card-demo"></div>
+        <p class="note" id="prefix-note"></p>
+        <div class="error" id="card-error"></div>
+        <button type="button" class="btn-dark block" id="card-save">Save card settings</button>
       </div>
     </div>
     <div class="card">

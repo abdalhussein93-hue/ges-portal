@@ -1,0 +1,23 @@
+/* Camp Management: "Add many rooms" (see camp-rooms.js). Uses the app's modal, form and button styles. */
+.cr-modal{width:min(980px,96vw);max-height:92vh;overflow:auto}
+.cr-top{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+.cr-top .form-row{margin-bottom:0;width:150px}
+.cr-hint{font-size:12px;color:var(--text2);flex:1;min-width:240px;padding-bottom:6px}
+.cr-tablewrap{overflow-x:auto;margin:12px 0 8px}
+.cr-table{width:100%;border-collapse:collapse}
+.cr-table th{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);text-align:left;padding:4px 4px}
+.cr-table td{padding:3px 4px}
+.cr-table .form-ctrl{min-width:64px;padding:6px 8px}
+.cr-table select.form-ctrl{min-width:110px}
+.cr-table input[data-k="unitType"]{min-width:100px}
+.cr-x{padding:4px 8px}
+.cr-preview{margin:12px 0 4px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);font-size:13px}
+.cr-preview.cr-good{border-color:#86efac;background:#f0fdf4}
+.cr-preview.cr-bad{border-color:#fca5a5;background:#fef2f2;color:#b91c1c}
+.cr-big{font-size:14px}
+.cr-big b{font-size:16px}
+.cr-mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
+.cr-cats{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.cr-cats span{background:#fff;border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12px}
+.cr-skip{margin-top:6px;color:#92400e;font-size:12px}
+.cr-open{margin-left:2px}

@@ -45,8 +45,15 @@ function buildCamp(html, seed) {
   addApprovalsAndMovement(e);
   e.insertBefore('portal scripts', '</body>',
     script('/patch.js') + script('/shared/portal-bar.js') + script('/shared/camp-approvals.js') + script('/shared/camp-sync.js') +
-    script('/shared/camp-entries.js') + script('/shared/camp-entry.js'), { last: true }); // confirming the check in/out entry
-  e.insertBefore('entry confirmation: styles', '</head>', '<link rel="stylesheet" href="/shared/camp-entry.css">\n');
+    script('/shared/camp-entries.js') + script('/shared/camp-entry.js') + // confirming the check in/out entry
+    script('/shared/camp-rooms.js'), { last: true }); // "Add many rooms" on a block page
+  e.insertBefore('entry confirmation: styles', '</head>', '<link rel="stylesheet" href="/shared/camp-entry.css">\n' +
+    '<link rel="stylesheet" href="/shared/camp-rooms.css">\n');
+  for (const fn of ['renderBlock', 'saveData', 'isAdmin', 'showPwModal', 'openAddRoom']) {
+    if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`camp: camp-rooms.js needs function ${fn}() in the app`);
+  }
+  if (!e.html.includes(`onclick="openAddRoom('\${bk}')"`)) throw new Error('camp: camp-rooms.js needs the "Add Room" button on the block page');
+  if (!/\nlet campData = /.test(e.html) || !/\nlet BLOCKS_META=/.test(e.html)) throw new Error('camp: camp-rooms.js needs campData and BLOCKS_META in the app');
   e.mustNotContain('no written-in password', 'ABD@');
   return e.html;
 }

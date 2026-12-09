@@ -12,7 +12,7 @@ const { defineApp, UserError } = require('./common');
 const { describePath } = require('../operations');
 const Dining = require('../dining');
 
-const ROOT_KEYS = new Set(['version', 'nextBarcode', 'people', 'companies', 'settings']);
+const ROOT_KEYS = new Set(['version', 'nextBarcode', 'cardPools', 'people', 'companies', 'settings']);
 
 function checkPermission(role, op) {
   if (role === 'admin') return null;
