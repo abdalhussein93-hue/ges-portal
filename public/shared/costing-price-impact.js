@@ -122,14 +122,25 @@
   var SHOW = { all: 'All items', changed: 'Price changed this month', up: 'Price went up', down: 'Price went down', used: 'Used this month', pending: 'Waiting new prices' };
   var SORT = { cat: 'By category', impact: 'Biggest cost impact', pct: 'Biggest % change', name: 'Name A–Z' };
 
-  function pending(it) { return state.priceEdits && Object.prototype.hasOwnProperty.call(state.priceEdits, it.id) ? Number(state.priceEdits[it.id]) || 0 : null; }
+  /** Executive Chef: sees prices and their impact, sets no prices. */
+  function readOnly() { return !!(window.GESApp && window.GESApp.pricesReadOnly && window.GESApp.pricesReadOnly()); }
+  /** Read-only: no new-price boxes, no "If approved", no Review & approve bar, no price file. */
+  function hideEditing() {
+    ['pBar', 'pImport', 'pReset'].forEach(function (id) { var el = document.getElementById(id); if (el) el.remove(); });
+    var opt = document.querySelector('#piShow option[value="pending"]');
+    if (opt) opt.remove();
+  }
+
+  function pending(it) { if (readOnly()) return null; return state.priceEdits && Object.prototype.hasOwnProperty.call(state.priceEdits, it.id) ? Number(state.priceEdits[it.id]) || 0 : null; }
 
   function drawPrices() {
-    var mk = state.priceMonth, f = monthFacts(mk), byId = {};
+    var mk = state.priceMonth, f = monthFacts(mk), byId = {}, ro = readOnly();
     f.rows.forEach(function (r) { byId[r.it.id] = r; });
     drawSummary(f);
     var show = state.piShow || 'all', sort = state.piSort || 'cat';
     if (state.priceChangedOnly) show = 'pending';
+    if (ro && show === 'pending') show = 'all';
+    if (ro) hideEditing();
     var rows = filtItems(state.priceCat || 'ALL').map(function (it) {
       var r = byId[it.id], np = pending(it);
       var w = np != null && Math.abs(np - r.now) > 1e-9 ? np : null;
@@ -150,9 +161,10 @@
     if (cnt) cnt.textContent = rows.length + ' item' + (rows.length !== 1 ? 's' : '');
     var prevName = monthLabel(f.prev).split(' ')[0], name = monthLabel(mk).split(' ')[0];
     var head = '<thead><tr><th>Item</th><th class="t-r">' + esc(prevName) + ' price</th><th class="t-r">Price ' + esc(name) + '</th>' +
-      '<th class="t-r">Change</th><th class="t-r" style="color:var(--blue)">New price</th><th class="t-r">Used in ' + esc(name) + '</th>' +
+      '<th class="t-r">Change</th>' + (ro ? '' : '<th class="t-r" style="color:var(--blue)">New price</th>') + '<th class="t-r">Used in ' + esc(name) + '</th>' +
       '<th class="t-r" title="Quantity used each day × (that day’s price − ' + esc(prevName) + '’s price)">Cost impact</th>' +
-      '<th class="t-r" title="(new price − price now) × quantity used this month">If approved</th></tr></thead>';
+      (ro ? '' : '<th class="t-r" title="(new price − price now) × quantity used this month">If approved</th>') + '</tr></thead>';
+    var cols = ro ? 6 : 8;
     function line(r) {
       return '<tr data-id="' + esc(r.it.id) + '" class="' + (r.np != null ? 'prow-ch' : '') + '">' +
         '<td><a href="#" class="pi-item desc" data-hist="' + esc(r.it.id) + '">' + esc(r.it.desc) + '</a><span class="ref">' + esc(r.it.ref) + '</span>' +
@@ -160,28 +172,30 @@
         '<td class="t-r num pi-muted">' + money(r.last) + '</td>' +
         '<td class="t-r cost-cell">' + money(r.now) + '</td>' +
         '<td class="t-r ' + tone(r.change) + '">' + (Math.abs(r.change) > 1e-9 ? signed(r.change) + '<div class="pi-small">' + pctText(r.pct) + '</div>' : '<span class="pi-muted">—</span>') + '</td>' +
-        '<td class="t-r"><input class="qty-in ' + (r.np != null ? 'filled' : '') + '" type="number" min="0" step="any" value="' + (r.np != null ? r.np : r.now) + '" data-pp="' + esc(r.it.id) + '" style="width:94px;text-align:right"></td>' +
+        (ro ? '' : '<td class="t-r"><input class="qty-in ' + (r.np != null ? 'filled' : '') + '" type="number" min="0" step="any" value="' + (r.np != null ? r.np : r.now) + '" data-pp="' + esc(r.it.id) + '" style="width:94px;text-align:right"></td>') +
         '<td class="t-r num">' + (r.qty ? qfmt(r.qty) : '<span class="pi-muted">·</span>') + '</td>' +
         '<td class="t-r amt ' + tone(r.impact) + '">' + (Math.abs(r.impact) > 0.005 ? signed(r.impact) : '<span class="pi-muted">—</span>') + '</td>' +
-        '<td class="t-r amt ' + tone(r.ifApproved) + '">' + (r.np != null ? (r.qty ? signed(r.ifApproved) : '<span class="pi-muted">not used</span>') : '') + '</td></tr>';
+        (ro ? '' : '<td class="t-r amt ' + tone(r.ifApproved) + '">' + (r.np != null ? (r.qty ? signed(r.ifApproved) : '<span class="pi-muted">not used</span>') : '') + '</td>') + '</tr>';
     }
     var body = '<tbody>';
-    if (!rows.length) body += '<tr><td colspan="8"><div class="empty"><div class="em-ic">🏷️</div>No items match.</div></td></tr>';
+    if (!rows.length) body += '<tr><td colspan="' + cols + '"><div class="empty"><div class="em-ic">🏷️</div>No items match.</div></td></tr>';
     else if (sort === 'cat') {
       var byCat = {}, order = [];
       rows.forEach(function (r) { if (!byCat[r.it.cat]) { byCat[r.it.cat] = []; order.push(r.it.cat); } byCat[r.it.cat].push(r); });
       order.forEach(function (cat) {
         var imp = byCat[cat].reduce(function (s, r) { return s + r.impact; }, 0);
-        body += '<tr class="cat-row"><td colspan="6">' + esc(cat) + '</td><td class="t-r ' + tone(imp) + '">' + (Math.abs(imp) > 0.005 ? signed(imp) : '') + '</td><td></td></tr>';
+        body += '<tr class="cat-row"><td colspan="' + (cols - 2) + '">' + esc(cat) + '</td><td class="t-r ' + tone(imp) + '">' + (Math.abs(imp) > 0.005 ? signed(imp) : '') + '</td>' + (ro ? '' : '<td></td>') + '</tr>';
         byCat[cat].forEach(function (r) { body += line(r); });
       });
     } else rows.forEach(function (r) { body += line(r); });
     var sumImp = rows.reduce(function (s, r) { return s + r.impact; }, 0), sumIf = rows.reduce(function (s, r) { return s + r.ifApproved; }, 0);
     if (rows.length) {
-      body += '<tr class="tot-row"><td>Total of the items shown</td><td></td><td></td><td></td><td></td><td></td>' +
-        '<td class="t-r amt ' + tone(sumImp) + '">' + signed(sumImp) + '</td><td class="t-r amt ' + tone(sumIf) + '">' + (Math.abs(sumIf) > 0.005 ? signed(sumIf) : '') + '</td></tr>';
+      body += '<tr class="tot-row"><td>Total of the items shown</td>' + new Array(cols - (ro ? 2 : 3) + 1).join('<td></td>') +
+        '<td class="t-r amt ' + tone(sumImp) + '">' + signed(sumImp) + '</td>' +
+        (ro ? '' : '<td class="t-r amt ' + tone(sumIf) + '">' + (Math.abs(sumIf) > 0.005 ? signed(sumIf) : '') + '</td>') + '</tr>';
     }
     $('#pTable').innerHTML = head + body + '</tbody>';
+    if (ro) return;
 
     [].forEach.call(document.querySelectorAll('#pTable [data-pp]'), function (inp) {
       inp.onchange = function () {

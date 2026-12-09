@@ -22,7 +22,8 @@
   var lastDays = null;
   var shown = { key: '', round: undefined }; // the day and round whose amounts are on the screen
   // screens where the Chef could only change things they may not change
-  var NOT_FOR_CHEF = ['items', 'prices', 'mandays', 'budget', 'settings'];
+  // (Prices is shown to the Chef read-only: see GESApp.pricesReadOnly in costing-bridge.js)
+  var NOT_FOR_CHEF = ['items', 'mandays', 'budget', 'settings'];
 
   function pad(d) { return String(d).padStart(2, '0'); }
   function keyOf(mk, day) { return mk + '-' + pad(day); }

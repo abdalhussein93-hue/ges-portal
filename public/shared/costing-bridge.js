@@ -120,6 +120,10 @@
     getDataPath: function () { return Promise.resolve({ dataFile: 'Saved on the portal server', backupDir: 'Kept on the portal server' }); }
   };
 
-  /** Used by the "Clear day" button (see tools/build-apps.js) and by costing-days.js. */
-  window.GESApp = { isAppAdmin: engine.isAppAdmin, verifyOwnPassword: engine.verifyOwnPassword, ready: engine.ready, undoOthers: undoOthers };
+  /** Used by the "Clear day" button (see tools/build-apps.js), costing-days.js and the Prices page add-ons. */
+  window.GESApp = {
+    isAppAdmin: engine.isAppAdmin, verifyOwnPassword: engine.verifyOwnPassword, ready: engine.ready, undoOthers: undoOthers,
+    /** The Executive Chef sees the Prices page but cannot set prices (the server refuses it too). */
+    pricesReadOnly: function () { return engine.state.role === 'chef'; }
+  };
 })();

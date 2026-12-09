@@ -180,7 +180,8 @@
       '</div>' +
       '<div class="ph-imp"><div class="ph-l">At approval</div><b class="' + tone(t.impact) + '">' + signed(t.impact) + '</b></div>' +
       '<div class="ph-imp"><div class="ph-l">Now</div><b class="' + tone(t.now) + '"' + (differs ? ' title="The days were corrected after the approval"' : '') + '>' + signed(t.now) + (differs ? ' *' : '') + '</b></div>' +
-      '<div class="ph-btns"><button class="btn ghost sm" data-phv="' + e.idx + '">View</button><button class="btn ghost sm" data-phe="' + e.idx + '">Edit</button><button class="btn ghost sm" data-phd="' + e.idx + '">Delete</button></div>' +
+      '<div class="ph-btns"><button class="btn ghost sm" data-phv="' + e.idx + '">View</button>' +
+        (readOnly() ? '' : '<button class="btn ghost sm" data-phe="' + e.idx + '">Edit</button><button class="btn ghost sm" data-phd="' + e.idx + '">Delete</button>') + '</div>' +
     '</div>';
   }
 
@@ -247,9 +248,11 @@
 
   // ------------------------------------------------------------------ a safer delete
   function priceAt(id, key) { var it = item(id); return it && it.prices ? it.prices[key] : undefined; }
+  /** Executive Chef: sees the history, changes nothing (see GESApp.pricesReadOnly). */
+  function readOnly() { return !!(window.GESApp && window.GESApp.pricesReadOnly && window.GESApp.pricesReadOnly()); }
   function deletePriceBatch(idx) {
     var all = list(), b = all[idx];
-    if (!b) return;
+    if (!b || readOnly()) return;
     var plan = deletePlan(all, idx, priceAt), keep = plan.filter(function (p) { return p.act === 'keep'; }), x = facts(b);
     showModal('<h3>Delete this price change?</h3>' +
       '<div class="msub">' + esc(monthLabel(b.month)) + ' · applies from <b>' + esc(fmtDMY(b.effDate || b.month + '-01')) + '</b> · saved ' + esc(when(b)) + '</div>' +
@@ -291,7 +294,7 @@
         var m = t.dataset.phm, cur0 = t.getAttribute('aria-expanded') === 'true';
         f.open[m] = !cur0; drawPriceHistory();
       } else if (t.dataset.phv) showPriceBatch(+t.dataset.phv);
-      else if (t.dataset.phe) window.editPriceBatch(+t.dataset.phe);
+      else if (t.dataset.phe) { if (!readOnly()) window.editPriceBatch(+t.dataset.phe); }
       else if (t.dataset.phd) deletePriceBatch(+t.dataset.phd);
     });
     // the heading above the list
