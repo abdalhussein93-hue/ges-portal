@@ -459,7 +459,8 @@
       if (S.base && !Object.keys(S.base).length) saveData(); // first setup: upload the starting data
       if (typeof apOnLogin === 'function') { try { apOnLogin(roleLevel(S.role)); } catch (e) { console.error(e); } }
       Portal.mount({ appId: APP, me: S.me });
-      Portal.onBeforeLeave(whenSaved);
+      // leaving on purpose: send a change now instead of after the 1.5 s pause, then wait for it
+      Portal.onBeforeLeave(function () { if (unsaved) saveData(); return whenSaved(); });
       connect();
       setInterval(pull, CATCH_UP_EVERY_MS);
       document.addEventListener('visibilitychange', function () {

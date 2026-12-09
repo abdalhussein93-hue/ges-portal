@@ -51,8 +51,13 @@
   }
 
   var CSS = [
-    '.gesp{position:fixed;right:14px;bottom:14px;z-index:2147483000;font:13px/1.35 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:#0f172a}',
+    '.gesp{position:fixed;right:14px;bottom:14px;z-index:2147483000;display:flex;align-items:center;gap:8px;font:13px/1.35 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:#0f172a}',
     '.gesp *{box-sizing:border-box}',
+    '.gesp-home{display:flex;align-items:center;gap:6px;background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:999px;padding:7px 13px;box-shadow:0 8px 24px rgba(2,6,23,.18);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}',
+    '.gesp-home:hover{background:#f1f5f9}',
+    '.gesp-home:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}',
+    '.gesp-home .gesp-hi{font-size:15px;line-height:1}',
+    '.gesp-home.busy{opacity:.6;cursor:progress}',
     '.gesp-pill{display:flex;align-items:center;gap:8px;background:#0f172a;color:#fff;border-radius:999px;padding:6px 8px 6px 12px;box-shadow:0 8px 24px rgba(2,6,23,.3);cursor:pointer;user-select:none;border:0;font:inherit}',
     '.gesp-pill:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}',
     '.gesp-app{font-weight:700;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}',
@@ -89,10 +94,10 @@
     '.gesp-idle-card button{width:100%;min-height:44px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font:inherit;font-weight:700;cursor:pointer}',
     '.gesp-idle-card button:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
     '@media print{.gesp,.gesp-notices,.gesp-toast,.gesp-idle{display:none!important}}',
-    '@media (max-width:640px){.gesp-app{max-width:90px}.gesp-live .gesp-txt{display:none}}'
+    '@media (max-width:640px){.gesp-app{max-width:90px}.gesp-live .gesp-txt{display:none}.gesp-home{padding:7px 10px}.gesp-home .gesp-ht{display:none}}'
   ].join('\n');
 
-  var root, pill, menu, noticesBox, toastEl, toastTimer;
+  var root, home, pill, menu, noticesBox, toastEl, toastTimer;
 
   function ensureStyles() {
     if (document.getElementById('gesp-css')) return;
@@ -150,7 +155,15 @@
       root = el('div', 'gesp');
       pill = el('button', 'gesp-pill'); pill.type = 'button'; pill.setAttribute('aria-haspopup', 'true');
       menu = el('div', 'gesp-menu'); menu.setAttribute('role', 'menu');
-      root.appendChild(menu); root.appendChild(pill);
+      // always in sight: back to the portal's dashboard (saves anything waiting first)
+      home = el('a', 'gesp-home', '<span class="gesp-hi" aria-hidden="true">⌂</span><span class="gesp-ht">Dashboard</span>');
+      home.href = '/'; home.title = 'Back to the dashboard'; home.setAttribute('aria-label', 'Back to the dashboard');
+      home.addEventListener('click', function (e) {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab: nothing is left
+        e.preventDefault();
+        goHome();
+      });
+      root.appendChild(menu); root.appendChild(home); root.appendChild(pill);
       document.body.appendChild(root);
       pill.addEventListener('click', function (e) { e.stopPropagation(); root.classList.toggle('open'); renderMenu(); });
       document.addEventListener('click', function (e) { if (!root.contains(e.target)) root.classList.remove('open'); });
@@ -167,8 +180,37 @@
   /** Set by the sync layer so signing out waits for pending saves. */
   var beforeLeave = function () { return Promise.resolve(); };
   function onBeforeLeave(fn) { beforeLeave = fn; }
+  /*
+   * Leaving the page on purpose (Dashboard, Sign out): nothing typed may be lost.
+   * 1. the box being typed in is closed, so the app takes its value now;
+   * 2. a short wait: the apps hand a change to the saver a moment later (Daily Costing 120 ms,
+   *    Manpower 150 ms) - leaving before that would leave the change behind;
+   * 3. the saver's promise: it resolves only when everything is on the server (it keeps
+   *    waiting while there is no connection).
+   */
+  var HAND_OVER_MS = 300;
+  var leaving = false;
+  function leaveSaved(message) {
+    var a = document.activeElement;
+    if (a && a !== document.body && typeof a.blur === 'function') a.blur();
+    var slow = setTimeout(function () { toast(message, 8000); }, 900);
+    return new Promise(function (res) { setTimeout(res, HAND_OVER_MS); })
+      .then(function () { return beforeLeave(); })
+      .catch(function () { })
+      .then(function () { clearTimeout(slow); });
+  }
+  function goHome() {
+    if (leaving) return;
+    leaving = true;
+    home.classList.add('busy'); home.setAttribute('aria-busy', 'true');
+    leaveSaved('Saving your changes first - you go to the dashboard as soon as they are saved.')
+      .then(function () { location.href = '/'; });
+  }
   function signOut() {
-    beforeLeave().catch(function () { }).then(function () { return api('POST', '/api/logout', {}).catch(function () { }); })
+    if (leaving) return;
+    leaving = true;
+    leaveSaved('Saving your changes first - you are signed out as soon as they are saved.')
+      .then(function () { return api('POST', '/api/logout', {}).catch(function () { }); })
       .then(function () { location.href = '/login'; });
   }
 
