@@ -10,6 +10,7 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 | **Duty Board** | Duty roster per department; department heads see only their department |
 | **Dining Halls Management** | Dining hall gates: barcode and NFC cards, scanning on phones (camera, scanner or NFC), one meal per person, live counts, meal reports |
 | **Menu** | Weekly food menus of Global Village (C2, Senior, Junior, Labour): the Executive Chef edits, an Admin approves, Excel and PDF ready to print |
+| **Menu Costing** | Recipes of Global Village, and what each weekly menu costs per person with the prices of Daily Costing |
 
 ### Dining Halls Management
 
@@ -36,6 +37,21 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * **Import Excel** (Admin) reads the company's workbooks, shows what it found and what it did not understand, and
   never overwrites a week: a different week becomes a draft.
 * Every dish has an id that never changes, also when it is renamed or joined with another spelling.
+
+### Menu Costing
+
+* Global Village only. Roles: **Executive Chef** = changes recipes · **Admin** = approves them, links prices and dishes.
+  There is no Viewer: only these two see costs.
+* It reads the Menu and Daily Costing and never changes them. Its own document is changed only by requests to
+  `/api/menucost/...` (`src/services/menu-cost.js`; rules shared with the page: `src/domain/menu-cost.js`).
+* A material takes its price from one Daily Costing item, with how many kg, ltr or pieces that price buys. The price
+  is the one of the day that is costed. Without a link the typed price is used, and the page says so.
+* A menu dish uses the recipe with the same name, or the recipes an Admin chose for it.
+* An Admin can enter, for each menu, how many of 100 people take a dish (without it: everyone).
+* Cost per person = all lines of the day added up, each for the part of the people who take it. A missing recipe or price is always shown, never counted as zero silently.
+* C2 people are part of the Seniors in the Budget of Daily Costing; an Admin enters how many they are.
+* **Import** reads a backup of the old Kitchen Costing Console. It adds what is missing and never changes what is
+  here. Recipes that were never finished (empty, or a material without a quantity) are not brought in.
 
 Everyone works on the same data, from any browser (PC, tablet, phone). A change made by one person
 appears on everyone else's screen within a second. The app screens are the same as in the desktop programs.

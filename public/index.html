@@ -81,7 +81,7 @@
   'use strict';
   var Portal = window.GESPortal, Shell = window.GESShell, esc = Portal.esc;
   var $ = function (id) { return document.getElementById(id); };
-  var DENIED = { camp: 'Camp Management', manpower: 'GES Manpower', costing: 'Daily Costing & Stock', duty: 'Duty Board', dining: 'Dining Halls Management', petty: 'Petty Cash', menu: 'Menu' };
+  var DENIED = { camp: 'Camp Management', manpower: 'GES Manpower', costing: 'Daily Costing & Stock', duty: 'Duty Board', dining: 'Dining Halls Management', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Costing' };
 
   var denied = new URLSearchParams(location.search).get('denied');
   if (denied) {

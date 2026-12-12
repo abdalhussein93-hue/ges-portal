@@ -1,4 +1,4 @@
-/* Menu - the colours of the company's printed menus */
+/* The look of the Menu and Menu Costing pages - the colours of the company's printed menus */
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --navy:#17365d;--blue:#4472c4;--pale:#e5ebf1;--soft:#f5f7fa;--line:#cfd7df;--text:#1a2030;--muted:#5b6675;--bg:#eef1f5;
@@ -143,3 +143,7 @@ dialog::backdrop{background:rgba(15,23,42,.5)}
   .week col.lab{width:92px}
   .bar .push{margin-left:0}
 }
+
+/* what a change does to the cost per person (Menu page, for people with a role in Menu Costing) */
+.cost{margin:8px 0;padding:9px 12px;border-radius:8px;background:var(--pale)}
+.cost small{color:var(--amber);font-weight:600}

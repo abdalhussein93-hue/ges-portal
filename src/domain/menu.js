@@ -115,18 +115,21 @@
     }
     return prev[b.length];
   }
-  function bare(name) { return name.replace(/&/g, ' AND ').replace(/\bW\b/g, 'WITH').replace(/[^A-Z0-9]/g, ''); }
+  /** A name without spaces and signs, to compare names: "DAL & RASAM" and "DAL AND RASAM" are the same. */
+  function bareName(name) { return name.replace(/&/g, ' AND ').replace(/\bW\b/g, 'WITH').replace(/[^A-Z0-9]/g, ''); }
+  /** Do two names look like the same dish written twice? (names as stored, see cleanName) */
+  function closeNames(nameA, nameB) {
+    const a = bareName(nameA), b = bareName(nameB);
+    return a === b || (Math.min(a.length, b.length) > 5 && distance(a, b, 2) <= 2);
+  }
   function pairKey(a, b) { return a < b ? a + ' ' + b : b + ' ' + a; }
   /** Dishes whose names look like the same dish written twice: [[idA, idB], ...]. `list`: [{id, name}] */
   function similarPairs(list, apart) {
     const known = new Set(apart || []), out = [];
-    const items = list.map(x => ({ id: x.id, name: x.name, bare: bare(x.name) }));
-    for (let i = 0; i < items.length; i++) {
-      for (let j = i + 1; j < items.length; j++) {
-        const a = items[i], b = items[j];
-        if (known.has(pairKey(a.id, b.id))) continue;
-        const close = a.bare === b.bare || (Math.min(a.bare.length, b.bare.length) > 5 && distance(a.bare, b.bare, 2) <= 2);
-        if (close) out.push([a.id, b.id]);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if (!known.has(pairKey(a.id, b.id)) && closeNames(a.name, b.name)) out.push([a.id, b.id]);
       }
     }
     return out;
@@ -210,7 +213,7 @@
 
   return {
     MENUS, MEALS, DAYS, MONTHS, JOIN, MAX_ROWS, ROTATION_DAYS, menuOf, isDate, addDays, weekStart, isWeekStart, dayIndex, monthOf, weeksOfMonth,
-    weekNumber, addMonths, monthName, dateText, weekText, weekKey, cleanName, nameProblem, resolveDish, dishName, dishIndex, pairKey,
+    weekNumber, addMonths, monthName, dateText, weekText, weekKey, cleanName, nameProblem, resolveDish, dishName, dishIndex, pairKey, bareName, closeNames,
     similarPairs, toText, cleanRows, sameRows, diffRows, daySpans, labelSpans, meals,
   };
 });

@@ -147,9 +147,9 @@ test('approval: the Admin does the Chef\'s work too, but never on amounts they h
   assert.match(check('admin', admin, send('2026-11-05')), /already/);
 });
 
-test('approval: the Chef role changes nothing directly in other systems (only Menu has it too)', () => {
+test('approval: the Chef role changes nothing directly in other systems (only Menu and Menu Costing have it too)', () => {
   for (const a of apps.list().filter(x => x.id !== 'costing')) {
-    assert.equal('chef' in a.roles, a.id === 'menu', a.id);
+    assert.equal('chef' in a.roles, ['menu', 'menucost'].includes(a.id), a.id);
     assert.ok(a.checkPermission('chef', { o: 's', p: ['campData', 'x'], v: 1 }, { doc: {}, user: chef, ops: [] }), a.id);
   }
 });

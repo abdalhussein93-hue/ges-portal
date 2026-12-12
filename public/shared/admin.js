@@ -19,7 +19,7 @@
   var FIRST_CAMP = 'gv';
   /** The choices for a person in one system: [['', 'No access'], ['viewer', 'Viewer'], ...] */
   function rolesOf(a) { return [['', 'No access']].concat(a.roles.map(function (r) { return [r, Portal.roleLabel(a.id, r)]; })); }
-  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu' };
+  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Cost' };
   /** What each role can do in each system (shown while choosing, and in the guide). */
   var CAN = {
     camp: {
@@ -45,6 +45,10 @@
       viewer: 'Sees and prints the approved menus.',
       chef: 'Changes a week and sends it for approval. Nobody else sees it until an Admin approves.',
       admin: 'Everything: approves or returns weeks, brings in Excel files, and tidies dish names.'
+    },
+    menucost: {
+      chef: 'Sees costs and prices. Changes recipes and sends them for approval: costs change only after an Admin approves.',
+      admin: 'Everything: approves recipes, links materials to the prices of Daily Costing, and dishes to recipes.'
     }
   };
 
@@ -573,7 +577,8 @@
       duty: s.duty ? plural(s.duty.depts, 'department') : '',
       dining: s.dining ? plural(s.dining.total, 'meal') + ' today' : '',
       petty: s.petty ? 'Balance AED ' + s.petty.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '',
-      menu: s.menu ? s.menu.thisWeek + ' of ' + s.menu.menus + ' menus this week' : ''
+      menu: s.menu ? s.menu.thisWeek + ' of ' + s.menu.menus + ' menus this week' : '',
+      menucost: s.menucost ? plural(s.menucost.recipes, 'recipe') : ''
     };
     return '<article class="camp"><div class="camp-h">' + icon('camps') + '<div><h2>' + esc(c.name) + '</h2><small>' + plural(people, 'person has', 'people have') + ' access, plus portal admins</small></div></div>' +
       '<div class="camp-b">' + S.apps.filter(function (a) { return !a.onlyCamp || a.onlyCamp === c.id; }).map(function (a) {
@@ -604,7 +609,7 @@
   function addCamp() {
     ask({
       title: 'Add a camp', ok: 'Add camp',
-      html: '<p>It appears in every system. In Manpower, Daily Costing, Duty Board, Dining Halls and Petty Cash it starts empty. Menu is for Global Village only.</p>' +
+      html: '<p>It appears in every system. In Manpower, Daily Costing, Duty Board, Dining Halls and Petty Cash it starts empty. Menu and Menu Costing are for Global Village only.</p>' +
         '<label class="full">Camp name<input type="text" id="newCamp" maxlength="60" placeholder="e.g. DYCC"></label>',
       value: function () { var v = $('newCamp').value.trim(); if (!v) $('newCamp').focus(); return v; }
     }).then(function (name) {

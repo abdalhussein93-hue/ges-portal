@@ -1,0 +1,403 @@
+'use strict';
+/**
+ * Every step of Menu Costing: recipes (draft, send, approve or return), materials and their prices,
+ * dishes and their recipes, the number of C2 people, and the import of the old desktop program.
+ *
+ * Each step runs on the newest data, one at a time (DocumentService.applyChange), and is either saved
+ * completely or not at all. A step on a recipe carries the `ver` the person was looking at; if the
+ * recipe changed meanwhile, the step is refused. The Menu and Daily Costing are only read.
+ */
+const crypto = require('crypto');
+const Menu = require('../domain/menu');
+const Cost = require('../domain/menu-cost');
+const Dining = require('../domain/dining');
+const { cleanOps } = require('../domain/operations');
+const { UserError } = require('../domain/apps/common');
+
+const KEY = 'menucost', MENU = 'menu', DAILY = 'costing';
+const MAX_NOTE = 1000, MAX_LINKS = 1000, MAX_OWN = 100000, MAX_SIZE = 100000, MAX_UNITS = 6;
+const MENU_DAYS_BACK = 120; // older menu weeks are not sent to the page
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const own = (o, k) => (isObj(o) && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
+const newId = () => crypto.randomBytes(8).toString('hex');
+const set = (p, v) => ({ o: 's', p, v });
+const del = p => ({ o: 'd', p });
+/** The next free id of a list: m1, m2, ... */
+function numbering(list, letter) {
+  let next = Object.keys(list || {}).reduce((m, id) => Math.max(m, Number(id.slice(1)) || 0), 0) + 1;
+  return () => `${letter}${next++}`;
+}
+const sameName = s => Cost.tidy(s).toUpperCase();
+
+class NothingToSave extends Error {
+  constructor(result) { super('nothing to save'); this.result = result; }
+}
+
+class MenuCostService {
+  /** @param {{documents, live, audit, now?}} deps */
+  constructor({ documents, live, audit, now = () => new Date() }) {
+    Object.assign(this, { documents, live, audit, now });
+  }
+
+  today() { return Dining.localParts(this.now()).day; }
+  stamp(user) { return { by: user.name || user.username, byUser: user.username, at: this.now().toISOString() }; }
+
+  /** Saves one step. `build(doc)` returns {ops, result} (or throws a UserError) on the newest data. */
+  async save(user, build) {
+    let result;
+    const { rev } = this.documents.get(KEY);
+    try {
+      const saved = await this.documents.applyChange(KEY, user.username, rev, current => {
+        const doc = isObj(current) ? current : { materials: {}, recipes: {}, dishes: {}, shares: {}, people: {} };
+        const step = build(doc);
+        result = step.result || {};
+        if (!step.ops.length) throw new NothingToSave(result);
+        const first = current ? [] : [set(['version'], 1), set(['materials'], {}), set(['recipes'], {}), set(['dishes'], {}), set(['shares'], {}), set(['people'], {})];
+        return cleanOps(first.concat(step.ops), 'markup').ops;
+      });
+      this.live.broadcast(KEY, 'change', { rev: saved.rev, by: user.username, clientId: '' });
+      return Object.assign({ rev: saved.rev }, result);
+    } catch (err) {
+      if (err instanceof NothingToSave) return Object.assign({ rev }, err.result);
+      throw err;
+    }
+  }
+  record(user, action, details) { return this.audit.record({ username: user.username, appId: KEY, action, details }); }
+
+  // ------------------------------------------------------------------ what is read from the other systems
+  /** Daily Costing's items (food only needs these fields), budget, and the Menu. */
+  sources() {
+    const daily = this.documents.get(DAILY), menu = this.documents.get(MENU), d = isObj(daily.doc) ? daily.doc : {}, m = isObj(menu.doc) ? menu.doc : {};
+    return {
+      stamp: `${menu.rev}.${daily.rev}`,
+      items: (Array.isArray(d.items) ? d.items : []).filter(isObj).map(i => ({ id: i.id, desc: i.desc || '', pack: i.pack || '', cat: i.cat || '', cost: i.cost, prices: i.prices })),
+      budget: { months: Object.fromEntries(Object.entries(isObj(d.budget) && isObj(d.budget.months) ? d.budget.months : {}).filter(x => isObj(x[1])).map(([k, v]) => [k, { cats: v.cats, days: v.days }])) },
+      dishes: isObj(m.dishes) ? m.dishes : {},
+      weeks: isObj(m.weeks) ? m.weeks : {},
+    };
+  }
+  /** The same for the page, without old weeks and the menu's history. `have`: the stamp the page already has. */
+  forPage(have) {
+    const s = this.sources();
+    if (have === s.stamp) return { stamp: s.stamp, same: true };
+    const from = Menu.addDays(this.today(), -MENU_DAYS_BACK), weeks = {};
+    for (const [k, w] of Object.entries(s.weeks)) {
+      if (w.start < from) continue;
+      weeks[k] = { menu: w.menu, start: w.start, rows: w.rows || null };
+      if (w.draft) weeks[k].draft = { rows: w.draft.rows, status: w.draft.status };
+    }
+    return Object.assign(s, { weeks });
+  }
+  calculator() {
+    const { doc } = this.documents.get(KEY), s = this.sources();
+    return { doc: isObj(doc) ? doc : {}, sources: s, calc: Cost.calculator(isObj(doc) ? doc : {}, s) };
+  }
+
+  /**
+   * The cost of a menu week for the person who approves it: before and after its draft.
+   * @returns {{ready: boolean, target, before?, after?}} before / after: {average, days: [cost], dishes, unknown: [names]}
+   */
+  menuWeek({ menu, start }) {
+    if (!Menu.menuOf(menu) || !Menu.isWeekStart(start)) throw new UserError('This menu week is not valid.');
+    const { doc, sources, calc } = this.calculator();
+    const w = own(sources.weeks, Menu.weekKey(menu, start));
+    if (!w) throw new UserError('This week is not in the menu any more.', 404);
+    if (!isObj(doc.recipes) || !Object.keys(doc.recipes).length) return { ready: false };
+    const brief = rows => {
+      if (!rows || !rows.length) return null;
+      const c = calc.week(menu, rows, start);
+      return { average: c.average, days: c.days.map(d => d.cost), dishes: c.dishes, unknown: c.unknown.map(id => Menu.dishName(sources.dishes, id)) };
+    };
+    const from = !w.rows && w.draft && w.draft.from ? own(sources.weeks, w.draft.from) : null;
+    return {
+      ready: true, target: Cost.targetOn(sources.budget, menu, start),
+      before: brief(w.rows || (from && (from.rows || (from.draft && from.draft.rows)))), after: brief(w.draft && w.draft.rows),
+    };
+  }
+
+  // ------------------------------------------------------------------ recipes
+  recipe(doc, { id, ver }) {
+    const r = own(doc.recipes, id);
+    if (!r) throw new UserError('This recipe is not in the list any more. The page will show the latest recipes.', 409);
+    if (ver !== r.ver) throw new UserError('Someone else changed this recipe just now. The page will show the latest one, please check it.', 409);
+    return r;
+  }
+  logOp(id, r, record) {
+    const log = Array.isArray(r.log) ? r.log : [], v = Object.assign({ id: newId() }, record);
+    return { o: 'ai', p: ['recipes', id, 'log'], v, at: log.length, after: log.length ? log[log.length - 1].id : null };
+  }
+  /** A recipe name is used once, whether approved or still a draft. */
+  checkName(doc, name, id) {
+    const bare = Menu.bareName(name);
+    for (const [k, r] of Object.entries(doc.recipes || {})) {
+      if (k === id || r.off) continue;
+      if ([r.name, r.draft && r.draft.name].some(n => n && Menu.bareName(n) === bare)) throw new UserError(`There is already a recipe "${r.name}".`);
+    }
+  }
+
+  /** Chef or Admin: keeps a recipe (new when `id` is empty) as a draft. */
+  saveRecipe(user, body) {
+    return this.save(user, doc => {
+      const { recipe, problem } = Cost.cleanRecipe(body, doc.materials);
+      if (problem) throw new UserError(problem);
+      const draft = Object.assign({}, recipe, { status: 'draft' }, this.stamp(user));
+      if (!body.id) {
+        this.checkName(doc, recipe.name, null);
+        const id = numbering(doc.recipes, 'r')();
+        return { ops: [set(['recipes', id], { name: recipe.name, yield: recipe.yield, lines: null, ver: 1, draft, log: [] })], result: { id, ver: 1 } };
+      }
+      const r = this.recipe(doc, body);
+      if (r.draft && r.draft.status === 'submitted') throw new UserError('This recipe is waiting for approval. Take it back first to change it.', 409);
+      this.checkName(doc, recipe.name, body.id);
+      const bare = x => JSON.stringify([x.name, x.yield, x.lines]);
+      if (r.draft ? bare(r.draft) === bare(recipe) : bare(r) === bare(recipe)) return { ops: [], result: { id: body.id, ver: r.ver } };
+      const ver = r.ver + 1;
+      if (r.lines && bare(r) === bare(recipe)) return { ops: [set(['recipes', body.id, 'ver'], ver), del(['recipes', body.id, 'draft'])], result: { id: body.id, ver } };
+      if (r.draft && r.draft.note) Object.assign(draft, { status: r.draft.status, note: r.draft.note });
+      return { ops: [set(['recipes', body.id, 'ver'], ver), set(['recipes', body.id, 'draft'], draft)], result: { id: body.id, ver } };
+    });
+  }
+
+  send(user, body) {
+    return this.save(user, doc => {
+      const r = this.recipe(doc, body);
+      if (!r.draft) throw new UserError('Nothing was changed in this recipe.');
+      if (r.draft.status === 'submitted') throw new UserError('This recipe was already sent.', 409);
+      const draft = Object.assign({}, r.draft, this.stamp(user), { status: 'submitted' }), ver = r.ver + 1;
+      delete draft.note;
+      return { ops: [set(['recipes', body.id, 'ver'], ver), set(['recipes', body.id, 'draft'], draft), this.logOp(body.id, r, Object.assign({ what: 'sent' }, this.stamp(user)))], result: { ver } };
+    });
+  }
+
+  recall(user, body) {
+    return this.save(user, doc => {
+      const r = this.recipe(doc, body), ver = r.ver + 1;
+      if (!r.draft || r.draft.status !== 'submitted') throw new UserError('This recipe is not waiting for approval.', 409);
+      return { ops: [set(['recipes', body.id, 'ver'], ver), set(['recipes', body.id, 'draft', 'status'], 'draft'), this.logOp(body.id, r, Object.assign({ what: 'recalled' }, this.stamp(user)))], result: { ver } };
+    });
+  }
+
+  discard(user, body) {
+    return this.save(user, doc => {
+      const r = this.recipe(doc, body), ver = r.ver + 1;
+      if (!r.draft) throw new UserError('This recipe has no draft.', 409);
+      if (r.draft.status === 'submitted') throw new UserError('This recipe is waiting for approval. Take it back first.', 409);
+      if (!r.lines) return { ops: [del(['recipes', body.id])], result: { removed: true } };
+      return { ops: [set(['recipes', body.id, 'ver'], ver), del(['recipes', body.id, 'draft'])], result: { ver } };
+    });
+  }
+
+  /** Admin: approves a sent recipe (costs use it from now on) or returns it with the reason. */
+  async decide(user, body) {
+    const approve = body.approve === true, note = String(body.note || '').trim().slice(0, MAX_NOTE);
+    if (!approve && !note) throw new UserError('Write the reason for returning this recipe.');
+    let name;
+    const result = await this.save(user, doc => {
+      const r = this.recipe(doc, body), id = body.id, ver = r.ver + 1, stamp = this.stamp(user);
+      if (!r.draft || r.draft.status !== 'submitted') throw new UserError('This recipe is not waiting for approval any more.', 409);
+      name = r.draft.name;
+      if (!approve) {
+        return { ops: [set(['recipes', id, 'ver'], ver), set(['recipes', id, 'draft'], Object.assign({}, r.draft, { status: 'returned', note })), this.logOp(id, r, Object.assign({ what: 'returned', note }, stamp))], result: { ver } };
+      }
+      // checked again: a material or another recipe may have changed since it was sent
+      const { recipe, problem } = Cost.cleanRecipe(r.draft, doc.materials);
+      if (problem) throw new UserError(`This recipe cannot be approved: ${problem}`);
+      this.checkName(doc, recipe.name, id);
+      const calc = Cost.calculator(doc, this.sources()), day = this.today();
+      const changes = Cost.diffRecipe(r.lines ? r : null, recipe, doc.materials);
+      const cost = { from: r.lines ? calc.recipe(r, day).cost : null, to: calc.recipe(recipe, day).cost };
+      return {
+        ops: [set(['recipes', id, 'ver'], ver), set(['recipes', id, 'name'], recipe.name), set(['recipes', id, 'yield'], recipe.yield), set(['recipes', id, 'lines'], recipe.lines),
+          set(['recipes', id, 'approved'], stamp), del(['recipes', id, 'draft']),
+          this.logOp(id, r, Object.assign({ what: 'approved', sentBy: r.draft.by, changes, cost }, note ? { note } : {}, stamp))],
+        result: { ver },
+      };
+    });
+    await this.record(user, approve ? 'menucost-approve' : 'menucost-return', { recipe: name });
+    return result;
+  }
+
+  /** Admin: stops using an approved recipe, or brings it back. It is never deleted. */
+  async switchOff(user, body) {
+    const off = body.off === true;
+    let name;
+    const result = await this.save(user, doc => {
+      const r = this.recipe(doc, body), ver = r.ver + 1;
+      name = r.name;
+      if (!r.lines || r.draft) throw new UserError('Finish or delete the draft of this recipe first.');
+      if (!!r.off === off) return { ops: [], result: { ver: r.ver } };
+      if (!off) this.checkName(doc, r.name, body.id);
+      return { ops: [set(['recipes', body.id, 'ver'], ver), off ? set(['recipes', body.id, 'off'], true) : del(['recipes', body.id, 'off']), this.logOp(body.id, r, Object.assign({ what: off ? 'off' : 'on' }, this.stamp(user)))], result: { ver } };
+    });
+    await this.record(user, 'menucost-recipe', { recipe: name, off });
+    return result;
+  }
+
+  // ------------------------------------------------------------------ materials and their prices
+  /**
+   * Chef or Admin: adds a material; Admin: changes one. Only an Admin gives a price or other units,
+   * because they change costs. The unit of a material never changes: recipes are counted in it.
+   */
+  async saveMaterial(user, role, body) {
+    const name = Cost.tidy(body.name).slice(0, 90), unit = Cost.unitName(body.unit).slice(0, 30);
+    if (!name || Menu.nameProblem(Menu.cleanName(name))) throw new UserError('Enter the name of the material, in English letters.');
+    const price = body.own === undefined || body.own === null || body.own === '' ? null : Number(body.own);
+    if (price !== null && !(price >= 0 && price <= MAX_OWN)) throw new UserError('The price is not valid.');
+    const units = (Array.isArray(body.units) ? body.units : []).map(u => ({ name: Cost.tidy(u && u.name).toLowerCase().slice(0, 30), size: Number(u && u.size) }));
+    if (units.length > MAX_UNITS || units.some(u => !u.name || !(u.size > 0 && u.size <= MAX_SIZE)) || new Set(units.map(u => u.name)).size !== units.length) throw new UserError('The other units of this material are not valid.');
+    let before = null;
+    const result = await this.save(user, doc => {
+      const other = Object.entries(doc.materials || {}).find(([k, m]) => k !== body.id && sameName(m.name) === sameName(name));
+      if (other) throw new UserError(`"${other[1].name}" is already in the list.`);
+      if (!body.id) {
+        if (!unit) throw new UserError('Choose the unit.');
+        const id = numbering(doc.materials, 'm')(), m = { name, unit, units: role === 'admin' ? units : [] };
+        if (role === 'admin' && price) m.own = price;
+        return { ops: [set(['materials', id], Object.assign(m, { added: this.stamp(user) }))], result: { id } };
+      }
+      const m = own(doc.materials, body.id);
+      if (!m) throw new UserError('This material is not in the list any more.', 409);
+      before = { name: m.name, own: m.own || 0 };
+      const inUse = new Set();
+      for (const r of Object.values(doc.recipes || {})) for (const v of [r, r.draft]) for (const l of (v && v.lines) || []) if (l.m === body.id) inUse.add(l.u);
+      const next = Object.assign({}, m, { name, units });
+      if (price) next.own = price; else delete next.own;
+      const lost = [...inUse].find(u => !Cost.unitSize(next, u));
+      if (lost) throw new UserError(`"${lost}" is used in a recipe, so it cannot be removed.`);
+      return { ops: JSON.stringify(next) === JSON.stringify(m) ? [] : [set(['materials', body.id], next)], result: { id: body.id } };
+    });
+    if (before) await this.record(user, 'menucost-price', { material: name, from: before.own, to: price || 0 });
+    return result;
+  }
+
+  /** Admin: takes prices from Daily Costing: links [{id, item, size}]; `item` empty removes the link. */
+  async linkMaterials(user, { links }) {
+    if (!Array.isArray(links) || !links.length || links.length > MAX_LINKS) throw new UserError('Choose at least one material.');
+    const items = new Map(this.sources().items.map(i => [i.id, i])), done = [];
+    const result = await this.save(user, doc => {
+      const ops = [], stamp = this.stamp(user);
+      for (const x of links) {
+        const m = own(doc.materials, x && x.id);
+        if (!m) throw new UserError('A material is not in the list any more.', 409);
+        if (!x.item) { if (m.link) { ops.push(del(['materials', x.id, 'link'])); done.push(`${m.name}: none`); } continue; }
+        const item = items.get(x.item), size = Number(x.size);
+        if (!item) throw new UserError(`${m.name}: this item is not in Daily Costing any more.`, 409);
+        if (!(size > 0 && size <= MAX_SIZE)) throw new UserError(`${m.name}: enter how many ${m.unit} the price of "${item.desc}" buys.`);
+        ops.push(set(['materials', x.id, 'link'], Object.assign({ item: item.id, size }, stamp)));
+        done.push(`${m.name}: ${item.desc} / ${size}`);
+      }
+      return { ops, result: { count: ops.length } };
+    });
+    if (done.length) await this.record(user, 'menucost-link', { count: done.length, links: done.slice(0, 40).join('; ').slice(0, 2000) });
+    return result;
+  }
+
+  // ------------------------------------------------------------------ dishes and people
+  /** Admin: which recipes a dish of the menu uses: links [{dish, recipes}]; recipes null: find it by name again. */
+  async linkDishes(user, { links }) {
+    if (!Array.isArray(links) || !links.length || links.length > MAX_LINKS) throw new UserError('Choose at least one dish.');
+    const { dishes } = this.sources(), done = [];
+    const result = await this.save(user, doc => {
+      const ops = [], stamp = this.stamp(user);
+      for (const x of links) {
+        if (!isObj(x) || !own(dishes, x.dish)) throw new UserError('A dish is not in the menu any more.', 409);
+        const id = Menu.resolveDish(dishes, x.dish), name = Menu.dishName(dishes, id);
+        if (x.recipes === null) { if (own(doc.dishes, id)) { ops.push(del(['dishes', id])); done.push(`${name}: by name`); } continue; }
+        const list = Array.isArray(x.recipes) ? [...new Set(x.recipes)] : null;
+        if (!list || list.length > Cost.MAX_PARTS) throw new UserError(`${name}: choose at most ${Cost.MAX_PARTS} recipes.`);
+        for (const r of list) { const y = own(doc.recipes, r); if (!y || !y.lines || y.off) throw new UserError(`${name}: choose approved recipes only.`); }
+        ops.push(set(['dishes', id], Object.assign({ r: list }, stamp)));
+        done.push(`${name}: ${list.map(r => doc.recipes[r].name).join(' + ') || 'no cost'}`);
+      }
+      return { ops, result: { count: ops.length } };
+    });
+    if (done.length) await this.record(user, 'menucost-dish', { count: done.length, links: done.slice(0, 40).join('; ').slice(0, 2000) });
+    return result;
+  }
+
+  /** Admin: how many of 100 people on a menu take a dish: shares [{dish, p}]; 100: everyone. */
+  async setShares(user, { menu, shares }) {
+    if (!Menu.menuOf(menu)) throw new UserError('Choose the menu.');
+    if (!Array.isArray(shares) || !shares.length || shares.length > MAX_LINKS) throw new UserError('Change at least one percentage.');
+    const { dishes } = this.sources(), done = [];
+    const result = await this.save(user, doc => {
+      const now = Object.assign({}, doc.shares && doc.shares[menu]), stamp = this.stamp(user);
+      for (const x of shares) {
+        if (!isObj(x) || !own(dishes, x.dish)) throw new UserError('A dish is not in the menu any more.', 409);
+        const id = Menu.resolveDish(dishes, x.dish), name = Menu.dishName(dishes, id);
+        if (!Number.isInteger(x.p) || x.p < 1 || x.p > 100) throw new UserError(`${name}: enter a whole number from 1 to 100.`);
+        if ((own(now, id) ? now[id].p : 100) === x.p) continue;
+        now[id] = Object.assign({ p: x.p }, stamp); // 100 is kept too: it wins over the share of a dish joined with this one
+        done.push(`${name}: ${x.p}%`);
+      }
+      return { ops: !done.length ? [] : doc.shares ? [set(['shares', menu], now)] : [set(['shares'], { [menu]: now })], result: { count: done.length } };
+    });
+    if (done.length) await this.record(user, 'menucost-share', { menu: Menu.menuOf(menu).name, count: done.length, shares: done.slice(0, 40).join('; ').slice(0, 2000) });
+    return result;
+  }
+
+  /** Admin: how many of the Seniors eat the C2 menu, from a day on. */
+  async setPeople(user, { from, n }) {
+    const count = Number(n);
+    if (!Menu.isDate(from)) throw new UserError('Choose the date.');
+    if (n === '' || n === null || !Number.isInteger(count) || count < 0 || count > 100000) throw new UserError('Enter how many people (a whole number).');
+    const result = await this.save(user, doc => ({
+      ops: [isObj(doc.people) && isObj(doc.people.c2) ? set(['people', 'c2', from], Object.assign({ n: count }, this.stamp(user))) : set(['people'], { c2: { [from]: Object.assign({ n: count }, this.stamp(user)) } })],
+    }));
+    await this.record(user, 'menucost-people', { from, n: count });
+    return result;
+  }
+
+  // ------------------------------------------------------------------ the old desktop program
+  /** Admin: brings in its backup file. Recipes and materials that are already here are never changed. */
+  async importOld(user, { file, fileName }) {
+    const old = Cost.readOldProgram(file);
+    if (!old || !old.recipes.length) throw new UserError('This is not a backup file of the Kitchen Costing Console (use its "Export backup" button).');
+    const result = await this.save(user, doc => {
+      const ops = [], stamp = this.stamp(user), counts = { recipes: 0, materials: 0, kept: 0 };
+      const nextM = numbering(doc.materials, 'm'), nextR = numbering(doc.recipes, 'r');
+      const ids = new Map(Object.entries(doc.materials || {}).map(([id, m]) => [sameName(m.name), { id, m }]));
+      for (const x of old.materials) {
+        if (ids.has(sameName(x.name))) continue;
+        const id = nextM(), m = { name: x.name, unit: x.unit, units: x.units, added: stamp };
+        if (x.own) m.own = x.own;
+        ids.set(sameName(x.name), { id, m });
+        ops.push(set(['materials', id], m));
+        counts.materials++;
+      }
+      const here = new Set([].concat(...Object.values(doc.recipes || {}).map(r => [r.name, r.draft && r.draft.name])).filter(Boolean).map(Menu.bareName));
+      for (const x of old.recipes) {
+        if (here.has(Menu.bareName(x.name))) { counts.kept++; continue; }
+        here.add(Menu.bareName(x.name));
+        const lines = x.lines.map((l, i) => {
+          const { id, m } = ids.get(sameName(l.name));
+          if (!Cost.unitSize(m, l.u)) throw new UserError(`${x.name}: "${m.name}" here has no unit "${l.u}". Add it on the Materials page first.`);
+          return { id: `i${i + 1}`, m: id, q: l.q, u: l.u };
+        });
+        ops.push(set(['recipes', nextR()], { name: x.name, yield: x.yield, lines, approved: stamp, ver: 1, log: [Object.assign({ id: newId(), what: 'imported' }, stamp)] }));
+        counts.recipes++;
+      }
+      return { ops, result: counts };
+    });
+    await this.record(user, 'menucost-import', { fileName: String(fileName || '').slice(0, 200), recipes: result.recipes, materials: result.materials });
+    return result;
+  }
+}
+
+/** Numbers for the portal admin's home page. `day`: today in camp time. */
+function menuCostNumbers(doc, menuDoc, dailyDoc, day) {
+  if (!isObj(doc) || !isObj(doc.recipes) || !Object.keys(doc.recipes).length) return null;
+  const dishes = (menuDoc && menuDoc.dishes) || {}, weeks = (menuDoc && menuDoc.weeks) || {}, budget = dailyDoc && dailyDoc.budget;
+  const calc = Cost.calculator(doc, { dishes, items: (dailyDoc && dailyDoc.items) || [] }), start = Menu.weekStart(day), unknown = new Set();
+  const menus = Menu.MENUS.map(m => {
+    const w = weeks[Menu.weekKey(m.id, start)];
+    if (!w || !w.rows) return null;
+    const c = calc.week(m.id, w.rows, start);
+    c.unknown.forEach(id => unknown.add(id));
+    return { name: m.name, average: c.average, target: Cost.targetOn(budget, m.id, day), gaps: c.gaps, dishes: c.dishes };
+  }).filter(Boolean);
+  return { recipes: Object.values(doc.recipes).filter(r => r.lines && !r.off).length, waiting: Object.values(doc.recipes).filter(r => r.draft && r.draft.status === 'submitted').length, unknown: unknown.size, menus };
+}
+
+module.exports = { MenuCostService, menuCostNumbers };

@@ -145,6 +145,9 @@
       if (c.menu.waiting) add('amber', 'menu', plural(c.menu.waiting, 'menu week') + ' to approve', 'Sent by the Executive Chef · Menu · ' + c.name, href('menu'), 'Review');
       if (c.menu.nextSoon && c.menu.nextMissing.length) add('amber', 'menu', 'Next week\'s menu is not approved yet', c.menu.nextMissing.join(', ') + ' · from ' + fmtDate.format(dayDate(c.menu.nextStart)) + ' · Menu · ' + c.name, href('menu'), 'Open');
     });
+    S.data.camps.forEach(function (c) {
+      if (c.menucost && c.menucost.waiting) add('amber', 'menucost', plural(c.menucost.waiting, 'recipe') + ' to approve', 'Sent by the Executive Chef · Menu Costing · ' + c.name, href('menucost'), 'Review');
+    });
     if (p.blockedChanges) add('amber', 'shield', plural(p.blockedChanges, 'blocked change'), 'Stopped by the permission rules, last 24 hours', '/admin#activity', 'See');
     if (p.tempPasswords) add('amber', 'users', plural(p.tempPasswords, 'account') + ' with a temporary password', (p.tempPasswords === 1 ? 'This person has' : 'These people have') + ' not chosen their own yet', '/admin#users', 'See who');
     var red = out.filter(function (x) { return x.level === 'red'; });
@@ -226,6 +229,12 @@
       return value(m.thisWeek + ' of ' + m.menus, 'menus approved for this week') +
         rows([['Next week, from ' + fmtDate.format(dayDate(m.nextStart)), m.nextWeek + ' of ' + m.menus, m.nextSoon && m.nextMissing.length > 0]]
           .concat(m.waiting ? [['Weeks to approve', num(m.waiting), true]] : []).concat(m.drafts ? [['Drafts', num(m.drafts)]] : []));
+    }) +
+    system('menucost', numbers('menucost'), function (all) {
+      var m = all[0]; // one camp only
+      return value(num(m.recipes), 'recipes' + (m.menus.length ? ' · cost per person a day:' : '')) +
+        rows(m.menus.map(function (x) { return [x.name, (x.gaps ? 'at least ' : '') + x.average.toFixed(2), x.target > 0 && x.average > x.target]; })
+          .concat(m.unknown ? [['Dishes without a full cost', num(m.unknown), true]] : []).concat(m.waiting ? [['Recipes to approve', num(m.waiting), true]] : []));
     });
   }
 

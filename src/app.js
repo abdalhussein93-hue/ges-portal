@@ -16,7 +16,7 @@ const COOKIE = 'ges_sid';
 const SMALL_JSON = 64 * 1024;
 
 /**
- * @param {object} deps  {config, apps, auth, userAdmin, users, documents, files, live, audit, dining, menu, camps}
+ * @param {object} deps  {config, apps, auth, userAdmin, users, documents, files, live, audit, dining, menu, menuCost, camps}
  * @returns {(req, res) => void}
  */
 function createApp(deps) {
@@ -33,6 +33,7 @@ function createApp(deps) {
   require('./routes/dining').register(router, shared);
   require('./routes/duty').register(router, shared);
   require('./routes/menu').register(router, shared);
+  require('./routes/menu-cost').register(router, shared);
 
   function makeContext(req, res, url) {
     const https = isHttps(req, config.trustProxy);

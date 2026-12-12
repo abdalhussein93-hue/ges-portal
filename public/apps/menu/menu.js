@@ -8,7 +8,8 @@
  */
 (function () {
   'use strict';
-  var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, esc = window.GESPortal.esc;
+  var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, Page = window.GESMenuPage, esc = window.GESPortal.esc;
+  var ask = Page.ask, tell = Page.tell, plural = Page.plural, today = Page.today, when = Page.when, dlg = Page.dialog;
   var SAVE_MS = 1200, RETRY_MS = 5000, MONTHS_AHEAD = 3;
   var STATUS = { approved: 'Approved', draft: 'Draft', submitted: 'Waiting for approval', returned: 'Returned' };
 
@@ -27,11 +28,6 @@
   function writeLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
   function isAdmin() { return role === 'admin'; }
   function canEdit() { return role === 'admin' || role === 'chef'; }
-  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
-  var fmtDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit' });
-  var fmtWhen = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  function today() { return fmtDay.format(new Date()); }
-  function when(iso) { return iso ? fmtWhen.format(new Date(iso)) : ''; }
   function dayText(start, i) { return Menu.DAYS[i].slice(0, 3) + ' ' + Menu.dateText(Menu.addDays(start, i)); }
   function dishes() { return (D && D.dishes) || {}; }
   function weeks() { return (D && D.weeks) || {}; }
@@ -48,39 +44,6 @@
   }
   function changesOf(w) { return Menu.diffRows(text(baseOf(w).rows), text(w.draft.rows)); }
 
-  // ------------------------------------------------------------------ questions
-  var dlg = $('dlg');
-  /**
-   * Asks in a window. o: {title, html, ok, danger, wide, cancel (null: only one button), value(): what to
-   * return (a string starting with "!" is a problem to show)}. Resolves null when cancelled.
-   */
-  function ask(o) {
-    return new Promise(function (resolve) {
-      var answer = null;
-      dlg.className = o.wide ? 'wide' : '';
-      $('dlgTitle').textContent = o.title;
-      $('dlgBody').innerHTML = o.html;
-      $('dlgFoot').innerHTML = '<span id="dlgBad" role="alert" style="color:var(--red);margin-right:auto"></span>' +
-        (o.cancel === null ? '' : '<button type="button" class="btn" data-x="no">' + esc(o.cancel || 'Cancel') + '</button>') +
-        (o.ok ? [].concat(o.ok).map(function (t, i) { return '<button type="button" class="btn ' + (o.danger ? 'bad' : 'main') + '" data-x="' + i + '">' + esc(t) + '</button>'; }).join('') : '');
-      $('dlgFoot').onclick = function (e) {
-        var b = e.target.closest('[data-x]');
-        if (!b) return;
-        if (b.dataset.x !== 'no') {
-          var v = o.value ? o.value(Number(b.dataset.x)) : true;
-          if (typeof v === 'string' && v.charAt(0) === '!') { $('dlgBad').textContent = v.slice(1); return; }
-          answer = v;
-        }
-        dlg.close();
-      };
-      $('dlgForm').onsubmit = function (e) { e.preventDefault(); var b = $('dlgFoot').querySelector('[data-x="0"]'); if (b) b.click(); };
-      dlg.onclose = function () { resolve(answer); };
-      dlg.showModal();
-      if (o.onOpen) o.onOpen();
-    });
-  }
-  function tell(title, message) { return ask({ title: title, html: '<p>' + esc(message) + '</p>', ok: 'OK', cancel: null }); }
-
   // ------------------------------------------------------------------ the server
   var engine = window.GESBridge.create('menu', {
     getLive: function () { return D || {}; },
@@ -89,31 +52,8 @@
     isBusy: function () { return !!S.edit || dlg.open || S.working; }
   });
 
-  /** Waits until this page has seen a revision (its own saves come back as live changes). */
-  function seen(rev) {
-    return new Promise(function (resolve) {
-      var until = Date.now() + 6000;
-      (function look() { if (engine.state.rev >= rev || Date.now() > until) resolve(); else setTimeout(look, 40); })();
-    });
-  }
-  function post(path, body) { return Portal.api('POST', '/api/menu/' + path, body); }
-  /** One step on the server; the page is drawn again with the result. Resolves null if it was refused. */
-  function step(path, body, done) {
-    if (S.working) return Promise.resolve(null);
-    S.working = true;
-    document.body.style.cursor = 'progress';
-    return post(path, body).then(function (r) {
-      return seen(r.rev).then(function () { if (done) Portal.toast(typeof done === 'function' ? done(r) : done); return r; });
-    }, function (e) {
-      if (e.status === 401) return null;
-      return tell('This was not done', e.status ? e.message : 'There is no connection to the server. Please try again.').then(function () { return null; });
-    }).then(function (r) {
-      S.working = false;
-      document.body.style.cursor = '';
-      draw();
-      return r;
-    });
-  }
+  var server = Page.steps('/api/menu/', engine, { state: S, draw: function () { draw(); } });
+  var seen = server.seen, post = server.post, step = server.step;
   /** What a step needs to know about the week on the screen. */
   function target(w) { return { menu: w.menu, start: w.start, ver: w.ver }; }
 
@@ -218,8 +158,25 @@
   }
   function changesCard(w, list) {
     var base = baseOf(w);
-    return '<div class="card"><h2>' + (list.length ? plural(list.length, 'change') + ' compared with ' + esc(base.label) : 'No changes: the same as ' + esc(base.label)) + '</h2>' +
+    return '<div class="card"><h2>' + (list.length ? plural(list.length, 'change') + ' compared with ' + esc(base.label) : 'No changes: the same as ' + esc(base.label)) + '</h2>' + costLine(w) +
       (list.length ? '<div class="changes">' + changesTable(list, w.start) + '</div>' : '') + '</div>';
+  }
+
+  /**
+   * What the changes do to the cost per person, for people who also have a role in Menu Costing.
+   * It is filled in when the server answers: the menu never waits for it.
+   */
+  function costLine(w) { return me.apps && me.apps.menucost ? '<p class="cost" data-cost="' + Menu.weekKey(w.menu, w.start) + '" hidden></p>' : ''; }
+  function showCost(w) {
+    if (!document.querySelector('[data-cost]')) return;
+    Portal.api('GET', '/api/menucost/week?menu=' + w.menu + '&start=' + w.start).then(function (c) {
+      if (!c.ready || !c.after) return;
+      var money = function (n) { return n.toFixed(2); }, diff = c.before ? c.after.average - c.before.average : 0, over = c.target > 0 && c.after.average > c.target;
+      var h = '<b>Cost per person a day:</b> ' + (c.before ? money(c.before.average) + ' → ' : '') + '<b>' + money(c.after.average) + ' AED</b>' + (c.before ? ' (' + (diff < 0 ? '−' : '+') + money(Math.abs(diff)) + ')' : '') +
+        (c.target ? ', budget ' + money(c.target) + (over ? ' <span class="tag returned">Over the budget</span>' : '') : '') +
+        (c.after.unknown.length ? '<br><small>Not complete, the real cost is higher. No full cost yet: ' + esc(c.after.unknown.slice(0, 8).join(', ')) + (c.after.unknown.length > 8 ? ' and ' + (c.after.unknown.length - 8) + ' more' : '') + '</small>' : '');
+      document.querySelectorAll('[data-cost="' + Menu.weekKey(w.menu, w.start) + '"]').forEach(function (el) { el.innerHTML = h; el.hidden = false; });
+    }, function () { /* the menu works without the cost */ });
   }
 
   function headRow(menu, start, acts) {
@@ -263,6 +220,7 @@
       h += changesCard(w, list) + weekTable(menu, S.start, text(d.rows), changed);
     } else h += weekTable(menu, S.start, text(w.rows));
     page(h);
+    if (showDraft) showCost(w);
   }
 
   function moveMonth(n) {
@@ -476,8 +434,9 @@
     var list = changesOf(w), label = Menu.menuOf(w.menu).name + ', ' + Menu.weekText(w.start);
     return ask({
       title: 'Approve ' + label + '?', ok: '✓ Approve', wide: true,
-      html: '<p>' + (list.length ? plural(list.length, 'change') + ' compared with ' + esc(baseOf(w).label) + '. ' : 'It is the same as ' + esc(baseOf(w).label) + '. ') + 'Everyone will see this menu straight away.</p>' +
-        (list.length ? '<div class="changes">' + changesTable(list, w.start) + '</div>' : '')
+      html: '<p>' + (list.length ? plural(list.length, 'change') + ' compared with ' + esc(baseOf(w).label) + '. ' : 'It is the same as ' + esc(baseOf(w).label) + '. ') + 'Everyone will see this menu straight away.</p>' + costLine(w) +
+        (list.length ? '<div class="changes">' + changesTable(list, w.start) + '</div>' : ''),
+      onOpen: function () { showCost(w); }
     }).then(function (yes) {
       if (!yes) return null;
       var send = w.draft.status === 'submitted' ? Promise.resolve(w) : step('send', target(w));

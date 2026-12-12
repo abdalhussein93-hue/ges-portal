@@ -53,13 +53,13 @@ describe('GES Operations Portal (PostgreSQL)', () => {
     assert.equal(me.username, 'admin');
     assert.equal(me.isAdmin, true);
     assert.equal(me.mustChange, false);
-    assert.deepEqual(me.apps, { camp: 'admin', manpower: 'admin', costing: 'admin', duty: 'admin', dining: 'admin', petty: 'admin', menu: 'admin' });
+    assert.deepEqual(me.apps, { camp: 'admin', manpower: 'admin', costing: 'admin', duty: 'admin', dining: 'admin', petty: 'admin', menu: 'admin', menucost: 'admin' });
   });
 
   it('a portal admin is Admin in every app, also in apps added after their account was made', async () => {
     await P.container.users.update('admin', { apps: { camp: 'admin', manpower: 'admin' } }); // as saved before the other apps existed
     const me = (await P.request('GET', '/api/me', { cookie: admin })).json;
-    assert.deepEqual(me.apps, { camp: 'admin', manpower: 'admin', costing: 'admin', duty: 'admin', dining: 'admin', petty: 'admin', menu: 'admin' });
+    assert.deepEqual(me.apps, { camp: 'admin', manpower: 'admin', costing: 'admin', duty: 'admin', dining: 'admin', petty: 'admin', menu: 'admin', menucost: 'admin' });
     assert.equal((await P.request('GET', '/petty-cash/', { cookie: admin })).status, 200);
     assert.equal((await P.request('GET', '/api/apps/petty/data', { cookie: admin })).status, 200);
   });
@@ -74,7 +74,8 @@ describe('GES Operations Portal (PostgreSQL)', () => {
     for (const p of ['/', '/admin', '/camp/', '/manpower/', '/costing/', '/shared/portal-bar.js', '/patch.js', '/shared/kv.js',
       '/shared/leave.js', '/shared/manpower.js', '/shared/manpower.css', '/shared/camp-entries.js', '/shared/camp-entry.js', '/shared/camp-entry.css',
       '/shared/camp-rooms.js', '/shared/camp-rooms.css', '/petty-cash/', '/shared/petty-bridge.js',
-      '/menu/', '/menu/menu.js', '/menu/menu-excel.js', '/menu/menu-pdf.js', '/menu/vendor/exceljs.min.js', '/shared/menu-core.js']) {
+      '/menu/', '/menu/menu.js', '/shared/menu-page.js', '/shared/menu-look.css', '/menu/menu-excel.js', '/menu/menu-pdf.js', '/menu/vendor/exceljs.min.js', '/shared/menu-core.js',
+      '/menu-costing/', '/menu-costing/menu-costing.js', '/menu-costing/menu-costing.css', '/shared/menu-cost-core.js']) {
       const r = await P.request('GET', p, { cookie: admin });
       assert.equal(r.status, 200, p);
     }
@@ -120,7 +121,7 @@ describe('GES Operations Portal (PostgreSQL)', () => {
 
   it('users only reach the apps they have a role in', async () => {
     const apps = (await P.request('GET', '/api/apps', { cookie: oper })).json;
-    assert.deepEqual(apps.map(a => [a.id, a.role]), [['camp', 'operator'], ['manpower', 'viewer'], ['costing', null], ['duty', null], ['dining', null], ['petty', null], ['menu', null]]);
+    assert.deepEqual(apps.map(a => [a.id, a.role]), [['camp', 'operator'], ['manpower', 'viewer'], ['costing', null], ['duty', null], ['dining', null], ['petty', null], ['menu', null], ['menucost', null]]);
     assert.equal((await P.request('GET', '/api/apps/costing/data', { cookie: oper })).status, 403);
     const page = await P.request('GET', '/costing/', { cookie: oper });
     assert.equal(page.status, 302); assert.equal(page.headers.get('location'), '/?denied=costing');
@@ -330,7 +331,7 @@ describe('GES Operations Portal (PostgreSQL)', () => {
   it('making someone a portal admin gives them Admin in every app', async () => {
     const r = await P.request('POST', '/api/admin/users/view.one', { cookie: admin, body: { isAdmin: true } });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json.user.apps, { camp: 'admin', manpower: 'admin', costing: 'admin', duty: 'admin', dining: 'admin', petty: 'admin', menu: 'admin' });
+    assert.deepEqual(r.json.user.apps, { camp: 'admin', manpower: 'admin', costing: 'admin', duty: 'admin', dining: 'admin', petty: 'admin', menu: 'admin', menucost: 'admin' });
   });
 
   it('a reset password works once and forces a new password', async () => {
