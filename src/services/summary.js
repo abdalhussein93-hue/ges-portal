@@ -12,6 +12,7 @@ const Dining = require('../domain/dining');
 const Leave = require('../domain/leave');
 const Entries = require('../domain/camp-entries');
 const Petty = require('../domain/petty-cash');
+const { menuNumbers } = require('./menu');
 const { MOVEMENTS } = require('../domain/manpower-people');
 const { dayState } = require('../domain/apps/costing');
 
@@ -267,6 +268,7 @@ class SummaryService {
         manpower: manpowerNumbers(this.doc('manpower', c.id), at.toISOString().slice(0, 10)),
         duty: dutyNumbers(this.doc('duty', c.id)),
         petty: Petty.numbers(this.doc('petty', c.id)),
+        menu: c.id === Camps.PRIMARY ? menuNumbers(this.doc('menu', null), day) : null,
       });
     }
     const users = await this.users.list();

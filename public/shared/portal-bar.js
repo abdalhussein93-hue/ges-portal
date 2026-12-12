@@ -17,7 +17,7 @@
   'use strict';
   var ROLE_LABEL = { admin: 'Admin', operator: 'Operator', viewer: 'Viewer' };
   // systems that use their own role names (the same as `roles` in src/domain/apps)
-  var APP_ROLE_LABEL = { costing: { operator: 'Store Keeper', chef: 'Executive Chef' }, petty: { operator: 'Cashier' } };
+  var APP_ROLE_LABEL = { costing: { operator: 'Store Keeper', chef: 'Executive Chef' }, petty: { operator: 'Cashier' }, menu: { chef: 'Executive Chef' } };
   function roleLabel(appId, role) { return (APP_ROLE_LABEL[appId] || {})[role] || ROLE_LABEL[role] || role; }
   var VIEW_ONLY_TEXT = 'View only - changes you make on this page are not saved.';
   var state = { appId: null, me: null, apps: [], live: false, online: [], viewOnly: false, camp: null };

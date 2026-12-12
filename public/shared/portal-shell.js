@@ -24,6 +24,7 @@
     duty: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M12 14v3l2 1"/>',
     dining: '<path d="M7 3v8a2 2 0 0 1-2 2v8"/><path d="M4 3v5a3 3 0 0 0 6 0V3"/><path d="M17 21V3c-2.2 1.3-3.5 4-3.5 7.5 0 2 1.2 3.5 3.5 3.5"/>',
     petty: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+    menu: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3.5"/>',
     // everything else
     home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>',
     users: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
@@ -51,7 +52,7 @@
     return PATHS[id] ? '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + PATHS[id] + '</svg>' : '';
   }
 
-  var SHORT = { camp: 'Camp Management', manpower: 'Manpower', costing: 'Daily Costing', duty: 'Duty Board', dining: 'Dining Halls', petty: 'Petty Cash' };
+  var SHORT = { camp: 'Camp Management', manpower: 'Manpower', costing: 'Daily Costing', duty: 'Duty Board', dining: 'Dining Halls', petty: 'Petty Cash', menu: 'Menu' };
 
   /** {action: [text after the person's name, group]}  groups: signin, security, people, data */
   var ACTIONS = {
@@ -65,6 +66,8 @@
     'import': ['imported data (replaced all)', 'data'], 'export': ['downloaded the current data', 'data'],
     'backup-create': ['made a backup', 'data'], 'backup-download': ['downloaded a backup', 'data'], 'file-upload': ['uploaded a file', 'data'],
     'dining-release': ['let people in again', 'data'], 'dining-import': ['brought in dining backups', 'data'],
+    'menu-approve': ['approved a menu week', 'data'], 'menu-return': ['returned a menu week', 'data'],
+    'menu-import': ['brought in menus from Excel', 'data'], 'menu-dish': ['changed the name of a dish', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 

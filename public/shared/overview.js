@@ -140,6 +140,11 @@
       if (c.petty && c.petty.balance < 0) add('red', 'petty', 'Petty cash balance below zero', aed(c.petty.balance) + ' · Petty Cash · ' + c.name, href('petty', c.id), 'Check');
       if (c.costing && c.costing.yesterday === 'returned') add('amber', 'costing', 'Yesterday was returned, not sent again', 'Daily Costing · ' + c.name, href('costing', c.id), 'Open');
     });
+    S.data.camps.forEach(function (c) {
+      if (!c.menu) return;
+      if (c.menu.waiting) add('amber', 'menu', plural(c.menu.waiting, 'menu week') + ' to approve', 'Sent by the Executive Chef · Menu · ' + c.name, href('menu'), 'Review');
+      if (c.menu.nextSoon && c.menu.nextMissing.length) add('amber', 'menu', 'Next week\'s menu is not approved yet', c.menu.nextMissing.join(', ') + ' · from ' + fmtDate.format(dayDate(c.menu.nextStart)) + ' · Menu · ' + c.name, href('menu'), 'Open');
+    });
     if (p.blockedChanges) add('amber', 'shield', plural(p.blockedChanges, 'blocked change'), 'Stopped by the permission rules, last 24 hours', '/admin#activity', 'See');
     if (p.tempPasswords) add('amber', 'users', plural(p.tempPasswords, 'account') + ' with a temporary password', (p.tempPasswords === 1 ? 'This person has' : 'These people have') + ' not chosen their own yet', '/admin#users', 'See who');
     var red = out.filter(function (x) { return x.level === 'red'; });
@@ -215,6 +220,12 @@
         rows([['Not yet reimbursed', aed(sum(all, 'awaiting'))], ['Claims to submit', num(sum(all, 'toSubmit'))]]
           .concat(waiting ? [['Sent, waiting for the money', plural(waiting, 'claim') + ' · ' + aed(sum(all, 'waitingAmount')), true]] : [])
           .concat(list.length > 1 ? list.map(function (c) { return [c.name, aed(c.d.balance), c.d.balance < 0]; }) : []));
+    }) +
+    system('menu', numbers('menu'), function (all) {
+      var m = all[0]; // one camp only
+      return value(m.thisWeek + ' of ' + m.menus, 'menus approved for this week') +
+        rows([['Next week, from ' + fmtDate.format(dayDate(m.nextStart)), m.nextWeek + ' of ' + m.menus, m.nextSoon && m.nextMissing.length > 0]]
+          .concat(m.waiting ? [['Weeks to approve', num(m.waiting), true]] : []).concat(m.drafts ? [['Drafts', num(m.drafts)]] : []));
     });
   }
 

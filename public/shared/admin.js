@@ -19,7 +19,7 @@
   var FIRST_CAMP = 'gv';
   /** The choices for a person in one system: [['', 'No access'], ['viewer', 'Viewer'], ...] */
   function rolesOf(a) { return [['', 'No access']].concat(a.roles.map(function (r) { return [r, Portal.roleLabel(a.id, r)]; })); }
-  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash' };
+  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu' };
   /** What each role can do in each system (shown while choosing, and in the guide). */
   var CAN = {
     camp: {
@@ -40,6 +40,11 @@
       viewer: 'Sees the balance, ledger and claims.',
       operator: 'Enters expenses and top-ups, and marks claims as submitted. Cannot change a closed claim.',
       admin: 'Everything: records the money returned for a claim, undoes it, and restores backups.'
+    },
+    menu: {
+      viewer: 'Sees and prints the approved menus.',
+      chef: 'Changes a week and sends it for approval. Nobody else sees it until an Admin approves.',
+      admin: 'Everything: approves or returns weeks, brings in Excel files, and tidies dish names.'
     }
   };
 
@@ -167,7 +172,7 @@
           function text(r) { return esc((c[r] || '—').replace('ticked below', 'ticked for them')); }
           return '<tr><th scope="row">' + esc(Shell.SHORT[a.id] || a.name) + '</th>' + ['viewer', 'operator', 'admin'].map(function (r) {
             if (r !== 'operator' || a.roles.indexOf('chef') < 0) return '<td data-l="' + Portal.ROLE_LABEL[r] + '">' + text(r) + '</td>';
-            return '<td data-l="' + Portal.ROLE_LABEL[r] + '">' + ['operator', 'chef'].map(function (x) { return '<p><b>' + esc(Portal.roleLabel(a.id, x)) + ':</b> ' + text(x) + '</p>'; }).join('') + '</td>';
+            return '<td data-l="' + Portal.ROLE_LABEL[r] + '">' + ['operator', 'chef'].filter(function (x) { return a.roles.indexOf(x) >= 0; }).map(function (x) { return '<p><b>' + esc(Portal.roleLabel(a.id, x)) + ':</b> ' + text(x) + '</p>'; }).join('') + '</td>';
           }).join('') + '</tr>';
         }).join('') + '</tbody></table>' +
         '<p style="margin-top:12px">A person only sees the camps ticked for them, and has the same role in all of those camps. ' +
@@ -567,10 +572,11 @@
       costing: s.costing ? (s.costing.lastConfirmed ? 'Last confirmed ' + s.costing.lastConfirmed : 'Set up') : '',
       duty: s.duty ? plural(s.duty.depts, 'department') : '',
       dining: s.dining ? plural(s.dining.total, 'meal') + ' today' : '',
-      petty: s.petty ? 'Balance AED ' + s.petty.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
+      petty: s.petty ? 'Balance AED ' + s.petty.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '',
+      menu: s.menu ? s.menu.thisWeek + ' of ' + s.menu.menus + ' menus this week' : ''
     };
     return '<article class="camp"><div class="camp-h">' + icon('camps') + '<div><h2>' + esc(c.name) + '</h2><small>' + plural(people, 'person has', 'people have') + ' access, plus portal admins</small></div></div>' +
-      '<div class="camp-b">' + S.apps.map(function (a) {
+      '<div class="camp-b">' + S.apps.filter(function (a) { return !a.onlyCamp || a.onlyCamp === c.id; }).map(function (a) {
         var v = values[a.id];
         return '<div class="kv" style="--c:' + esc(a.color) + '">' + icon(a.id) + '<span>' + esc(Shell.SHORT[a.id] || a.name) + '</span>' +
           '<em' + (v ? ' class="set"' : '') + '>' + esc(v || (s ? (a.id === 'camp' ? 'No blocks yet' : 'Not set up') : '—')) + '</em></div>';
@@ -598,7 +604,7 @@
   function addCamp() {
     ask({
       title: 'Add a camp', ok: 'Add camp',
-      html: '<p>It appears in every system. In Manpower, Daily Costing, Duty Board, Dining Halls and Petty Cash it starts empty.</p>' +
+      html: '<p>It appears in every system. In Manpower, Daily Costing, Duty Board, Dining Halls and Petty Cash it starts empty. Menu is for Global Village only.</p>' +
         '<label class="full">Camp name<input type="text" id="newCamp" maxlength="60" placeholder="e.g. DYCC"></label>',
       value: function () { var v = $('newCamp').value.trim(); if (!v) $('newCamp').focus(); return v; }
     }).then(function (name) {

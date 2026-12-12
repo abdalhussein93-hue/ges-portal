@@ -9,6 +9,7 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 | **Daily Costing & Stock** | Kitchen stock, daily consumption, monthly prices, man-days, budget per cost centre, alerts |
 | **Duty Board** | Duty roster per department; department heads see only their department |
 | **Dining Halls Management** | Dining hall gates: barcode and NFC cards, scanning on phones (camera, scanner or NFC), one meal per person, live counts, meal reports |
+| **Menu** | Weekly food menus of Global Village (C2, Senior, Junior, Labour): the Executive Chef edits, an Admin approves, Excel and PDF ready to print |
 
 ### Dining Halls Management
 
@@ -23,6 +24,18 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * The old offline Mess Hall app's backup files (`mess_backup_*.json`) can be brought in from Settings; a record
   already brought in is skipped, so files from several phones can be merged safely.
 * On a phone: open the portal in Chrome → Dining Halls → menu ⋮ → *Add to Home screen*.
+
+### Menu
+
+* Global Village only. Roles: **Viewer** = approved menus · **Executive Chef** = edits · **Admin** = approves.
+* A week of one menu is edited as a draft and sent as a whole. Until an Admin approves it, everyone else keeps
+  seeing the menu approved before. An approval counts only for the version the Admin had on the screen.
+* The browser cannot change this document directly: every step is a request to `/api/menu/...`, checked and
+  recorded on the server (`src/services/menu.js`; rules shared with the page: `src/domain/menu.js`).
+* **Make next month** copies each week from 14 days before (the menus repeat every two weeks), as drafts.
+* **Import Excel** (Admin) reads the company's workbooks, shows what it found and what it did not understand, and
+  never overwrites a week: a different week becomes a draft.
+* Every dish has an id that never changes, also when it is renamed or joined with another spelling.
 
 Everyone works on the same data, from any browser (PC, tablet, phone). A change made by one person
 appears on everyone else's screen within a second. The app screens are the same as in the desktop programs.

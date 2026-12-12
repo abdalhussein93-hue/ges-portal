@@ -18,6 +18,7 @@ function campFor(ctx, app) {
   const access = ctx.user.campAccess || { all: false, ids: [] };
   if (!app.perCamp) {
     if (!access.all && !access.ids.length) throw new UserError('No camp has been given to you yet. Ask a portal admin to tick your camp on the Users page.', 403);
+    if (app.onlyCamp && !access.ids.includes(app.onlyCamp)) throw new UserError(`${app.name} is for one camp only, and you do not have access to that camp.`, 403);
     return { campId: null, key: app.id };
   }
   let campId = ctx.url.searchParams.get('camp') || null;
@@ -47,7 +48,7 @@ function register(router, { apps, documents, files, live, audit, config, camps }
       const { doc } = documents.get(app.id);
       return {
         id: app.id, name: app.name, description: app.description, icon: app.icon, color: app.color, path: app.path,
-        role, roles: Object.keys(app.roles), perCamp: !!app.perCamp,
+        role, roles: Object.keys(app.roles), perCamp: !!app.perCamp, onlyCamp: app.onlyCamp || null,
         scope: role && app.scopeLabel ? app.scopeLabel(doc, role, ctx.user) : null,
         online: live.presence(app.id).length,
         hasData: !!doc,

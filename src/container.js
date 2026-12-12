@@ -15,6 +15,7 @@ const { LiveHub } = require('./services/live');
 const { DiningScansRepository } = require('./repositories/dining-scans');
 const { DiningService } = require('./services/dining');
 const { CampsService } = require('./services/camps');
+const { MenuService } = require('./services/menu');
 const { SummaryService } = require('./services/summary');
 
 /**
@@ -34,9 +35,10 @@ async function createContainer(config, { log = console.log, migrate: runMigratio
   const documents = new DocumentService({ db, documents: documentsRepo, apps, config, log });
   const live = new LiveHub();
   const dining = new DiningService({ scans: new DiningScansRepository(db), documents, live, audit });
+  const menu = new MenuService({ documents, live, audit });
   const camps = new CampsService({ db, documents, apps, live, audit, log });
   const summary = new SummaryService({ documents, camps, scans: dining.scans, users, audit, live });
-  return { config, db, apps, users, sessions, audit, files, auth, userAdmin, documents, live, dining, camps, summary };
+  return { config, db, apps, users, sessions, audit, files, auth, userAdmin, documents, live, dining, menu, camps, summary };
 }
 
 module.exports = { createContainer };
