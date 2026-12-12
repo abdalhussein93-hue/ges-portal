@@ -66,3 +66,13 @@ h1{font-size:19px;color:var(--navy)}
   .lines.edit{min-width:560px}
   .week.cost col.side{width:84px}
 }
+
+/* Excel / PDF */
+.topbar #download{margin-left:auto;color:var(--text)}
+.pick{margin:0 0 12px}
+.pick[hidden]{display:none}
+.pick .opt{display:block;padding:5px 0;font-weight:500;cursor:pointer}
+.pick .opt input{flex:none;width:16px;height:16px;vertical-align:-3px;margin-right:5px}
+.pick small{color:var(--muted)}
+.pick.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line);padding-top:10px}
+.pick.two[hidden]{display:none}

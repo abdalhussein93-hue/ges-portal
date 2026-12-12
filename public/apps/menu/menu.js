@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, Page = window.GESMenuPage, esc = window.GESPortal.esc;
-  var ask = Page.ask, tell = Page.tell, plural = Page.plural, today = Page.today, when = Page.when, dlg = Page.dialog;
+  var ask = Page.ask, tell = Page.tell, plural = Page.plural, today = Page.today, when = Page.when, dlg = Page.dialog, loadExcel = Page.loadExcel, download = Page.download;
   var SAVE_MS = 1200, RETRY_MS = 5000, MONTHS_AHEAD = 3;
   var STATUS = { approved: 'Approved', draft: 'Draft', submitted: 'Waiting for approval', returned: 'Returned' };
 
@@ -496,27 +496,6 @@
   }
 
   // ------------------------------------------------------------------ Excel and PDF
-  var excelJs = null;
-  /** The Excel library is large, so it is loaded the first time it is needed. */
-  function loadExcel() {
-    if (!excelJs) {
-      excelJs = new Promise(function (resolve, reject) {
-        var s = document.createElement('script');
-        s.src = 'vendor/exceljs.min.js';
-        s.onload = function () { resolve(window.ExcelJS); };
-        s.onerror = function () { excelJs = null; s.remove(); reject(new Error('The Excel part of this page could not be loaded. Check the connection and try again.')); };
-        document.head.appendChild(s);
-      });
-    }
-    return excelJs;
-  }
-  function download(name, data, type) {
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([data], { type: type }));
-    a.download = name;
-    document.body.appendChild(a); a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-  }
   function askDownload() {
     var menu = Menu.menuOf(S.menu), month = Menu.monthOf(S.start);
     var opt = function (name, value, label, on) { return '<label class="opt"><input type="radio" name="' + name + '" value="' + value + '"' + (on ? ' checked' : '') + '> ' + esc(label) + '</label>'; };

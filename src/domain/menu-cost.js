@@ -304,6 +304,49 @@
     return { n: null, from: null };
   }
 
+  // ------------------------------------------------------------------ what the page and the downloaded files show
+  /**
+   * The cost of a week next to its people and its budget.
+   * @returns {{week, people: [{n, from}], target: [rate], limit, over, counted, total, allowed}}
+   *   limit: the rate of the first day; counted: the people of every day are known, so total and allowed (AED) are right
+   */
+  function weekSummary(doc, budget, calc, menu, rows, start) {
+    const week = calc.week(menu, rows, start);
+    const people = week.days.map(d => peopleOn(doc, budget, menu, d.date)), target = week.days.map(d => targetOn(budget, menu, d.date));
+    const sum = f => week.days.reduce((s, d, i) => s + (d.dishes ? f(d, i) * (people[i].n || 0) : 0), 0);
+    const total = sum(d => d.cost), limit = target[0];
+    return { week, people, target, limit, over: limit > 0 && week.average > limit, total, allowed: sum((d, i) => target[i]), counted: total > 0 && week.days.every((d, i) => !d.dishes || people[i].n !== null) };
+  }
+
+  const byName = (a, b) => (a.name.toUpperCase() < b.name.toUpperCase() ? -1 : 1);
+  /**
+   * Every dish on the menus from this week on (all weeks when there are none), the most used first:
+   * what calculator.dish() says, and {name, n: times, on: {menu: 1}}.
+   */
+  function dishList(calc, from, day) {
+    const used = {}, now = Menu.weekStart(day), all = Object.values(from.weeks || {}), coming = all.filter(w => w.start >= now);
+    for (const w of coming.length ? coming : all) {
+      for (const r of w.rows || (w.draft && w.draft.rows) || []) {
+        for (const c of r.d) {
+          if (!c || c === Menu.JOIN) continue;
+          const id = Menu.resolveDish(from.dishes, c), u = used[id] = used[id] || { n: 0, on: {} };
+          u.n++; u.on[w.menu] = 1;
+        }
+      }
+    }
+    return Object.keys(used).map(id => Object.assign({ name: Menu.dishName(from.dishes, id) }, used[id], calc.dish(id, day))).sort((a, b) => b.n - a.n || byName(a, b));
+  }
+  /** Every material: {id, name, v: material, used: in how many recipes (drafts too), price: calculator.price()} */
+  function materialList(doc, calc, day) {
+    const used = {}, all = (doc && doc.materials) || {};
+    for (const r of Object.values((doc && doc.recipes) || {})) {
+      if (r.off) continue;
+      const here = new Set([r, r.draft].flatMap(v => (v && v.lines) || []).map(l => l.m));
+      for (const m of here) used[m] = (used[m] || 0) + 1;
+    }
+    return Object.keys(all).map(id => ({ id, name: all[id].name, v: all[id], used: used[id] || 0, price: calc.price(all[id], day) })).sort(byName);
+  }
+
   // ------------------------------------------------------------------ suggestions: material -> Daily Costing item
   const SAME_WORD = {
     CHILLI: 'CHILI', CHILLY: 'CHILI', YOGURT: 'YOGHURT', YOGHOURT: 'YOGHURT', MONG: 'MOONG', MUNG: 'MOONG', CHANNA: 'CHANA', BRINJAL: 'EGGPLANT',
@@ -388,6 +431,6 @@
 
   return {
     MAX_LINES, MAX_PARTS, MAX_YIELD, BUDGET_CAT, parsePack, sizeInName, unitName, unitsOf, unitSize, itemPrice, materialPrice, recipeCost, cleanRecipe, diffRecipe,
-    recipeIndex, dishFinder, similarRecipes, calculator, targetOn, c2People, peopleOn, suggestItem, readOldProgram, tidy,
+    recipeIndex, dishFinder, similarRecipes, calculator, targetOn, c2People, peopleOn, weekSummary, dishList, materialList, suggestItem, readOldProgram, tidy,
   };
 });

@@ -50,6 +50,8 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * An Admin can enter, for each menu, how many of 100 people take a dish (without it: everyone).
 * Cost per person = all lines of the day added up, each for the part of the people who take it. A missing recipe or price is always shown, never counted as zero silently.
 * C2 people are part of the Seniors in the Budget of Daily Costing; an Admin enters how many they are.
+* **Excel / PDF** downloads the costs, summary, recipes, materials and dishes, or everything. The files are made in the
+  browser (`menu-costing-report.js` = the tables, `menu-costing-files.js` = Excel and PDF), and every download is recorded.
 * **Import** reads a backup of the old Kitchen Costing Console. It adds what is missing and never changes what is
   here. Recipes that were never finished (empty, or a material without a quantity) are not brought in.
 

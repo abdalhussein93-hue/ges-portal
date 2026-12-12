@@ -15,6 +15,8 @@ const { cleanOps } = require('../domain/operations');
 const { UserError } = require('../domain/apps/common');
 
 const KEY = 'menucost', MENU = 'menu', DAILY = 'costing';
+/** What can be downloaded (see menu-costing-report.js on the page). */
+const FILES = ['cost', 'summary', 'recipes', 'materials', 'dishes'], MAX_WEEKS = 6;
 const MAX_NOTE = 1000, MAX_LINKS = 1000, MAX_OWN = 100000, MAX_SIZE = 100000, MAX_UNITS = 6;
 const MENU_DAYS_BACK = 120; // older menu weeks are not sent to the page
 
@@ -347,6 +349,16 @@ class MenuCostService {
     }));
     await this.record(user, 'menucost-people', { from, n: count });
     return result;
+  }
+
+  /** Chef or Admin: keeps in the activity log who downloaded costs and prices. The file itself is made on the page. */
+  async recordDownload(user, { format, what, menus, weeks, recipe }) {
+    const only = (list, ok, max) => Array.isArray(list) && list.length <= max && list.every(ok);
+    const good = ['Excel', 'PDF'].includes(format) && only(what, w => FILES.includes(w), FILES.length) && what.length && only(menus, m => Menu.menuOf(m), Menu.MENUS.length) && only(weeks, w => Menu.isWeekStart(w), MAX_WEEKS);
+    if (!good) throw new UserError('This download is not valid. Please reload the page.');
+    const { doc } = this.documents.get(KEY), r = recipe ? own(doc && doc.recipes, recipe) : null;
+    await this.record(user, 'menucost-download', Object.assign({ format, what: what.join(', ') }, r ? { recipe: r.name } : {}, menus.length ? { menus: menus.map(m => Menu.menuOf(m).name).join(', '), weeks: weeks.join(', ') } : {}));
+    return { ok: true };
   }
 
   // ------------------------------------------------------------------ the old desktop program

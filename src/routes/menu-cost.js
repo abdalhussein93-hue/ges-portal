@@ -38,6 +38,7 @@ function register(router, { apps, menuCost }) {
     if (body.id && role !== 'admin') throw new UserError('Only an Admin changes a material. You can add a new one.', 403);
     return menuCost.saveMaterial(user, role, body);
   });
+  step('download', EDIT, SMALL, (user, body) => menuCost.recordDownload(user, body));
   step('decide', ADMIN, 16 * 1024, (user, body) => menuCost.decide(user, body));
   step('recipe-off', ADMIN, SMALL, (user, body) => menuCost.switchOff(user, body));
   step('link', ADMIN, LINKS, (user, body) => menuCost.linkMaterials(user, body));

@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, Cost = window.GVCMenuCost, Page = window.GESMenuPage, esc = window.GESPortal.esc;
+  var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, Cost = window.GVCMenuCost, Page = window.GESMenuPage, GESCostReport = window.GESCostReport, GESCostFiles = window.GESCostFiles, esc = window.GESPortal.esc;
   var ask = Page.ask, tell = Page.tell, plural = Page.plural, today = Page.today, when = Page.when;
   var REFRESH_MS = 60000, DATA_MS = 120000;
   var STATUS = { draft: 'Draft', submitted: 'Waiting for approval', returned: 'Returned' };
@@ -125,12 +125,8 @@
     var w = weekAt(S.menu, S.start), menu = Menu.menuOf(S.menu);
     if (!w) { page(toolbar() + '<div class="empty-page"><b>No menu for this week</b>' + esc(menu.name + ', ' + Menu.weekText(S.start)) + '. The weeks come from the Menu system.</div>'); return; }
     if (!list(recipes()).length) { page(toolbar() + '<div class="empty-page"><b>There are no recipes yet</b>An Admin can bring them in from the old program on the Import page.</div>'); return; }
-    var useDraft = !!w.draft && (S.draft || !w.rows), rows = useDraft ? w.draft.rows : w.rows, week = C.week(S.menu, rows, S.start);
-    var people = week.days.map(function (d) { return Cost.peopleOn(D, X.budget, S.menu, d.date); });
-    var target = week.days.map(function (d) { return Cost.targetOn(X.budget, S.menu, d.date); });
-    var total = 0, allowed = 0, counted = week.days.every(function (d, i) { return !d.dishes || people[i].n !== null; });
-    week.days.forEach(function (d, i) { if (d.dishes) { total += d.cost * (people[i].n || 0); allowed += target[i] * (people[i].n || 0); } });
-    var limit = target[0], over = limit > 0 && week.average > limit, state = '';
+    var useDraft = !!w.draft && (S.draft || !w.rows), rows = useDraft ? w.draft.rows : w.rows;
+    var sum = Cost.weekSummary(D, X.budget, C, S.menu, rows, S.start), week = sum.week, people = sum.people, target = sum.target, limit = sum.limit, over = sum.over, state = '';
     if (w.draft) {
       state = '<div class="state ' + w.draft.status + '"><b>' + (useDraft ? 'This is the menu with the changes' : 'This is the approved menu') + '</b><span>' + (w.rows ? 'This week has changes: ' : 'New week: ') + MENU_STATE[w.draft.status] + '.</span>' +
         (w.rows ? '<div class="push">' + button('data-do="draft"', useDraft ? 'Show the approved menu' : 'Show it with the changes') + '</div>' : '') + '</div>';
@@ -140,7 +136,7 @@
       box('Cost per person a day', (week.gaps ? 'at least ' : '') + money(week.average), 'AED, average of the week', over ? 'bad' : week.gaps || !limit ? '' : 'good') +
       box('Budget per person a day', limit ? money(limit) : '—', limit ? 'AED, from the Budget of Daily Costing' : 'No rate in the Budget of Daily Costing') +
       box('Difference', limit ? signed(limit - week.average) : '—', !limit ? '' : over ? 'over the budget' : week.gaps ? 'left, before the missing costs' : 'left', over ? 'bad' : '') +
-      box('The whole week', counted && total ? money(total, 0) : '—', counted && total ? 'AED for ' + peopleText(people, week) + (allowed ? ' · budget ' + money(allowed, 0) : '') : S.menu === 'c2' ? 'Enter how many people eat C2' : 'No people in the Budget of Daily Costing') +
+      box('The whole week', sum.counted ? money(sum.total, 0) : '—', sum.counted ? 'AED for ' + peopleText(people, week) + (sum.allowed ? ' · budget ' + money(sum.allowed, 0) : '') : S.menu === 'c2' ? 'Enter how many people eat C2' : 'No people in the Budget of Daily Costing') +
       '</div>';
     if (S.menu === 'c2' || S.menu === 'senior') {
       var c2 = Cost.c2People(D, S.start);
@@ -239,19 +235,7 @@
   }
 
   // ------------------------------------------------------------------ dishes and their recipes
-  /** Every dish on the menus from this week on (all weeks when there are none), the most used first. */
-  function dishRows() {
-    var used = {}, now = Menu.weekStart(today()), all = list(X.weeks), coming = all.filter(function (w) { return w.v.start >= now; });
-    (coming.length ? coming : all).forEach(function (w) {
-      (w.v.rows || (w.v.draft && w.v.draft.rows) || []).forEach(function (r) {
-        r.d.forEach(function (c) { if (!c || c === Menu.JOIN) return; var id = Menu.resolveDish(X.dishes, c), u = used[id] = used[id] || { n: 0, menus: {} }; u.n++; u.menus[w.v.menu] = 1; });
-      });
-    });
-    return Object.keys(used).map(function (id) {
-      var x = C.dish(id, today());
-      return Object.assign({ name: dishName(id), n: used[id].n, on: used[id].menus, menus: Menu.MENUS.filter(function (m) { return used[id].menus[m.id]; }).map(function (m) { return m.name; }).join(', ') }, x);
-    }).sort(function (a, b) { return b.n - a.n || byName(a, b); });
-  }
+  function dishRows() { return Cost.dishList(C, X, today()); }
   function recipeNames(ids) { return ids.map(function (r) { return recipes()[r].name; }).join(' + '); }
   function drawDishes() {
     var rows = dishRows().filter(function (d) { return !S.dishMenu || d.on[S.dishMenu]; }), open = rows.filter(function (d) { return !d.known; }), h = '', edits = !!S.dishMenu && isAdmin();
@@ -268,7 +252,7 @@
       $('rows').innerHTML = shown.map(function (d) {
         var how = d.how === 'none' ? '<span class="tag submitted">No recipe</span>' : !d.recipes.length ? '<span class="tag">No cost of its own</span>' : esc(recipeNames(d.recipes)) + (d.how === 'link' ? ' <span class="tag draft">chosen</span>' : '') +
           (d.empty ? ' <span class="tag submitted">Empty recipe</span>' : '') + (d.missing.length ? '<br><small class="over">No price: ' + esc(d.missing.join(', ')) + '</small>' : '');
-        return '<tr><td><b>' + esc(d.name) + '</b></td><td>' + d.menus + '</td><td>' + d.n + '</td><td>' + how + '</td><td class="r">' + (d.how === 'none' ? '—' : money(d.cost)) + '</td>' + shareCell(d) + '<td class="r">' +
+        return '<tr><td><b>' + esc(d.name) + '</b></td><td>' + Menu.MENUS.filter(function (m) { return d.on[m.id]; }).map(function (m) { return m.name; }).join(', ') + '</td><td>' + d.n + '</td><td>' + how + '</td><td class="r">' + (d.how === 'none' ? '—' : money(d.cost)) + '</td>' + shareCell(d) + '<td class="r">' +
           (d.recipes.length ? button('data-open="' + d.recipes[0] + '"', 'Recipe', 'sm') : d.how === 'none' ? button('data-make="' + esc(d.name) + '"', 'Make a recipe', 'sm') : '') + (isAdmin() ? ' ' + button('data-choose="' + esc(d.id) + '"', 'Choose…', 'sm') : '') + '</td></tr>';
       }).join('') || '<tr><td colspan="7">' + (S.search.dish ? 'No dish with this name.' : 'Every dish has a full cost.') + '</td></tr>';
       if (edits) showUnsaved();
@@ -485,16 +469,12 @@
   }
 
   // ------------------------------------------------------------------ materials and prices
-  function usedMaterials() {
-    var used = {};
-    list(recipes()).forEach(function (r) { if (r.v.off) return; var here = {}; [r.v, r.v.draft].forEach(function (v) { ((v && v.lines) || []).forEach(function (l) { here[l.m] = 1; }); }); Object.keys(here).forEach(function (m) { used[m] = (used[m] || 0) + 1; }); });
-    return list(materials()).map(function (m) { return { id: m.id, name: m.v.name, v: m.v, used: used[m.id] || 0, price: C.price(m.v, today()) }; }).filter(function (m) { return m.used; });
-  }
+  function allMaterials() { return Cost.materialList(D, C, today()); }
+  function usedMaterials() { return allMaterials().filter(function (m) { return m.used; }); }
   function itemText(i) { return i.desc + (i.pack ? ' [' + i.pack + ']' : ''); }
   function changeText(now, old) { if (!now || !old) return ''; var p = Math.round((now / old - 1) * 100); return '<span class="' + (Math.abs(p) > 40 ? 'over' : '') + '">' + (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%</span>'; }
   function drawMaterials() {
-    var day = today(), used = usedMaterials(), count = {}, h = '';
-    used.forEach(function (m) { count[m.id] = m.used; });
+    var day = today(), used = usedMaterials(), h = '';
     var ideas = isAdmin() ? used.filter(function (m) { return !m.v.link; }).map(function (m) { return { m: m, s: Cost.suggestItem(m.v, X.items, day) }; }).filter(function (x) { return x.s; }) : [];
     ideas.sort(function (a, b) { return b.s.sure - a.s.sure || b.m.used - a.m.used || byName(a.m, b.m); });
     if (ideas.length) {
@@ -504,7 +484,7 @@
           return '<tr data-suggest="' + m.id + '" data-item="' + esc(i.id) + '"><td><input type="checkbox" aria-label="Link ' + esc(m.name) + '"' + ((m.id in S.ticks ? S.ticks[m.id] : x.s.sure) ? ' checked' : '') + '></td><td><b>' + esc(m.name) + '</b><br><small>in ' + plural(m.used, 'recipe') + '</small></td><td class="r">' + (m.v.own ? price(m.v.own) + ' / ' + esc(m.v.unit) : '—') + '</td><td>' + esc(itemText(i)) + '</td><td class="r">' + price(Cost.itemPrice(i, day)) + '</td><td class="buys"><input type="text" inputmode="decimal" data-size aria-label="How many ' + esc(m.v.unit) + '" value="' + (x.s.size || '') + '"> ' + esc(m.v.unit) + '</td><td class="r" data-new></td><td class="r" data-change></td><td class="r">' + button('data-link="' + m.id + '"', 'Another…', 'sm') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>';
     }
-    var all = list(materials()).map(function (m) { return { id: m.id, name: m.v.name, v: m.v, used: count[m.id] || 0, price: C.price(m.v, day) }; }).sort(byName);
+    var all = allMaterials();
     var todoList = all.filter(function (m) { return m.used && m.price.from !== 'daily'; }), usedList = all.filter(function (m) { return m.used; });
     var pill = function (id, label, n) { return '<button type="button" data-materials="' + id + '"' + (S.materials === id ? ' class="on"' : '') + '>' + label + ' (' + n + ')</button>'; };
     page(h + '<div class="card"><div class="bar"><div class="pills" role="group" aria-label="Show">' + pill('used', 'In recipes', usedList.length) + pill('todo', 'Not from Daily Costing', todoList.length) + pill('all', 'All', all.length) + '</div><div class="push">' + searchBox('material', 'Search a material') + button('data-do="new-material"', '＋ New material') + '</div></div>' +
@@ -583,6 +563,60 @@
       }, onOpen: function () { $('mName').focus(); }
     }).then(function (v) { return v && step('material', v, 'Saved').then(function (r) { return r && r.id; }); });
   }
+
+  // ------------------------------------------------------------------ Excel and PDF
+  var TICKED = { cost: ['cost', 'summary'], dishes: ['dishes'], recipes: ['recipes'], materials: ['materials'] };
+  function askDownload() {
+    var month = Menu.monthOf(S.start), menu = Menu.menuOf(S.menu), one = S.tab === 'recipes' && S.recipe && recipes()[S.recipe] && recipes()[S.recipe].lines ? S.recipe : null;
+    var on = TICKED[S.tab] || GESCostReport.WHAT.map(function (w) { return w.id; });
+    var radio = function (name, value, label, checked) { return '<label class="opt"><input type="radio" name="' + name + '" value="' + value + '"' + (checked ? ' checked' : '') + '> ' + esc(label) + '</label>'; };
+    ask({
+      title: 'Excel or PDF, ready to print (A4)', ok: ['PDF', 'Excel'],
+      html: '<div class="pick">' + GESCostReport.WHAT.map(function (w) { return '<label class="opt"><input type="checkbox" name="what" value="' + w.id + '"' + (on.indexOf(w.id) >= 0 ? ' checked' : '') + '> <b>' + esc(w.name) + '</b> <small>' + esc(w.text) + '</small></label>'; }).join('') +
+        '<button type="button" class="btn sm" id="pickAll">Choose everything</button></div>' +
+        '<div class="pick two" id="pickWeeks"><div><b>Menus</b>' + radio('menus', 'one', menu.name, false) + radio('menus', 'all', 'All four menus', true) + '</div><div><b>Time</b>' + radio('time', 'week', Menu.weekText(S.start), false) + radio('time', 'month', 'All of ' + Menu.monthName(month), true) + '</div></div>' +
+        (one ? '<div class="pick" id="pickRecipe"><b>Recipes</b>' + radio('recipe', 'one', 'Only ' + recipes()[one].name, true) + radio('recipe', 'all', 'All recipes', false) + '</div>' : '') +
+        '<p>The files have prices in them: share them only with people who may see them. Only approved menus and recipes are included.</p>',
+      value: function (i) {
+        var picked = function (name) { return Array.from(document.querySelectorAll('#dlgBody [name=' + name + ']:checked')).map(function (x) { return x.value; }); };
+        var what = picked('what'), all = picked('menus')[0] === 'all', whole = picked('time')[0] === 'month', weekly = what.indexOf('cost') >= 0 || what.indexOf('summary') >= 0;
+        if (!what.length) return '!Choose at least one.';
+        var choice = { what: what, menus: all ? Menu.MENUS.map(function (m) { return m.id; }) : [menu.id], weeks: whole ? Menu.weeksOfMonth(month) : [S.start], recipe: one && picked('recipe')[0] === 'one' ? one : null };
+        var report = GESCostReport.make({ doc: D, sources: X, calc: C, day: today() }, choice);
+        if (!report.sections.length) return '!There is no approved menu for this time.';
+        var parts = what.length === GESCostReport.WHAT.length ? ['everything'] : GESCostReport.WHAT.filter(function (w) { return what.indexOf(w.id) >= 0; }).map(function (w) { return w.id === 'recipes' && choice.recipe ? recipes()[one].name.replace(/[^A-Z0-9 ]+/g, ' ') : w.name.toLowerCase(); });
+        var time = weekly ? (all ? '' : menu.name + ' ') + (whole ? Menu.monthName(month) : Menu.weekText(S.start).replace('–', 'to')) : Menu.dateText(today(), true);
+        return { excel: i === 1, report: report, name: 'Menu Costing - ' + parts.join(', ') + ' - ' + time, record: { format: i === 1 ? 'Excel' : 'PDF', what: what, recipe: choice.recipe, menus: weekly ? choice.menus : [], weeks: weekly ? choice.weeks : [] } };
+      },
+      onOpen: function () {
+        var boxes = Array.from(document.querySelectorAll('#dlgBody [name=what]'));
+        var look = function () {
+          $('pickWeeks').hidden = !boxes.some(function (b) { return b.checked && (b.value === 'cost' || b.value === 'summary'); });
+          if ($('pickRecipe')) $('pickRecipe').hidden = !boxes.some(function (b) { return b.checked && b.value === 'recipes'; });
+        };
+        boxes.forEach(function (b) { b.onchange = look; });
+        $('pickAll').onclick = function () { boxes.forEach(function (b) { b.checked = true; }); var all = document.querySelector('#dlgBody [name=recipe][value=all]'); if (all) all.checked = true; look(); };
+        look();
+      }
+    }).then(function (v) { if (v) saveFile(v); });
+  }
+  /** Every download is recorded first: the files have prices in them. */
+  function saveFile(v) {
+    var note = 'Downloaded by ' + (me.name || me.username) + ', ' + when(new Date().toISOString());
+    document.body.style.cursor = 'progress';
+    server.post('download', v.record).then(function () {
+      if (!v.excel) { Page.download(v.name + '.pdf', GESCostFiles.pdf(v.report.sections, note, v.name), 'application/pdf'); return null; }
+      return Page.loadExcel().then(function (E) { return GESCostFiles.excel(E, v.report.sections, note).xlsx.writeBuffer(); })
+        .then(function (b) { Page.download(v.name + '.xlsx', b, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); });
+    }).then(function () {
+      var left = v.report.left;
+      Portal.toast(left.length ? 'Downloaded. Left out, no approved menu: ' + left.slice(0, 4).join(', ') + (left.length > 4 ? ' and ' + (left.length - 4) + ' more' : '') : 'Downloaded: ' + v.name, left.length ? 9000 : 3500);
+    }, function (e) { if (e.status !== 401) tell('The file was not made', e.message || 'Please try again.'); }).then(function () { document.body.style.cursor = ''; });
+  }
+  $('download').onclick = function () {
+    if (!list(recipes()).length) { tell('Nothing to download yet', 'There are no recipes yet.'); return; }
+    askDownload();
+  };
 
   // ------------------------------------------------------------------ the old desktop program (Admin)
   function drawImport() {

@@ -78,8 +78,30 @@
     return { seen: seen, post: post, step: step };
   }
 
+  // ------------------------------------------------------------------ Excel and PDF files
+  var excelJs = null;
+  /** The Excel library is large, so it is loaded the first time it is needed. */
+  function loadExcel() {
+    if (!excelJs) {
+      excelJs = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = '/shared/exceljs-min.js';
+        s.onload = function () { resolve(window.ExcelJS); };
+        s.onerror = function () { excelJs = null; s.remove(); reject(new Error('The Excel part of this page could not be loaded. Check the connection and try again.')); };
+        document.head.appendChild(s);
+      });
+    }
+    return excelJs;
+  }
+  function download(name, data, type) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: type }));
+    a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
   window.GESMenuPage = {
-    ask: ask, tell: tell, steps: steps, dialog: dlg,
+    ask: ask, tell: tell, loadExcel: loadExcel, download: download, steps: steps, dialog: dlg,
     plural: function (n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); },
     today: function () { return fmtDay.format(new Date()); },
     when: function (iso) { return iso ? fmtWhen.format(new Date(iso)) : ''; }

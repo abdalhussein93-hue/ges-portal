@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const Menu = require('../../src/domain/menu');
 const app = require('../../src/domain/apps/menu');
 const { menuNumbers } = require('../../src/services/menu');
-const ExcelJS = require('../../public/apps/menu/vendor/exceljs.min.js');
+const ExcelJS = require('../../public/shared/exceljs-min.js');
 const Excel = require('../../public/apps/menu/menu-excel');
 const Pdf = require('../../public/apps/menu/menu-pdf');
 

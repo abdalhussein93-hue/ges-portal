@@ -154,6 +154,16 @@ test('menu costing', async t => {
     assert.ok(Math.abs((await cost()).json.before.days[0] - before) < 1e-9);
   });
 
+  await t.test('a download of costs is recorded, and only for people with a role here', async () => {
+    const good = { format: 'Excel', what: ['cost', 'recipes'], menus: ['labour'], weeks: [START], recipe: null };
+    await refused(403, 'download', menuOnly, good);
+    await ok('download', chef, good);
+    for (const bad of [{ format: 'x' }, { what: [] }, { what: ['<b>'] }, { menus: ['x'] }, { weeks: ['2026-12-13'] }]) await refused(400, 'download', chef, Object.assign({}, good, bad));
+    const log = await P.request('GET', '/api/admin/audit', { cookie: admin }), found = log.json.filter(e => e.action === 'menucost-download');
+    assert.equal(found.length, 1);
+    assert.deepEqual(found[0].details, { format: 'Excel', what: 'cost, recipes', menus: 'Labour', weeks: START });
+  });
+
   await t.test('the number of C2 people', async () => {
     await refused(403, 'people', chef, { from: START, n: 40 });
     await refused(400, 'people', admin, { from: 'x', n: 40 });

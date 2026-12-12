@@ -71,7 +71,7 @@
     'menu-import': ['brought in menus from Excel', 'data'], 'menu-dish': ['changed the name of a dish', 'data'],
     'menucost-approve': ['approved a recipe', 'data'], 'menucost-return': ['returned a recipe', 'data'], 'menucost-recipe': ['stopped or restarted a recipe', 'data'],
     'menucost-price': ['changed a material', 'data'], 'menucost-link': ['linked materials to Daily Costing', 'data'], 'menucost-dish': ['linked dishes to recipes', 'data'],
-    'menucost-share': ['changed how many people take a dish', 'data'], 'menucost-people': ['changed the number of C2 people', 'data'], 'menucost-import': ['brought in recipes from the old program', 'data'],
+    'menucost-download': ['downloaded costs and prices', 'data'], 'menucost-share': ['changed how many people take a dish', 'data'], 'menucost-people': ['changed the number of C2 people', 'data'], 'menucost-import': ['brought in recipes from the old program', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 
