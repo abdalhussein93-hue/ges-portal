@@ -1,0 +1,30 @@
+/* The name tags of the Menu. Caladea and Carlito have the measures of Cambria and Calibri (fonts-licence.txt) */
+@font-face{font-family:Caladea;font-weight:700;src:url(caladea-bold.ttf) format("truetype")}
+@font-face{font-family:Carlito;font-weight:700;src:url(carlito-bold.ttf) format("truetype")}
+
+.tag-acts{align-items:center}
+.tags-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:8px}
+.name-tag{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.name-tag .look svg{display:block;width:100%;height:auto}
+.name-tag .look .bad{color:var(--red);padding:30px 12px;text-align:center}
+.name-tag.off .look{opacity:.28}
+.name-tag .edit{display:grid;gap:6px;margin-top:8px}
+.name-tag input[type=text],.own-tags input,.own-tags textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
+.name-tag input[data-part=kind]{font-size:12.5px;color:#8a6a2f}
+.name-tag input[data-part=name]{font-weight:700}
+.name-tag .foot{display:flex;align-items:center;gap:14px;min-height:30px}
+.name-tag .foot label{display:flex;align-items:center;gap:6px;font-weight:600}
+.name-tag .foot input[type=number]{width:62px;border:1px solid var(--line);border-radius:8px;padding:4px 7px}
+.name-tag .foot .btn{margin-left:auto}
+.own-tags{display:grid;gap:10px;max-width:560px}
+.own-tags label{font-weight:600;display:grid;gap:4px}
+.own-tags textarea{resize:vertical}
+
+#tagSheet{display:none}
+@media print{
+  body.print-tags{background:#fff;min-height:0}
+  body.print-tags>:not(#tagSheet){display:none!important}
+  .print-tags #tagSheet{display:block}
+  #tagSheet svg{display:block;width:210mm;height:296.9mm;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  #tagSheet svg:last-child{break-after:auto}
+}

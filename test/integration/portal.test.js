@@ -74,7 +74,7 @@ describe('GES Operations Portal (PostgreSQL)', () => {
     for (const p of ['/', '/admin', '/camp/', '/manpower/', '/costing/', '/shared/portal-bar.js', '/patch.js', '/shared/kv.js',
       '/shared/leave.js', '/shared/manpower.js', '/shared/manpower.css', '/shared/camp-entries.js', '/shared/camp-entry.js', '/shared/camp-entry.css',
       '/shared/camp-rooms.js', '/shared/camp-rooms.css', '/petty-cash/', '/shared/petty-bridge.js',
-      '/menu/', '/menu/menu.js', '/shared/menu-page.js', '/shared/menu-look.css', '/menu/menu-excel.js', '/menu/menu-pdf.js', '/shared/exceljs-min.js', '/shared/pdf-file.js', '/shared/menu-core.js',
+      '/menu/', '/menu/menu.js', '/shared/menu-page.js', '/shared/menu-look.css', '/menu/menu-excel.js', '/menu/menu-pdf.js', '/menu/name-tags.js', '/menu/name-tags-page.js', '/menu/name-tags.css', '/menu/name-tag-logo.png', '/menu/caladea-bold.ttf', '/menu/carlito-bold.ttf', '/shared/exceljs-min.js', '/shared/pdf-file.js', '/shared/menu-core.js',
       '/menu-costing/', '/menu-costing/menu-costing.js', '/menu-costing/menu-costing.css', '/menu-costing/menu-costing-report.js', '/menu-costing/menu-costing-files.js', '/shared/menu-cost-core.js']) {
       const r = await P.request('GET', p, { cookie: admin });
       assert.equal(r.status, 200, p);

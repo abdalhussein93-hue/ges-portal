@@ -36,6 +36,8 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * **Make next month** copies each week from 14 days before (the menus repeat every two weeks), as drafts.
 * **Import Excel** (Admin) reads the company's workbooks, shows what it found and what it did not understand, and
   never overwrites a week: a different week becomes a draft.
+* **Name tags** makes the cards that stand next to the food (A4, 8 on a page, with lines to cut) from a day of an approved
+  menu, or from names typed for an event. Corrected names and typed cards are kept in that browser only.
 * Every dish has an id that never changes, also when it is renamed or joined with another spelling.
 
 ### Menu Costing

@@ -44,12 +44,17 @@
   }
   function changesOf(w) { return Menu.diffRows(text(baseOf(w).rows), text(w.draft.rows)); }
 
+  var tags = window.GESNameTagsPage.create({
+    rows: function (menu, start) { var w = weekAt(menu, start); return w && w.rows ? text(w.rows) : null; }, // approved only
+    menu: function () { return S.menu; }, draw: function () { draw(); }
+  });
+
   // ------------------------------------------------------------------ the server
   var engine = window.GESBridge.create('menu', {
     getLive: function () { return D || {}; },
     applyLive: function (ops) { if (!D) D = {}; P.apply(D, ops); },
     rerender: function () { draw(); },
-    isBusy: function () { return !!S.edit || dlg.open || S.working; }
+    isBusy: function () { return !!S.edit || dlg.open || S.working || tags.busy(); }
   });
 
   var server = Page.steps('/api/menu/', engine, { state: S, draw: function () { draw(); } });
@@ -81,12 +86,12 @@
   function draw() {
     if (S.edit) return; // the week being edited keeps its place; it is drawn when editing ends
     var n = canEdit() ? waiting() : 0;
-    var tabs = [['week', 'Weekly menu'], ['day', 'Daily menu']];
+    var tabs = [['week', 'Weekly menu'], ['day', 'Daily menu'], ['tags', 'Name tags']];
     if (canEdit()) tabs.push(['approvals', 'Drafts & approvals' + (n ? '<span class="n">' + n + '</span>' : '')]);
     if (isAdmin()) tabs.push(['dishes', 'Dishes'], ['import', 'Import Excel']);
     $('tabs').innerHTML = tabs.map(function (t) { return '<button type="button" data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' class="on" aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('');
     var sheet = document.querySelector('.sheet'), at = sheet ? [sheet.scrollTop, sheet.scrollLeft] : null;
-    ({ week: drawWeek, day: drawDay, approvals: drawApprovals, dishes: drawDishes, import: drawImport })[S.tab]();
+    ({ week: drawWeek, day: drawDay, tags: drawTags, approvals: drawApprovals, dishes: drawDishes, import: drawImport })[S.tab]();
     sheet = document.querySelector('.sheet');
     if (sheet && at) { sheet.scrollTop = at[0]; sheet.scrollLeft = at[1]; }
   }
@@ -539,6 +544,9 @@
       }).join('') + '</div>');
   }
 
+  // ------------------------------------------------------------------ the name tags next to the food (name-tags-page.js)
+  function drawTags() { tags.opened(); page(tags.html(S.day)); }
+
   // ------------------------------------------------------------------ drafts and approvals
   function drawApprovals() {
     var all = Object.keys(weeks()).map(function (k) { return weeks()[k]; }).filter(function (w) { return w.draft; })
@@ -679,6 +687,7 @@
     var b = ev.target.closest('button');
     if (!b) return;
     var x = b.dataset;
+    if (tags.click(b, S.day)) return;
     if (x.do) ACTIONS[x.do](weekAt(S.menu, S.start));
     else if (x.menu) go(x.menu, S.start, S.draft);
     else if (x.week) go(S.menu, x.week, S.draft);

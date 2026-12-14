@@ -4,7 +4,8 @@
  *   var page = new GESPdf.Page(); page.box(...); page.text(...);   y is measured from the top of the page
  *   GESPdf.build([page.out.join('\n'), ...], title) -> Uint8Array
  *
- * Uses the standard Helvetica fonts every PDF reader has, so nothing is embedded.
+ *   GESPdf.file(objects, info)    for other papers and fonts (name-tags.js of the Menu)
+ * build() uses the standard Helvetica fonts every PDF reader has, so nothing is embedded.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -29,6 +30,13 @@
     return EXTRA[ch] || ((n >= 32 && n < 127) || (n >= 160 && n < 256) ? n : 63);
   }
   function hex(s) { return '<' + Array.from(s).map(function (ch) { return code(ch).toString(16).padStart(2, '0'); }).join('') + '>'; }
+  /** The letters with the codes 32 to 255, for the widths of a font of our own. */
+  function letters() {
+    var list = [], i;
+    for (i = 32; i < 256; i++) list.push(i < 127 || i >= 160 ? String.fromCharCode(i) : ' ');
+    Object.keys(EXTRA).forEach(function (ch) { list[EXTRA[ch] - 32] = ch; });
+    return list;
+  }
   function widthOf(s, size, bold) {
     var table = bold ? BOLD : REGULAR, n = 0;
     for (var i = 0; i < s.length; i++) n += table[s.charCodeAt(i) - 32] || 780; // accents and signs: the widest letter
@@ -67,25 +75,34 @@
   };
 
   // ------------------------------------------------------------------ the file
-  function build(contents, title) {
-    var parts = ['%PDF-1.4\n%âãÏÓ\n'], at = [], length = parts[0].length;
+  /** Puts numbered objects together into a file: the first is the catalog, `info` is the number of the one with the title. */
+  function file(objects, info) {
+    var parts = ['%PDF-1.4\n%âãÏÓ\n'], at = [], length = parts[0].length, count = objects.length + 1;
     var add = function (s) { parts.push(s); length += s.length; };
-    var object = function (id, body) { at[id] = length; add(id + ' 0 obj\n' + body + '\nendobj\n'); };
+    objects.forEach(function (body, i) { at.push(length); add((i + 1) + ' 0 obj\n' + body + '\nendobj\n'); });
+    var start = length;
+    add('xref\n0 ' + count + '\n0000000000 65535 f \n' + at.map(function (o) { return String(o).padStart(10, '0') + ' 00000 n \n'; }).join(''));
+    add('trailer\n<< /Size ' + count + ' /Root 1 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + start + '\n%%EOF\n');
+    var text = parts.join(''), bytes = new Uint8Array(text.length);
+    for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i); // every character is one byte
+    return bytes;
+  }
+  /** A file of pages (A4 sideways) with the Helvetica fonts. */
+  function build(contents, title) {
     var pageId = function (i) { return 6 + i * 2; };
-    object(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    object(2, '<< /Type /Pages /Count ' + contents.length + ' /Kids [' + contents.map(function (_, i) { return pageId(i) + ' 0 R'; }).join(' ') + '] >>');
-    object(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-    object(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-    object(5, '<< /Title ' + hex(title) + ' /Producer ' + hex('GES Operations Portal') + ' >>');
+    var objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Count ' + contents.length + ' /Kids [' + contents.map(function (_, i) { return pageId(i) + ' 0 R'; }).join(' ') + '] >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+      '<< /Title ' + hex(title) + ' /Producer ' + hex('GES Operations Portal') + ' >>'
+    ];
     contents.forEach(function (c, i) {
-      object(pageId(i), '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents ' + (pageId(i) + 1) + ' 0 R >>');
-      object(pageId(i) + 1, '<< /Length ' + c.length + ' >>\nstream\n' + c + '\nendstream');
+      objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents ' + (pageId(i) + 1) + ' 0 R >>');
+      objects.push('<< /Length ' + c.length + ' >>\nstream\n' + c + '\nendstream');
     });
-    var count = 6 + contents.length * 2, start = length;
-    add('xref\n0 ' + count + '\n0000000000 65535 f \n' + at.slice(1).map(function (o) { return String(o).padStart(10, '0') + ' 00000 n \n'; }).join(''));
-    add('trailer\n<< /Size ' + count + ' /Root 1 0 R /Info 5 0 R >>\nstartxref\n' + start + '\n%%EOF\n');
-    return Uint8Array.from(parts.join(''), function (ch) { return ch.charCodeAt(0); }); // every character is one byte
+    return file(objects, 5);
   }
 
-  return { W: W, H: H, Page: Page, widthOf: widthOf, wrap: wrap, build: build };
+  return { W: W, H: H, Page: Page, widthOf: widthOf, wrap: wrap, build: build, file: file, hex: hex, letters: letters };
 });

@@ -212,7 +212,7 @@
   function meals(rows) { return MEALS.map(m => ({ id: m.id, name: m.name, rows: rows.filter(r => r.meal === m.id) })).filter(m => m.rows.length); }
 
   return {
-    MENUS, MEALS, DAYS, MONTHS, JOIN, MAX_ROWS, ROTATION_DAYS, menuOf, isDate, addDays, weekStart, isWeekStart, dayIndex, monthOf, weeksOfMonth,
+    MENUS, MEALS, DAYS, MONTHS, JOIN, PRINTABLE, MAX_ROWS, ROTATION_DAYS, menuOf, isDate, addDays, weekStart, isWeekStart, dayIndex, monthOf, weeksOfMonth,
     weekNumber, addMonths, monthName, dateText, weekText, weekKey, cleanName, nameProblem, resolveDish, dishName, dishIndex, pairKey, bareName, closeNames,
     similarPairs, toText, cleanRows, sameRows, diffRows, daySpans, labelSpans, meals,
   };
