@@ -3,7 +3,7 @@
  * Parcel Orders: the parcels each company orders for each meal, compared with the people in Camp
  * Management and the people who entered the dining halls. See domain/parcel.js for the rules and the document.
  *
- *   Admin                 everything: also past days, linking company names, counting a meal's people again
+ *   Admin                 everything: also past days, linking company names, the food category of each hall, counting a meal's people again
  *   Catering Supervisor   (operator) enters the orders of today and the coming days
  *   Viewer                looks and downloads only
  *
@@ -14,7 +14,7 @@
 const { defineApp, UserError } = require('./common');
 const Parcel = require('../parcel');
 
-const ROOT_KEYS = new Set(['version', 'since', 'links', 'days']);
+const ROOT_KEYS = new Set(['version', 'since', 'links', 'halls', 'days']);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function checkPermission() { return 'Orders are changed with the buttons of the Parcel Orders page only. Please reload the page.'; }
@@ -25,12 +25,14 @@ function filterOps(ops) { return ops.filter(op => op.p[0] !== 'days'); }
 const orderOk = o => isObj(o) && typeof o.name === 'string' && isObj(o.n) && Object.values(o.n).every(n => Number.isInteger(n) && n >= 0);
 const dayOk = ([day, d]) => Parcel.isDay(day) && isObj(d) && isObj(d.meals) && Object.values(d.meals).every(m => isObj(m) && Object.values(m).every(orderOk));
 
+const hallsOk = h => h === undefined || (isObj(h) && Object.values(h).every(c => Array.isArray(c) && c.every(x => typeof x === 'string')));
+
 /** A copy of this app's data made on the Backups page. */
 function importDocument(file) {
-  if (!isObj(file) || !isObj(file.days) || !isObj(file.links) || !Parcel.isDay(file.since) || !Object.entries(file.days).every(dayOk)) {
+  if (!isObj(file) || !isObj(file.days) || !isObj(file.links) || !Parcel.isDay(file.since) || !hallsOk(file.halls) || !Object.entries(file.days).every(dayOk)) {
     throw new UserError('This is not a backup of Parcel Orders.');
   }
-  return { version: 1, since: file.since, links: file.links, days: file.days };
+  return Object.assign({ version: 1, since: file.since, links: file.links, days: file.days }, file.halls ? { halls: file.halls } : {});
 }
 
 module.exports = defineApp({

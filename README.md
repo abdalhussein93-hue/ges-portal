@@ -61,10 +61,12 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 ### Parcel Orders
 
 * Each camp has its own orders. Roles: **Viewer** = looks and downloads · **Catering Supervisor** = enters the orders of today and the
-  coming days · **Admin** = also past days, company names, and comparing a past meal with the camp of now.
-* For each company and meal: **left = people in Camp Management − parcels − people who came in**. Below zero is shown in red, also on
+  coming days · **Admin** = also past days, company names, the food categories of the halls, and comparing a past meal with the camp of now.
+* For each company, food category and meal: **left = people in Camp Management − parcels − people who came in**. Below zero is shown in red, also on
   the admin's home page. People are counted like the Food Categories page: occupied beds, without GES.
-* Orders are entered by food category. Dining Halls does not know the category, so people who came in are compared for the whole company.
+* Dining Halls has no food category, but a card works only in its own hall, so the hall tells the category. A hall takes the
+  category of its name ("Worker 2" = Worker; Super Senior eats in the Senior hall unless it has its own); an Admin can choose
+  others under **Halls**. Categories that share a hall are counted together for who came in and what is left.
 * An order larger than the company is saved only with a reason.
 * People move, so the people of a meal are kept when it ends; a past day never changes by itself. Days before the first order
   have no kept people and are not compared.

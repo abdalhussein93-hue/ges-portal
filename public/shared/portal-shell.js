@@ -74,7 +74,7 @@
     'menucost-approve': ['approved a recipe', 'data'], 'menucost-return': ['returned a recipe', 'data'], 'menucost-recipe': ['stopped or restarted a recipe', 'data'],
     'menucost-price': ['changed a material', 'data'], 'menucost-link': ['linked materials to Daily Costing', 'data'], 'menucost-dish': ['linked dishes to recipes', 'data'],
     'menucost-download': ['downloaded costs and prices', 'data'], 'menucost-share': ['changed how many people take a dish', 'data'], 'menucost-people': ['changed the number of C2 people', 'data'], 'menucost-import': ['brought in recipes from the old program', 'data'],
-    'parcel-order': ['changed parcel orders', 'data'], 'parcel-link': ['linked company names for parcel orders', 'data'], 'parcel-recount': ['compared a meal with the camp of now', 'data'], 'parcel-download': ['downloaded parcel orders', 'data'],
+    'parcel-order': ['changed parcel orders', 'data'], 'parcel-link': ['linked company names for parcel orders', 'data'], 'parcel-halls': ['chose the food categories of dining halls', 'data'], 'parcel-recount': ['compared a meal with the camp of now', 'data'], 'parcel-download': ['downloaded parcel orders', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 

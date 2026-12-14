@@ -29,6 +29,7 @@ function register(router, { apps, parcel }) {
   step('orders', EDIT, ORDERS, (campId, user, body, role) => parcel.saveOrders(campId, user, role, body));
   step('download', ALL, SMALL, (campId, user, body) => parcel.recordDownload(campId, user, body));
   step('links', ADMIN, ORDERS, (campId, user, body) => parcel.linkNames(campId, user, body));
+  step('halls', ADMIN, SMALL, (campId, user, body) => parcel.setHalls(campId, user, body));
   step('recount', ADMIN, SMALL, (campId, user, body) => parcel.countAgain(campId, user, body));
 }
 

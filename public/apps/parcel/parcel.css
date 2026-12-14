@@ -36,6 +36,22 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%}
 .grid button.name{border:0;background:none;font-weight:700;text-align:left;padding:2px 0;color:var(--text);text-decoration:underline;text-decoration-color:#c9b8ab;text-underline-offset:3px}
 .grid button.name:hover{color:var(--navy);text-decoration-color:currentColor}
 
+/* a company with a line for each food category */
+.grid .cat{text-align:left;white-space:normal}
+.parts td.co{vertical-align:top;padding-top:8px}
+.parts td.co.bad{background:var(--red-bg)}
+.parts tr.first td{border-top:1px solid #cfd6de}
+.parts tr.first .cat{font-weight:700}
+.parts tr.sub td:first-child{position:static;min-width:0;max-width:none;font-weight:500;font-size:inherit;padding-left:18px;background:none}
+.parts tr.sub td{font-size:13px;border-bottom-color:#f0f3f6}
+.parts tr.sub td:first-child,.parts tr.sub td{color:var(--text)}
+.parts tr.sub td.zero{color:#b6c0cb}
+.parts tr.sub.bad td:first-child{background:var(--red-bg)}
+.parts tr.sub.bad .left,.parts tr.sub.bad .text,.grid .minus,.parts tr.sub td.minus{color:var(--red);font-weight:700}
+.parts td small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.halls label{display:inline-block;padding:4px 8px;cursor:pointer}
+.halls input{width:18px;height:18px}
+
 /* typing the orders */
 .order td{vertical-align:middle}
 .order td.in{width:104px}
@@ -75,6 +91,12 @@ h2.part{font-size:15px;color:var(--navy);margin:16px 2px 8px}
   .grid th:first-child,.grid td:first-child{min-width:104px;max-width:130px;font-size:13px}
   .savebar{padding:9px 10px 60px}
   .grid thead th{white-space:normal}
+  /* every number up to "Left" fits on the screen */
+  .parts th,.parts td{padding:6px 4px;font-size:12.5px}
+  .parts thead th{font-size:11.5px}
+  .parts th:first-child,.parts td.co{min-width:80px;max-width:84px;font-size:12px;overflow-wrap:anywhere}
+  .parts tr.sub td:first-child{padding-left:8px}
+  .parts .cat{max-width:70px}
   .order td.in{width:auto}
   .order .cell{flex-direction:column;align-items:flex-end;gap:1px}
   .order .cell small{min-width:0}

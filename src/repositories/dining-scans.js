@@ -159,13 +159,16 @@ class DiningScansRepository {
   }
 
   /**
-   * People who came in, by day, meal and company: [{day, meal, company, n}]. A person is counted once
-   * for a meal, also when an Admin let them in again (report() counts every entry).
+   * People who came in, by day, meal, company and hall: [{day, meal, company, hall, n}]. A person is counted
+   * once for a meal, in the hall they came to first, also when an Admin let them in again (report() counts every entry).
    */
   async companyMeals(campId, from, to) {
     const { rows } = await this.db.query(
-      `SELECT day::text AS day, meal, company, count(DISTINCT barcode)::int AS n FROM dining_scans
-       WHERE camp_id = $1 AND status = 'allowed' AND day BETWEEN $2::date AND $3::date GROUP BY 1, 2, 3`, [campId, from, to]);
+      `SELECT day::text AS day, meal, company, hall, count(*)::int AS n FROM (
+         SELECT DISTINCT ON (day, meal, company, barcode) day, meal, company, barcode, hall FROM dining_scans
+         WHERE camp_id = $1 AND status = 'allowed' AND day BETWEEN $2::date AND $3::date
+         ORDER BY day, meal, company, barcode, at, id) first
+       GROUP BY 1, 2, 3, 4`, [campId, from, to]);
     return rows;
   }
 

@@ -19,8 +19,8 @@ function campDoc(alphaWorkers = 6) {
 }
 function diningDoc() {
   const people = [];
-  const add = (company, n, letter) => { for (let i = 1; i <= n; i++) people.push({ id: `${letter}${i}`, name: `${letter}${i}`, company, room: '', hall: 'Senior', barcode: `${letter}0000${i}`, allowed: true }); };
-  add('ALPHA CO', 9, 'A'); add('Beta Company', 5, 'B'); add('GES', 2, 'G');
+  const add = (company, n, letter, hall = 'Senior') => { for (let i = 1; i <= n; i++) people.push({ id: `${letter}${i}`, name: `${letter}${i}`, company, room: '', hall, barcode: `${letter}0000${i}`, allowed: true }); };
+  add('ALPHA CO', 9, 'A'); add('Beta Company', 5, 'B'); add('GES', 2, 'G'); add('ALPHA CO', 2, 'W', 'Worker2');
   return { version: 1, nextBarcode: 1001, companies: ['ALPHA CO', 'Beta Company'], settings: {}, people };
 }
 
@@ -50,7 +50,7 @@ test('parcel orders', async t => {
   const meal = (view, id) => view.meals.find(m => m.id === id);
   const row = (m, key) => m.rows.find(r => r.key === key);
   const lunch = async (key, d) => row(meal(await day(d), 'Lunch'), key);
-  const scan = async barcode => { const r = await P.request('POST', '/api/dining/scan', { cookie: guard, body: { hall: 'Senior', barcode } }); assert.equal(r.json.result, 'allowed', r.text); };
+  const scan = async (barcode, hall = 'Senior') => { const r = await P.request('POST', '/api/dining/scan', { cookie: guard, body: { hall, barcode } }); assert.equal(r.json.result, 'allowed', r.text); };
 
   await P.container.documents.replace('camp', 'admin', campDoc(), 'test');
   await P.container.documents.replace('dining', 'admin', diningDoc(), 'test');
@@ -75,6 +75,7 @@ test('parcel orders', async t => {
     }
     await refused(403, 'orders', viewer, order);
     await refused(403, 'links', supervisor, { links: [{ name: 'X', to: '' }] });
+    await refused(403, 'halls', supervisor, { halls: { Senior: [] } });
     await refused(403, 'recount', supervisor, { day: TODAY, meal: 'Lunch' });
     assert.equal((await P.request('GET', '/api/parcel/names', { cookie: supervisor })).status, 403);
     await refused(400, 'orders', supervisor, Object.assign({}, order, { day: YESTERDAY }), /Only an Admin/);
@@ -137,7 +138,7 @@ test('parcel orders', async t => {
     assert.equal(m.other.own, 1);
     assert.equal(row(m, 'BETA CO').dining, 0);
     const names = (await P.request('GET', '/api/parcel/names', { cookie: admin })).json;
-    assert.deepEqual(names.names.map(n => [n.name, n.same, n.people]), [['ALPHA CO', true, 9], ['Beta Company', false, 5]]);
+    assert.deepEqual(names.names.map(n => [n.name, n.same, n.people]), [['ALPHA CO', true, 11], ['Beta Company', false, 5]]);
     await refused(400, 'links', admin, { links: [{ name: 'Beta Company', to: 'NOBODY' }] }, /choose a company/);
     await ok('links', admin, { links: [{ name: 'Beta Company', to: 'BETA CO' }] });
     m = meal(await day(), 'Lunch');
@@ -147,6 +148,22 @@ test('parcel orders', async t => {
     await ok('links', admin, { links: [{ name: 'Beta Company', to: null }] });
     assert.equal(meal(await day(), 'Lunch').other.unlinked.length, 1);
     await ok('links', admin, { links: [{ name: 'Beta Company', to: 'BETA CO' }] });
+  });
+
+  await t.test('who came in is compared by the food category of the hall; an Admin chooses the categories of a hall', async () => {
+    const byCategory = async () => (await lunch('ALPHA CO')).parts.map(p => [p.lines.map(l => l.cat).join('+'), p.camp, p.parcel, p.dining, p.left]);
+    const halls = (await day()).halls;
+    assert.deepEqual(halls.filter(h => h.cats.length).map(h => [h.id, h.cats]), [['Senior', ['Senior']], ['Worker1', ['Worker']], ['Worker2', ['Worker']], ['Worker3', ['Worker']], ['Worker4', ['Worker']], ['Worker5', ['Worker']]], 'by the name of the hall');
+    await scan('W00001', 'Worker2');
+    assert.deepEqual(await byCategory(), [['Senior', 4, 0, 9, -5], ['Worker', 6, 2, 1, 3]]);
+    for (const bad of [{}, { Nowhere: [] }, { Senior: ['Nothing'] }, { Senior: 'Senior' }, { Senior: ['Senior', 'Senior'] }]) await refused(400, 'halls', admin, { halls: bad });
+    assert.equal((await ok('halls', admin, { halls: { Senior: ['Senior', 'Worker'] } })).count, 1);
+    assert.equal((await ok('halls', admin, { halls: { Senior: ['Senior', 'Worker'] } })).count, 0);
+    assert.deepEqual(await byCategory(), [['Senior+Worker', 10, 2, 10, -2]], 'together, because they share a hall');
+    await ok('halls', admin, { halls: { Senior: [] } });
+    const m = meal(await day(), 'Lunch');
+    assert.deepEqual([m.other.halls, row(m, 'ALPHA CO').elsewhere, row(m, 'ALPHA CO').dining], [[{ hall: 'Senior', n: 11 }], 9, 10]);
+    await ok('halls', admin, { halls: { Senior: ['Senior'] } });
   });
 
   await t.test('the people of a meal are kept when it ends, and people who move later change nothing', async () => {
@@ -167,11 +184,11 @@ test('parcel orders', async t => {
     const was = (await lunch('ALPHA CO')).at;
     await refused(400, 'orders', supervisor, { day: TODAY, meal: 'Lunch', orders: [{ key: 'ALPHA CO', n: null, was }] }, /Only an Admin/);
     await ok('orders', admin, { day: TODAY, meal: 'Lunch', orders: [{ key: 'ALPHA CO', n: { Worker: 1 }, was }] });
-    assert.equal((await lunch('ALPHA CO')).left, 0);
+    assert.equal((await lunch('ALPHA CO')).left, -1);
     await refused(400, 'recount', admin, { day: TOMORROW, meal: 'Lunch' }, /not over yet/);
     await ok('recount', admin, { day: TODAY, meal: 'Lunch' });
     const a = await lunch('ALPHA CO');
-    assert.deepEqual([a.campTotal, a.left], [5, -5]);
+    assert.deepEqual([a.campTotal, a.left], [5, -6]);
     const before = await day(YESTERDAY);
     assert.equal(meal(before, 'Lunch').campKnown, false, 'a day before the first order: the people are not known, so nothing is claimed');
   });
@@ -194,19 +211,19 @@ test('parcel orders', async t => {
     assert.equal((await P.request('POST', '/api/parcel/download', { cookie: viewer, body: { format: 'PDF', what: 'month', when: '2026-03' } })).status, 200);
     await refused(400, 'download', viewer, { format: 'PDF', what: 'month', when: 'x' });
     const done = (await P.container.audit.recent(100)).filter(a => a.appId === 'parcel').map(a => a.action);
-    for (const a of ['parcel-order', 'parcel-link', 'parcel-recount', 'parcel-download']) assert.ok(done.includes(a), a);
+    for (const a of ['parcel-order', 'parcel-link', 'parcel-halls', 'parcel-recount', 'parcel-download']) assert.ok(done.includes(a), a);
   });
 
   await t.test('the month has every meal with orders or entries', async () => {
     const m = (await P.request('GET', '/api/parcel/month?month=2026-03', { cookie: viewer })).json;
     assert.deepEqual(m.list.map(x => [x.day, x.meal]), [[TODAY, 'Lunch'], [TOMORROW, 'Lunch']]);
-    assert.deepEqual(m.list[0].rows.map(r => [r.name, r.parcelTotal, r.dining]), [['ALPHA CO', 1, 9], ['BETA CO', 0, 2]]);
+    assert.deepEqual(m.list[0].rows.map(r => [r.name, r.parcelTotal, r.dining]), [['ALPHA CO', 1, 10], ['BETA CO', 0, 2]]);
     assert.equal((await P.request('GET', '/api/parcel/month?month=2026-99', { cookie: viewer })).status, 400);
   });
 
   await t.test('the page never receives the whole list of days', async () => {
     const r = (await P.request('GET', '/api/apps/parcel/data', { cookie: viewer })).json;
-    assert.deepEqual(Object.keys(r.doc).sort(), ['links', 'since', 'version']);
+    assert.deepEqual(Object.keys(r.doc).sort(), ['halls', 'links', 'since', 'version']);
     const changes = (await P.request('GET', '/api/apps/parcel/changes?since=0', { cookie: viewer })).json.changes;
     assert.ok(changes.length > 5 && changes.every(c => c.ops.every(o => o.p[0] !== 'days')));
   });
@@ -219,6 +236,6 @@ test('parcel orders', async t => {
     assert.deepEqual(P.container.documents.get('parcel').doc, before);
     const app = P.container.apps.get('parcel');
     assert.deepEqual(app.importDocument(before), before);
-    for (const bad of [null, {}, { days: {}, links: {} }, { since: TODAY, links: {}, days: { x: { meals: {} } } }]) assert.throws(() => app.importDocument(bad), /not a backup/);
+    for (const bad of [null, {}, { days: {}, links: {} }, { since: TODAY, links: {}, days: { x: { meals: {} } } }, { since: TODAY, links: {}, days: {}, halls: { Senior: 'x' } }]) assert.throws(() => app.importDocument(bad), /not a backup/);
   });
 });

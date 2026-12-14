@@ -45,6 +45,12 @@ class ParcelService {
     const k = Camps.docKey('dining', campId);
     return Dining.settingsOf(this.documents.has(k) ? this.documents.get(k).doc : null);
   }
+  /** The halls of Dining Halls with their food categories: [{id, label, off, gone, cats}]; gone: only past scans have it. */
+  halls(campId, doc, people) {
+    const now = this.diningSettings(campId).halls, all = now.concat(Dining.HALLS.filter(h => !now.some(x => x.id === h.id)).map(h => Object.assign({ gone: true }, h)));
+    const cats = Parcel.hallCategories(all, (people && people.categories) || [], doc && doc.halls);
+    return all.map(h => ({ id: h.id, label: h.label, off: !!h.off, gone: !!h.gone, cats: cats[h.id] }));
+  }
   clock() {
     const at = this.now(), { day, hour, minute } = Dining.localParts(at);
     return { at: at.toISOString(), today: day, minutes: hour * 60 + minute };
@@ -161,6 +167,26 @@ class ParcelService {
     return result;
   }
 
+  /** Chooses the food categories that eat in a hall: halls {hall id: [categories]}. */
+  async setHalls(campId, user, { halls }) {
+    if (!isObj(halls) || !Object.keys(halls).length) throw new UserError('Choose at least one hall.');
+    const people = this.people(campId), categories = (people && people.categories) || [], done = [];
+    const result = await this.save(campId, user.username, doc => {
+      const next = Object.assign({}, doc.halls), list = this.halls(campId, doc, people);
+      for (const [id, cats] of Object.entries(halls)) {
+        const hall = list.find(h => h.id === id);
+        if (!hall) throw new UserError('This hall is not in the settings of Dining Halls.');
+        if (!Array.isArray(cats) || new Set(cats).size !== cats.length || !cats.every(c => categories.includes(c) || hall.cats.includes(c))) throw new UserError(`${hall.label}: choose food categories of this camp.`);
+        if (own(next, id) && JSON.stringify(next[id]) === JSON.stringify(cats)) continue;
+        next[id] = cats;
+        done.push(`${hall.label}: ${cats.join(' + ') || 'no food category'}`);
+      }
+      return { ops: done.length ? [set(['halls'], next)] : [], result: { count: done.length } };
+    });
+    if (done.length) await this.record(campId, user, 'parcel-halls', { count: done.length, halls: done.join('; ').slice(0, 2000) });
+    return result;
+  }
+
   /** Camp Management was corrected after the meal: compares the meal with the people who are in the camp now. */
   async countAgain(campId, user, { day, meal }) {
     const { today, minutes } = this.clock(), m = this.diningSettings(campId).meals.find(x => x.id === meal), people = this.people(campId);
@@ -204,8 +230,11 @@ class ParcelService {
 
   // ------------------------------------------------------------------ reading
   /** One meal next to the camp and the dining halls. `entries`: rows of scans.companyMeals for that meal. */
-  mealView(doc, people, day, meal, entries, today) {
-    return Parcel.compare({ camp: this.peopleOf(doc, people, day, meal, today), orders: own(own(own(doc && doc.days, day), 'meals'), meal), dining: entries, links: (doc && doc.links) || {} });
+  mealView(doc, people, halls, day, meal, entries, today) {
+    return Parcel.compare({
+      camp: this.peopleOf(doc, people, day, meal, today), orders: own(own(own(doc && doc.days, day), 'meals'), meal), dining: entries, links: (doc && doc.links) || {},
+      halls: Object.fromEntries(halls.map(h => [h.id, h.cats])), categories: (people && people.categories) || [],
+    });
   }
 
   /** Everything the page shows about one day. */
@@ -213,7 +242,7 @@ class ParcelService {
     const { at, today, minutes } = this.clock(), day = asked || today;
     if (!Parcel.isDay(day)) throw new UserError('Choose a valid day.');
     const doc = this.doc(campId), people = this.people(campId), meals = this.diningSettings(campId).meals;
-    const rows = await this.scans.companyMeals(campId, day, day), d = own(doc && doc.days, day);
+    const rows = await this.scans.companyMeals(campId, day, day), d = own(doc && doc.days, day), halls = this.halls(campId, doc, people);
     // a meal that was taken out of the settings is still shown on the days that have it
     const old = [...new Set(Object.keys((d && d.meals) || {}).concat(rows.map(r => r.meal)))].filter(id => !meals.some(m => m.id === id)).map(id => ({ id, name: id, gone: true }));
     return {
@@ -221,11 +250,12 @@ class ParcelService {
       problem: Parcel.dayProblem(role, day, today),
       companies: Object.keys((people && people.n) || {}).map(name => ({ key: Parcel.key(name), name })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })),
       categories: (people && people.categories) || [],
+      halls,
       meals: meals.concat(old).map(m => Object.assign({ id: m.id, name: m.name, from: m.from, to: m.to, gone: m.gone }, {
         phase: m.gone ? 'over' : Parcel.phase(m, day, today, minutes),
         kept: own(own(d && d.camp, m.id), 'at') || null, keptBy: own(own(d && d.camp, m.id), 'by') || '',
         last: this.lastOrders(doc, day, m.id),
-      }, this.mealView(doc, people, day, m.id, rows.filter(r => r.meal === m.id), today))),
+      }, this.mealView(doc, people, halls, day, m.id, rows.filter(r => r.meal === m.id), today))),
       log: ((d && d.log) || []).slice().reverse(),
     };
   }
@@ -244,7 +274,7 @@ class ParcelService {
     if (!Parcel.isMonth(month)) throw new UserError('Choose a valid month.');
     const doc = this.doc(campId), people = this.people(campId), meals = this.diningSettings(campId).meals;
     const first = `${month}-01`, end = Parcel.lastDayOf(month), last = end < today ? end : today, list = [], ids = new Set(meals.map(m => m.id));
-    const byMeal = new Map();
+    const byMeal = new Map(), halls = this.halls(campId, doc, people);
     if (first <= last) for (const r of await this.scans.companyMeals(campId, first, last)) {
       const k = `${r.day} ${r.meal}`;
       if (!byMeal.has(k)) byMeal.set(k, []);
@@ -257,7 +287,7 @@ class ParcelService {
       for (const meal of ids) {
         const entries = byMeal.get(`${day} ${meal}`) || [], orders = own(d.meals, meal);
         if (!entries.length && !(orders && Object.keys(orders).length)) continue;
-        const v = this.mealView(doc, people, day, meal, entries, today);
+        const v = this.mealView(doc, people, halls, day, meal, entries, today);
         list.push({ day, meal, campKnown: v.campKnown, other: v.other, rows: v.rows.filter(r => r.parcelTotal || r.dining || r.entered) });
       }
     }
@@ -290,10 +320,10 @@ class ParcelService {
     const doc = this.doc(campId), people = doc && this.people(campId);
     if (!people) return null;
     const { today, minutes } = this.clock(), yesterday = Parcel.addDays(today, -1), meals = this.diningSettings(campId).meals;
-    const rows = await this.scans.companyMeals(campId, yesterday, today), below = [], unlinked = new Set(), list = [];
+    const rows = await this.scans.companyMeals(campId, yesterday, today), halls = this.halls(campId, doc, people), below = [], unlinked = new Set(), list = [];
     for (const day of [yesterday, today]) {
       for (const m of meals) {
-        const v = this.mealView(doc, people, day, m.id, rows.filter(r => r.day === day && r.meal === m.id), today);
+        const v = this.mealView(doc, people, halls, day, m.id, rows.filter(r => r.day === day && r.meal === m.id), today);
         if (v.totals.below) below.push({ day, meal: m.name, companies: v.totals.below });
         v.other.unlinked.forEach(u => unlinked.add(Parcel.key(u.name)));
         if (day === today) list.push({ id: m.id, name: m.name, phase: Parcel.phase(m, day, today, minutes), parcel: v.totals.parcel, dining: v.totals.dining, entered: v.totals.entered, below: v.totals.below });
