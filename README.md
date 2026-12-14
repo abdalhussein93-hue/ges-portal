@@ -89,6 +89,12 @@ appears on everyone else's screen within a second. The app screens are the same 
   then the person counts as working. Vacations that began before 2 December 2026 are not affected
   (rule: `src/domain/leave.js`).
 
+* **One device per account.** The first browser a person signs in from is linked to the account; any other is refused,
+  even with the right password, and the attempt is written to the activity log. Users → the person → *Allow a new
+  device* forgets the old one. Portal admins and accounts that are only a Dining Halls gate guard may use any device;
+  an admin can change this for each person (rule: `src/domain/devices.js`). A "device" is one browser on one phone
+  or computer: clearing its cookies, or a private window, makes it a new device.
+
 | Role | Camp Management | Manpower / Costing |
 |---|---|---|
 | Viewer | sees everything except Location Profit; cannot change anything | sees everything; cannot change anything |
@@ -227,6 +233,7 @@ Database changes (migrations) are applied automatically at start-up.
 | Status of each app's data | `docker compose exec app node src/cli.js status` |
 | Forgotten admin password | `docker compose exec app node src/cli.js reset-admin` (prints a temporary password) |
 | Someone forgot their password | Users → the person → *New temporary password* |
+| New phone or computer, or cookies cleared | Users → the person → *Allow a new device*, then they sign in there |
 | Someone left | Users → the person → *Disable account* (signs them out at once, keeps their name in the history) |
 | Download a backup of one app | *Backups & import* → *Download* |
 | Restore one app from a backup | download the backup, then *Import and replace* it (the current data is kept as a backup first) |

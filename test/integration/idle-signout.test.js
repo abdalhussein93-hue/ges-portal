@@ -7,7 +7,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { testDatabaseUrl, wipeDatabase, startPortal, ADMIN_PASSWORD } = require('./harness');
-const { isGateGuardOnly } = require('../../src/services/auth');
+const { isGateGuardOnly } = require('../../src/domain/devices');
 
 const URL_ = testDatabaseUrl();
 

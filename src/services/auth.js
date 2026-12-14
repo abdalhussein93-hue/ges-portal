@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { hashPassword, verifyPassword, passwordProblem } = require('./passwords');
 const { LoginLimiter } = require('./login-limiter');
 const { UserError } = require('../domain/apps/common');
+const { isGateGuardOnly, mayUseAnyDevice, deviceName } = require('../domain/devices');
 
 const TOUCH_EVERY_MS = 60 * 1000;
 const ACTIVE_EVERY_MS = 15 * 1000;
@@ -15,12 +16,7 @@ const IDLE_GRACE_MS = 2 * 60 * 1000;
 
 function sha256(text) { return crypto.createHash('sha256').update(text).digest('hex'); }
 
-/** Only a Dining Halls gate guard: the gate phone stays signed in between meals. */
-function isGateGuardOnly(user) {
-  if (!user || user.isAdmin) return false;
-  const roles = Object.entries(user.apps || {}).filter(([, role]) => role);
-  return roles.length === 1 && roles[0][0] === 'dining' && roles[0][1] === 'operator';
-}
+const DEVICE_KEY = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes
 
 class AuthService {
   /**
@@ -37,10 +33,12 @@ class AuthService {
   }
 
   /**
-   * @returns {Promise<{token: string, user: object}>}
-   * @throws {UserError} 401 wrong credentials, 403 disabled, 429 locked
+   * @param {{ip, userAgent, deviceKey?: string}} from  deviceKey: what this browser was given at an earlier sign-in
+   * @returns {Promise<{token: string, deviceKey: string, user: object, closedOthers: boolean}>}
+   *   closedOthers: the person was still signed in on another device, and no longer is
+   * @throws {UserError} 401 wrong credentials, 403 disabled or another device, 429 locked
    */
-  async login(usernameInput, password, { ip, userAgent }) {
+  async login(usernameInput, password, { ip, userAgent, deviceKey }) {
     const username = String(usernameInput || '').trim().toLowerCase();
     if (this.limiter.ipBlocked(ip)) throw new UserError('Too many failed sign-ins from this network. Try again in 15 minutes.', 429);
     const lockedMs = this.limiter.accountLockedFor(username);
@@ -58,11 +56,29 @@ class AuthService {
       throw new UserError('This account is disabled. Ask an admin.', 403);
     }
     this.limiter.success(username);
+    const key = DEVICE_KEY.test(deviceKey || '') ? deviceKey : crypto.randomBytes(32).toString('base64url');
+    const closedOthers = mayUseAnyDevice(user) ? false : await this.useOwnDevice(user, sha256(key), { ip, userAgent });
     const token = crypto.randomBytes(32).toString('base64url');
-    await this.sessions.create({ tokenHash: sha256(token), username, ip, userAgent: String(userAgent || '').slice(0, 200) });
+    await this.sessions.create({ tokenHash: sha256(token), username, ip, userAgent: String(userAgent || '').slice(0, 200), deviceHash: sha256(key) });
     await this.users.touchLogin(username);
     await this.audit.record({ username, action: 'login', ip });
-    return { token, user };
+    return { token, deviceKey: key, user, closedOthers };
+  }
+
+  /**
+   * One device per account: the first one is linked, any other is refused.
+   * @returns {Promise<boolean>} true if sessions on other devices were closed
+   */
+  async useOwnDevice(user, deviceHash, { ip, userAgent }) {
+    const { username } = user, device = deviceName(userAgent);
+    const claim = await this.users.claimDevice(username, deviceHash, device);
+    if (!claim) {
+      await this.users.deviceRefused(username, device);
+      await this.audit.record({ username, action: 'login-device', details: { device }, ip });
+      throw new UserError('This account is linked to another device. Use that device, or ask an admin to allow this one.', 403);
+    }
+    if (claim === 'linked') await this.audit.record({ username, action: 'device-link', details: { device }, ip });
+    return (await this.sessions.removeOtherDevices(username, deviceHash)) > 0;
   }
 
   /** @returns {Promise<{user: object, session: object}|null>} */
@@ -138,4 +154,4 @@ class AuthService {
   }
 }
 
-module.exports = { AuthService, sha256, isGateGuardOnly };
+module.exports = { AuthService, sha256 };

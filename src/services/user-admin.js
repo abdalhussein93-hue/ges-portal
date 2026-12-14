@@ -5,6 +5,7 @@
 const { hashPassword, passwordProblem, temporaryPassword } = require('./passwords');
 const { UserError } = require('../domain/apps/common');
 const { PRIMARY } = require('../domain/camps');
+const { openByDefault, mayUseAnyDevice } = require('../domain/devices');
 
 const USERNAME = /^[a-z0-9._-]{3,32}$/;
 
@@ -20,6 +21,7 @@ function publicUser(u, online = false) {
     username: u.username, name: u.name, isAdmin: u.isAdmin, apps: u.apps, scopes: u.scopes || {}, camps: u.camps || [],
     disabled: u.disabled, mustChange: u.mustChange,
     createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, online,
+    anyDevice: mayUseAnyDevice(u), device: u.device, deviceRefused: u.deviceRefused,
   };
 }
 
@@ -30,6 +32,9 @@ const CAMP_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 function cleanCamps(input) {
   return Array.isArray(input) ? [...new Set(input.filter(c => typeof c === 'string' && CAMP_ID.test(c)))].slice(0, 100) : [];
 }
+
+/** What to store for "any device": nothing (automatic) when it is what the person would have anyway. */
+function deviceChoice(user, anyDevice) { return !!anyDevice === openByDefault(user) ? null : !!anyDevice; }
 
 class UserAdminService {
   /**
@@ -71,24 +76,26 @@ class UserAdminService {
   }
 
   /** @returns {Promise<{user: object, tempPassword: string}>} */
-  async create(actor, { username, name, isAdmin, apps, scopes, camps }) {
+  async create(actor, { username, name, isAdmin, apps, scopes, camps, anyDevice }) {
     username = String(username || '').trim().toLowerCase();
     if (!USERNAME.test(username)) throw new UserError('Username: 3-32 characters - lowercase letters, numbers, dot, dash or underscore.');
     if (await this.users.find(username)) throw new UserError('That username already exists.');
     const tempPassword = temporaryPassword();
-    const user = await this.users.create({
+    let user = await this.users.create({
       username, name: String(name || '').trim().slice(0, 80), isAdmin: !!isAdmin,
       apps: isAdmin ? this.allAppsAdmin() : this.cleanAppRoles(apps),
       scopes: this.cleanScopes(scopes),
       camps: camps === undefined ? [PRIMARY] : cleanCamps(camps), // not given: the first camp
       passwordHash: await hashPassword(tempPassword), mustChange: true,
     });
+    if (anyDevice !== undefined) user = await this.users.update(username, { anyDevice: deviceChoice(user, anyDevice) });
     await this.audit.record({ username: actor.username, action: 'user-create', details: { target: username, isAdmin: !!isAdmin, apps: user.apps, scopes: user.scopes, camps: user.camps } });
     return { user: publicUser(user), tempPassword };
   }
 
   /**
-   * Changes name / portal admin / app roles / disabled, or resets the password.
+   * Changes name / portal admin / app roles / disabled / one or any device, resets the password, or lets the
+   * person move to a new device (newDevice).
    * @returns {Promise<{user: object, tempPassword: string|null, signedOut: boolean}>}
    */
   async update(actor, username, changes) {
@@ -130,15 +137,24 @@ class UserAdminService {
       fields.disabled = !!changes.disabled;
       signOut = true;
     }
+    // the choice, and what it means for the roles the person will have
+    const next = Object.assign({}, target, fields);
+    if (changes.anyDevice !== undefined) {
+      const choice = deviceChoice(next, changes.anyDevice);
+      if (choice !== target.anyDevice) next.anyDevice = fields.anyDevice = choice;
+    }
+    const newDevice = !!changes.newDevice || mayUseAnyDevice(next) !== mayUseAnyDevice(target);
+    if (newDevice) signOut = true;
     let tempPassword = null;
     if (changes.resetPassword) {
       tempPassword = temporaryPassword();
       await this.users.setPassword(target.username, await hashPassword(tempPassword), true);
       signOut = true;
     }
+    if (newDevice) await this.users.clearDevice(target.username);
     const user = await this.users.update(target.username, fields);
     if (signOut && !self) await this.sessions.removeAllFor(target.username);
-    await this.audit.record({ username: actor.username, action: 'user-update', details: { target: target.username, changed: Object.keys(fields).concat(tempPassword ? ['password'] : []) } });
+    await this.audit.record({ username: actor.username, action: 'user-update', details: { target: target.username, changed: Object.keys(fields).concat(tempPassword ? ['password'] : [], changes.newDevice ? ['newDevice'] : []) } });
     return { user: publicUser(user), tempPassword, signedOut: signOut && !self };
   }
 
@@ -175,7 +191,7 @@ class UserAdminService {
     const hash = await hashPassword(password);
     const existing = await this.users.find(username);
     if (existing) {
-      await this.users.update(username, { isAdmin: true, disabled: false, apps: this.allAppsAdmin() });
+      await this.users.update(username, { isAdmin: true, disabled: false, apps: this.allAppsAdmin(), anyDevice: null });
       await this.users.setPassword(username, hash, false);
     } else {
       await this.users.create({ username, name: 'Administrator', isAdmin: true, apps: this.allAppsAdmin(), passwordHash: hash, mustChange: false });
@@ -189,7 +205,7 @@ class UserAdminService {
     const tempPassword = temporaryPassword();
     const existing = await this.users.find(username);
     if (existing) {
-      await this.users.update(username, { isAdmin: true, disabled: false, apps: this.allAppsAdmin() });
+      await this.users.update(username, { isAdmin: true, disabled: false, apps: this.allAppsAdmin(), anyDevice: null }); // from any device
       await this.users.setPassword(username, await hashPassword(tempPassword), true);
       await this.sessions.removeAllFor(username);
     } else {

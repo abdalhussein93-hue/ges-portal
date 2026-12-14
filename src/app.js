@@ -37,11 +37,12 @@ function createApp(deps) {
 
   function makeContext(req, res, url) {
     const https = isHttps(req, config.trustProxy);
+    const cookies = parseCookies(req);
     let done = false;
     const ctx = {
-      req, res, url, https,
+      req, res, url, https, cookies,
       ip: clientIp(req, config.trustProxy),
-      token: parseCookies(req)[COOKIE] || null,
+      token: cookies[COOKIE] || null,
       params: {}, user: null, session: null,
       send: (status, body, type, headers) => { done = true; send(req, res, status, body, type, headers); },
       json: (status, data) => { done = true; json(req, res, status, data); },
@@ -51,10 +52,12 @@ function createApp(deps) {
       body: (limit = SMALL_JSON) => readJson(req, limit),
       buffer: limit => readBuffer(req, limit),
       optionalUser: async () => (ctx.token ? auth.authenticate(ctx.token) : null),
-      setSessionCookie: (token, maxAgeSeconds = 0) => {
-        res.setHeader('Set-Cookie', `${COOKIE}=${token ? encodeURIComponent(token) : ''}; Path=/; HttpOnly; SameSite=Strict` +
-          `${https ? '; Secure' : ''}; Max-Age=${token ? maxAgeSeconds : 0}`);
+      /** Cookies that pages cannot read; an empty value removes the cookie. */
+      setCookie: (name, value, maxAgeSeconds, cookiePath = '/') => {
+        res.appendHeader('Set-Cookie', `${name}=${value ? encodeURIComponent(value) : ''}; Path=${cookiePath}; HttpOnly; SameSite=Strict` +
+          `${https ? '; Secure' : ''}; Max-Age=${value ? maxAgeSeconds : 0}`);
       },
+      setSessionCookie: (token, maxAgeSeconds = 0) => ctx.setCookie(COOKIE, token, maxAgeSeconds),
     };
     return ctx;
   }

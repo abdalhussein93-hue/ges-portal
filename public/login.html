@@ -87,7 +87,7 @@
     $('loginForm').classList.add('hidden');
     $('changeForm').classList.remove('hidden');
     $('oldRow').classList.toggle('hidden', !!justTyped);
-    if (voluntary) { $('changeTitle').textContent = 'Change my password'; $('changeSub').textContent = 'Signing in on other devices will need the new password.'; $('backLink').classList.remove('hidden'); }
+    if (voluntary) { $('changeTitle').textContent = 'Change my password'; $('changeSub').textContent = 'Your next sign-in will need the new password.'; $('backLink').classList.remove('hidden'); }
     (justTyped ? $('np') : $('op')).focus();
   }
 

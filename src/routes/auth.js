@@ -4,11 +4,17 @@ const { UserError } = require('../domain/apps/common');
 
 const SMALL_BODY = 16 * 1024;
 
-function register(router, { auth, config }) {
+const DEVICE_COOKIE = 'ges_device';
+const DEVICE_DAYS = 400; // the longest a browser keeps a cookie; every sign-in starts it again
+
+function register(router, { auth, config, live }) {
   router.post('/api/login', { auth: 'none' }, async ctx => {
     const body = await ctx.body(SMALL_BODY);
-    const { token, user } = await auth.login(body.username, body.password, { ip: ctx.ip, userAgent: ctx.req.headers['user-agent'] });
+    const { token, deviceKey, user, closedOthers } = await auth.login(body.username, body.password,
+      { ip: ctx.ip, userAgent: ctx.req.headers['user-agent'], deviceKey: ctx.cookies[DEVICE_COOKIE] });
+    if (closedOthers) live.disconnectUser(user.username);
     ctx.setSessionCookie(token, config.session.maxDays * 86400);
+    ctx.setCookie(DEVICE_COOKIE, deviceKey, DEVICE_DAYS * 86400, '/api/login'); // sent only when signing in
     ctx.json(200, { ok: true, mustChange: user.mustChange });
   });
 

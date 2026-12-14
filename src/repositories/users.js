@@ -2,7 +2,8 @@
 /** users table */
 
 const COLUMNS = `username, display_name, is_admin, app_roles, app_scopes, camps, password_hash, must_change_password,
-  disabled, created_at, last_login_at, password_changed_at`;
+  disabled, created_at, last_login_at, password_changed_at,
+  any_device, device_hash, device_name, device_linked_at, device_refused_at, device_refused`;
 const JSON_FIELDS = new Set(['apps', 'scopes', 'camps']);
 
 function toUser(row) {
@@ -20,6 +21,9 @@ function toUser(row) {
     createdAt: row.created_at,
     lastLoginAt: row.last_login_at,
     passwordChangedAt: row.password_changed_at,
+    anyDevice: row.any_device, // true / false: chosen by an admin; null: automatic
+    device: row.device_hash ? { name: row.device_name || '', linkedAt: row.device_linked_at } : null,
+    deviceRefused: row.device_refused_at ? { name: row.device_refused || '', at: row.device_refused_at } : null,
   };
 }
 
@@ -56,7 +60,7 @@ class UsersRepository {
 
   /** Updates only the given fields. */
   async update(username, fields) {
-    const map = { name: 'display_name', isAdmin: 'is_admin', apps: 'app_roles', scopes: 'app_scopes', camps: 'camps', disabled: 'disabled', mustChange: 'must_change_password' };
+    const map = { name: 'display_name', isAdmin: 'is_admin', apps: 'app_roles', scopes: 'app_scopes', camps: 'camps', disabled: 'disabled', mustChange: 'must_change_password', anyDevice: 'any_device' };
     const sets = [];
     const values = [];
     for (const [key, column] of Object.entries(map)) {
@@ -78,6 +82,31 @@ class UsersRepository {
 
   async touchLogin(username) {
     await this.db.query('UPDATE users SET last_login_at = now() WHERE username = $1', [username]);
+  }
+
+  /**
+   * Links the account to a device if it has none yet. One statement, so two first sign-ins at the same
+   * moment cannot both win.
+   * @returns {Promise<'linked'|'same'|null>} null: the account belongs to another device
+   */
+  async claimDevice(username, deviceHash, deviceName) {
+    const linked = await this.db.query(
+      'UPDATE users SET device_hash = $2, device_name = $3, device_linked_at = now() WHERE username = $1 AND device_hash IS NULL',
+      [username, deviceHash, deviceName]);
+    if (linked.rowCount) return 'linked';
+    const same = await this.db.query('UPDATE users SET device_name = $3 WHERE username = $1 AND device_hash = $2', [username, deviceHash, deviceName]);
+    return same.rowCount ? 'same' : null;
+  }
+
+  async deviceRefused(username, deviceName) {
+    await this.db.query('UPDATE users SET device_refused_at = now(), device_refused = $2 WHERE username = $1', [username, deviceName]);
+  }
+
+  /** Forgets the device: the next one that signs in becomes theirs. */
+  async clearDevice(username) {
+    await this.db.query(
+      `UPDATE users SET device_hash = NULL, device_name = NULL, device_linked_at = NULL, device_refused_at = NULL, device_refused = NULL
+       WHERE username = $1`, [username]);
   }
 
   async remove(username) {

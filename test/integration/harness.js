@@ -38,6 +38,8 @@ function makeConfig(url, overrides = {}) {
   return Object.assign(config, overrides, { documents: Object.assign({}, config.documents, overrides.documents || {}) });
 }
 
+let browser = null; // the device cookie of login()
+
 /** Starts a server; returns {base, container, close, request, login} */
 async function startPortal(url, overrides) {
   const config = makeConfig(url, overrides);
@@ -69,12 +71,15 @@ async function startPortal(url, overrides) {
     const text = buffer.toString('utf-8');
     let json = null; try { json = JSON.parse(text); } catch (e) { /* not json */ }
     const setCookie = res.headers.get('set-cookie');
-    return { status: res.status, headers: res.headers, json, text, buffer, cookie: setCookie ? setCookie.split(';')[0] : null, setCookie };
+    const device = /ges_device=[^;]+/.exec(setCookie || '');
+    return { status: res.status, headers: res.headers, json, text, buffer, cookie: setCookie ? setCookie.split(';')[0] : null, device: device ? device[0] : null, setCookie };
   }
 
+  /** Signs in, always from the same browser (one device per account), also after a restart. */
   async function login(username, password) {
-    const r = await request('POST', '/api/login', { body: { username, password } });
+    const r = await request('POST', '/api/login', { body: { username, password }, cookie: browser });
     if (r.status !== 200) throw new Error(`login ${username} failed: ${r.status} ${r.text}`);
+    browser = r.device;
     return r.cookie;
   }
 

@@ -59,6 +59,7 @@
   var ACTIONS = {
     'login': ['signed in', 'signin'], 'logout': ['signed out', 'signin'],
     'login-failed': ['failed sign-in', 'security'], 'login-disabled': ['tried to sign in to a disabled account', 'security'],
+    'login-device': ['was refused: the account is linked to another device', 'security'], 'device-link': ['linked their device', 'signin'],
     'change-denied': ['change blocked', 'security'], 'change-conflict': ['change partly lost (someone changed the same record)', 'security'],
     'emergency-admin': ['emergency admin account reset', 'security'], 'reset-admin': ['admin reset on the server', 'security'],
     'create-first-admin': ['first admin created', 'security'], 'change-password': ['changed their own password', 'people'],

@@ -4,10 +4,10 @@
 class SessionsRepository {
   constructor(db) { this.db = db; }
 
-  async create({ tokenHash, username, ip, userAgent }) {
+  async create({ tokenHash, username, ip, userAgent, deviceHash }) {
     await this.db.query(
-      'INSERT INTO sessions (token_hash, username, ip, user_agent) VALUES ($1, $2, $3, $4)',
-      [tokenHash, username, ip || null, userAgent || null]);
+      'INSERT INTO sessions (token_hash, username, ip, user_agent, device_hash) VALUES ($1, $2, $3, $4, $5)',
+      [tokenHash, username, ip || null, userAgent || null, deviceHash || null]);
   }
 
   async find(tokenHash) {
@@ -35,6 +35,12 @@ class SessionsRepository {
   /** Signs a user out everywhere, optionally keeping one session. */
   async removeAllFor(username, exceptTokenHash = null) {
     await this.db.query('DELETE FROM sessions WHERE username = $1 AND token_hash IS DISTINCT FROM $2', [username, exceptTokenHash]);
+  }
+
+  /** Signs a user out on every other device. @returns {Promise<number>} how many sessions were closed */
+  async removeOtherDevices(username, deviceHash) {
+    const { rowCount } = await this.db.query('DELETE FROM sessions WHERE username = $1 AND device_hash IS DISTINCT FROM $2', [username, deviceHash]);
+    return rowCount;
   }
 
   async removeExpired(idleHours, maxDays) {

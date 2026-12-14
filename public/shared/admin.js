@@ -233,6 +233,15 @@
   /** Camps in use that this person has. */
   function activeCamps(u) { return (u.camps || []).filter(function (id) { return find(S.camps, id); }); }
   function userDepts(u) { return ((u.scopes || {}).duty || {}).depts || []; }
+  /** Portal admins and the security at the gates may use any device, unless an admin chose otherwise (as src/domain/devices.js). */
+  function openByDefault(isAdmin, apps) {
+    var ids = Object.keys(apps);
+    return isAdmin || (ids.length === 1 && ids[0] === 'dining' && apps.dining === 'operator');
+  }
+  var REFUSED_DAYS = 7;
+  /** Someone with the right password was refused on another device in the last days. */
+  function refusedLately(u) { return !u.disabled && !u.anyDevice && !!u.deviceRefused && Date.now() - new Date(u.deviceRefused.at).getTime() < REFUSED_DAYS * 86400000; }
+
   function needsDepts(role) { return role === 'operator' || role === 'viewer'; }
 
   /** Why this person cannot work yet. */
@@ -250,6 +259,7 @@
     ['online', 'In a system now', function (u) { return u.online; }],
     ['admins', 'Portal admins', function (u) { return u.isAdmin; }],
     ['attention', 'Need attention', function (u) { return problems(u).length > 0; }],
+    ['refused', 'Tried another device', refusedLately],
     ['temp', 'Temporary password', function (u) { return u.mustChange && !u.disabled; }],
     ['disabled', 'Disabled', function (u) { return u.disabled; }]
   ];
@@ -257,7 +267,8 @@
   function statusChips(u) {
     if (u.disabled) return '<span class="chip">Disabled</span>';
     return (u.online ? '<span class="chip ok">Online</span>' : '<span class="chip">Offline</span>') +
-      (u.mustChange ? '<span class="chip warn">Temporary password</span>' : '');
+      (u.mustChange ? '<span class="chip warn">Temporary password</span>' : '') +
+      (refusedLately(u) ? '<span class="chip bad">Tried another device</span>' : '');
   }
 
   function userRow(u) {
@@ -282,7 +293,7 @@
     if (!S.me) return;
     $('userStats').innerHTML = QUICK.map(function (q) {
       var n = S.users.filter(q[2]).length;
-      return '<button type="button" class="stat' + (q[0] === 'attention' && n ? ' warn' : '') + '" data-q="' + q[0] + '" aria-pressed="' + (S.quick === q[0]) + '"><b>' + num(n) + '</b><span>' + q[1] + '</span></button>';
+      return '<button type="button" class="stat' + ((q[0] === 'attention' || q[0] === 'refused') && n ? ' warn' : '') + '" data-q="' + q[0] + '" aria-pressed="' + (S.quick === q[0]) + '"><b>' + num(n) + '</b><span>' + q[1] + '</span></button>';
     }).join('');
     var text = $('uSearch').value.trim().toLowerCase(), camp = $('uCamp').value, app = $('uApp').value;
     var quick = QUICK.find(function (q) { return q[0] === S.quick; })[2];
@@ -333,6 +344,19 @@
     return h + '</div>';
   }
 
+  /** "One device" or "any device", and the device this person has now. */
+  function deviceSection(u, self) {
+    var d = u && u.device, refused = u && refusedLately(u) ? u.deviceRefused : null;
+    return '<fieldset class="sec"><legend>Devices</legend><div class="pickbox">' +
+        '<label class="ck"><input type="radio" name="device" value="one"><span>One device only<small>The first browser they sign in from. Any other is refused</small></span></label>' +
+        '<label class="ck"><input type="radio" name="device" value="any"><span>Any device<small>As many phones and computers as they like</small></span></label></div>' +
+      (!u || u.anyDevice ? '' : d ? '<div class="note">Linked to <b>' + esc(d.name) + '</b> since ' + esc(when(d.linkedAt)) + '.</div>'
+        : '<div class="note">No device yet: the next one they sign in from is linked.</div>') +
+      (refused ? '<div class="note warn">Refused on ' + esc(refused.name) + ', ' + esc(when(refused.at)) + '. If that was really them, allow a new device.</div>' : '') +
+      (d && !u.anyDevice && !self ? '<div class="acct" style="margin-top:10px"><button type="button" class="btn ghost sm" data-act="device">' + icon('refresh') + 'Allow a new device</button></div>' : '') +
+      '</fieldset>';
+  }
+
   function openEditor(u) {
     var self = !!u && u.username === S.me.username;
     var roles = u ? u.apps : {};
@@ -368,6 +392,7 @@
           }).join('') + '<div class="note warn" id="accessNote" hidden></div></section>' +
       '</div>' +
 
+      deviceSection(u, self) +
       (!u ? '' : '<section class="sec"><h3>Sign-in and account</h3><div class="chips" style="margin-bottom:11px">' + statusChips(u) + '</div>' +
         (self ? '<div class="acct"><a class="btn ghost sm" href="/login?change=1&amp;self=1">' + icon('key') + 'Change my password</a></div><div class="note">You cannot disable or delete your own account.</div>'
           : '<div class="acct"><button type="button" class="btn ghost sm" data-act="reset">' + icon('key') + 'New temporary password</button>' +
@@ -375,13 +400,17 @@
             '<button type="button" class="btn red sm" data-act="delete">' + icon('trash') + 'Delete account</button></div>' +
             '<div class="note">Disable blocks sign-in but keeps the account and its access, so you can turn it back on.</div>') + '</section>');
 
-    ed = { user: u };
+    // the device choice follows the role until an admin chooses something else
+    ed = { user: u, deviceChosen: !!u && u.anyDevice !== openByDefault(u.isAdmin, u.apps) };
+    if (u) setDevice(u.anyDevice);
     refreshEditor();
     ed.start = readEditor();
     $('editor').showModal();
     $('edBody').scrollTop = 0;
     $(u ? 'edClose' : 'fName').focus();
   }
+
+  function setDevice(any) { $('edBody').querySelector('input[name="device"][value="' + (any ? 'any' : 'one') + '"]').checked = true; }
 
   function picked(name) {
     var out = [];
@@ -394,13 +423,14 @@
       var r = $('edBody').querySelector('input[name="role-' + a.id + '"]:checked');
       if (r && r.value) apps[a.id] = r.value;
     });
-    return { username: $('fUser').value.trim().toLowerCase(), name: $('fName').value.trim(), isAdmin: picked('kind')[0] === 'admin', apps: apps, camps: picked('camp'), depts: picked('dept') };
+    return { username: $('fUser').value.trim().toLowerCase(), name: $('fName').value.trim(), isAdmin: picked('kind')[0] === 'admin', apps: apps, camps: picked('camp'), depts: picked('dept'), anyDevice: picked('device')[0] === 'any' };
   }
   function isDirty() { return !!ed && !!ed.start && JSON.stringify(readEditor()) !== JSON.stringify(ed.start); }
 
   /** Shows what the current choices mean. */
   function refreshEditor() {
     var v = readEditor(), u = ed.user;
+    if (!ed.deviceChosen) setDevice(openByDefault(v.isAdmin, v.apps));
     $('memberPart').hidden = v.isAdmin;
     $('demoteNote').hidden = !(u && u.isAdmin && !v.isAdmin);
     each($('edBody'), '.sys', function (row) {
@@ -432,6 +462,7 @@
     if (e.target.name === 'dept') { // the same department can be listed under two camps: keep both ticks equal
       each($('edBody'), 'input[name="dept"]', function (c) { if (c.value === e.target.value) c.checked = e.target.checked; });
     }
+    if (e.target.name === 'device') ed.deviceChosen = true;
     $('edErr').textContent = '';
     refreshEditor();
   });
@@ -457,6 +488,7 @@
     var out = {};
     if (v.name !== (u.name || '')) out.name = v.name;
     if (v.isAdmin !== u.isAdmin) out.isAdmin = v.isAdmin;
+    if (v.anyDevice !== u.anyDevice) out.anyDevice = v.anyDevice;
     if (v.isAdmin) return out;
     if (u.isAdmin || !sameRoles(v.apps, u.apps)) out.apps = v.apps;
     // keep what is not on this screen: deleted camps (so "Restore" gives them back) and
@@ -526,7 +558,7 @@
       if (!yes) return;
       busy(true);
       api('POST', '/api/admin/users', {
-        username: v.username, name: v.name, isAdmin: v.isAdmin,
+        username: v.username, name: v.name, isAdmin: v.isAdmin, anyDevice: v.anyDevice,
         apps: v.isAdmin ? {} : v.apps, camps: v.isAdmin ? [] : v.camps, scopes: v.isAdmin ? {} : { duty: { depts: v.depts } }
       }).then(function (r) {
         finished(v.username + ' created.');
@@ -549,6 +581,12 @@
           finished('New password created for ' + who + '.');
           showPassword(u.username, r.tempPassword, 'New temporary password');
         }, failed);
+      });
+    } else if (b.dataset.act === 'device') {
+      ask({ title: 'Allow a new device for ' + who + '?', html: '<p>They are signed out, and <b>' + esc(u.device.name) + '</b> is no longer linked.</p><p>The next device that signs in with their password becomes theirs, so do this only when they are ready to sign in. If someone else may know the password, create a new one too.</p>', ok: 'Allow a new device', danger: true }).then(function (yes) {
+        if (!yes) return;
+        busy(true);
+        api('POST', url, { newDevice: true }).then(function () { finished(who + ' can now sign in from a new device.'); }, failed);
       });
     } else if (b.dataset.act === 'toggle') {
       (u.disabled ? Promise.resolve(true) : ask({ title: 'Disable ' + who + '?', html: '<p>They are signed out and cannot sign in until you enable the account again. Nothing is deleted.</p>', ok: 'Disable account', danger: true })).then(function (yes) {
@@ -722,7 +760,7 @@
   };
 
   // ================================================================== ACTIVITY
-  var CHANGED = { name: 'name', isAdmin: 'admin rights', apps: 'roles', scopes: 'departments', camps: 'camps', disabled: 'enabled / disabled', password: 'new temporary password' };
+  var CHANGED = { name: 'name', isAdmin: 'admin rights', apps: 'roles', scopes: 'departments', camps: 'camps', disabled: 'enabled / disabled', password: 'new temporary password', anyDevice: 'one or any device', newDevice: 'allowed a new device' };
   /** The details of an event in plain words. */
   function detailText(a) {
     var d = a.details || {};
@@ -730,6 +768,7 @@
       case 'user-create': return d.target + (d.isAdmin ? ' (portal admin)' : '') +
         (!d.isAdmin && d.apps && Object.keys(d.apps).length ? ': ' + Object.keys(d.apps).map(function (k) { return (Shell.SHORT[k] || k) + ' ' + Portal.roleLabel(k, d.apps[k]); }).join(', ') : '');
       case 'user-update': return d.target + ((d.changed || []).length ? ': ' + d.changed.map(function (k) { return CHANGED[k] || k; }).join(', ') : '');
+      case 'login-device': case 'device-link': return d.device || '';
       case 'change-denied': return d.reason || '';
       case 'change-conflict': return plural(d.lost || 0, 'change') + ' could not be saved';
       case 'import': return (d.fileName || '') + (d.rev ? ' (revision ' + d.rev + ')' : '');
