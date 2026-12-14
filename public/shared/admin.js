@@ -19,7 +19,7 @@
   var FIRST_CAMP = 'gv';
   /** The choices for a person in one system: [['', 'No access'], ['viewer', 'Viewer'], ...] */
   function rolesOf(a) { return [['', 'No access']].concat(a.roles.map(function (r) { return [r, Portal.roleLabel(a.id, r)]; })); }
-  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Cost' };
+  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Cost', parcel: 'Parcels' };
   /** What each role can do in each system (shown while choosing, and in the guide). */
   var CAN = {
     camp: {
@@ -49,6 +49,11 @@
     menucost: {
       chef: 'Sees costs and prices. Changes recipes and sends them for approval: costs change only after an Admin approves.',
       admin: 'Everything: approves recipes, links materials to the prices of Daily Costing, and dishes to recipes.'
+    },
+    parcel: {
+      viewer: 'Sees and downloads the orders and the comparison.',
+      operator: 'Enters the parcels of each company for today and the coming days.',
+      admin: 'Everything: also changes past days, and links company names of Dining Halls to Camp Management.'
     }
   };
 
@@ -616,7 +621,8 @@
       dining: s.dining ? plural(s.dining.total, 'meal') + ' today' : '',
       petty: s.petty ? 'Balance AED ' + s.petty.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '',
       menu: s.menu ? s.menu.thisWeek + ' of ' + s.menu.menus + ' menus this week' : '',
-      menucost: s.menucost ? plural(s.menucost.recipes, 'recipe') : ''
+      menucost: s.menucost ? plural(s.menucost.recipes, 'recipe') : '',
+      parcel: s.parcel ? plural(s.parcel.parcels, 'parcel') + ' today' : ''
     };
     return '<article class="camp"><div class="camp-h">' + icon('camps') + '<div><h2>' + esc(c.name) + '</h2><small>' + plural(people, 'person has', 'people have') + ' access, plus portal admins</small></div></div>' +
       '<div class="camp-b">' + S.apps.filter(function (a) { return !a.onlyCamp || a.onlyCamp === c.id; }).map(function (a) {

@@ -11,6 +11,7 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 | **Dining Halls Management** | Dining hall gates: barcode and NFC cards, scanning on phones (camera, scanner or NFC), one meal per person, live counts, meal reports |
 | **Menu** | Weekly food menus of Global Village (C2, Senior, Junior, Labour): the Executive Chef edits, an Admin approves, Excel and PDF ready to print |
 | **Menu Costing** | Recipes of Global Village, and what each weekly menu costs per person with the prices of Daily Costing |
+| **Parcel Orders** | Parcels each company orders for each meal, compared with the people in the camp and the people who entered the dining halls |
 
 ### Dining Halls Management
 
@@ -53,9 +54,23 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * Cost per person = all lines of the day added up, each for the part of the people who take it. A missing recipe or price is always shown, never counted as zero silently.
 * C2 people are part of the Seniors in the Budget of Daily Costing; an Admin enters how many they are.
 * **Excel / PDF** downloads the costs, summary, recipes, materials and dishes, or everything. The files are made in the
-  browser (`menu-costing-report.js` = the tables, `menu-costing-files.js` = Excel and PDF), and every download is recorded.
+  browser (`menu-costing-report.js` = the tables, `/shared/table-files.js` = Excel and PDF), and every download is recorded.
 * **Import** reads a backup of the old Kitchen Costing Console. It adds what is missing and never changes what is
   here. Recipes that were never finished (empty, or a material without a quantity) are not brought in.
+
+### Parcel Orders
+
+* Each camp has its own orders. Roles: **Viewer** = looks and downloads · **Catering Supervisor** = enters the orders of today and the
+  coming days · **Admin** = also past days, company names, and comparing a past meal with the camp of now.
+* For each company and meal: **left = people in Camp Management − parcels − people who came in**. Below zero is shown in red, also on
+  the admin's home page. People are counted like the Food Categories page: occupied beds, without GES.
+* Orders are entered by food category. Dining Halls does not know the category, so people who came in are compared for the whole company.
+* An order larger than the company is saved only with a reason.
+* People move, so the people of a meal are kept when it ends; a past day never changes by itself. Days before the first order
+  have no kept people and are not compared.
+* A company written differently in Dining Halls is reported as not recognised; an Admin links the name once.
+* The browser cannot change this document directly (`src/services/parcel.js`; rules shared with the page: `src/domain/parcel.js`).
+  Every change is kept with the old and new order, who made it and when. Daily Costing is not changed by it.
 
 Everyone works on the same data, from any browser (PC, tablet, phone). A change made by one person
 appears on everyone else's screen within a second. The app screens are the same as in the desktop programs.
@@ -81,6 +96,7 @@ appears on everyone else's screen within a second. The app screens are the same 
 * **Portal admin** – manages users, backups, imports; is Admin in every app.
   The first one is created on the first start from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 * Every other person gets a **role per app**: No access · Viewer · Operator · Admin.
+  In Parcel Orders, Operator is called **Catering Supervisor**.
   In Daily Costing, Operator is called **Store Keeper**, and there is one more role, **Executive Chef**:
   the Store Keeper enters each day and sends it, the Chef changes amounts if needed and confirms it (or returns
   it with a reason), and only an Admin changes or unlocks a confirmed day. Every amount changed while a day

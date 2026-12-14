@@ -37,6 +37,11 @@ class DiningService {
   }
 
   key(campId) { return Camps.docKey(APP_ID, campId); }
+  /** Tells the open pages that somebody came in; Parcel Orders compares with these numbers. */
+  announce(campId, data) {
+    this.live.broadcast(this.key(campId), 'scan', data);
+    this.live.broadcast(Camps.docKey('parcel', campId), 'scan', {});
+  }
 
   setup(campId) {
     const { doc } = this.documents.get(this.key(campId));
@@ -127,7 +132,7 @@ class DiningService {
 
   async answer(campId, row, view, day) {
     const counts = await this.scans.dayCounts(campId, day);
-    this.live.broadcast(this.key(campId), 'scan', { hall: row.hall, status: row.status, by: row.scannedBy });
+    this.announce(campId, { hall: row.hall, status: row.status, by: row.scannedBy });
     return {
       result: row.status, code: view.code, title: view.title, reason: view.reason, at: row.at, id: row.id,
       hall: row.hall, meal: row.meal, barcode: row.barcode, method: row.method, person: personView(view.person),
@@ -211,7 +216,7 @@ class DiningService {
     const { day } = this.clock(campId);
     const n = await this.scans.release({ campId, day, hall: hall || null, username: user.username });
     await this.audit.record({ username: user.username, appId: this.key(campId), action: 'dining-release', details: { day, hall: hall || 'all', entries: n }, ip });
-    this.live.broadcast(this.key(campId), 'scan', { hall: hall || '', status: 'released', by: user.username });
+    this.announce(campId, { hall: hall || '', status: 'released', by: user.username });
     return { day, released: n };
   }
 
@@ -247,7 +252,7 @@ class DiningService {
     const records = parsed.reduce((n, p) => n + p.scans.length, 0);
     const added = await this.scans.insertImported(campId, [...byKey.values()]);
     await this.audit.record({ username: user.username, appId: key, action: 'dining-import', details: { files: files.length, records, added, setupRev }, ip });
-    if (added) this.live.broadcast(key, 'scan', { hall: '', status: 'imported', by: user.username });
+    if (added) this.announce(campId, { hall: '', status: 'imported', by: user.username });
     return { files: files.length, records, added, skipped: records - added, people: setupRev ? parsed[setupFrom].doc.people.length : null, setupRev };
   }
 

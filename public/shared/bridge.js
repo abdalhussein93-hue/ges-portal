@@ -7,6 +7,7 @@
  *     applyLive:   function (ops) { ... },                    //   (Costing)
  *     rerender:    function () { ... },
  *     onAdded:     function (ops) { ... },                    // optional: the server added records to our save
+ *     startsEmpty: true,                                      // optional: nobody has to set this app up first
  *     isBusy:      function () { return true while the user is typing / a form is open; },
  *     events:      { name: function (data) { ... } }          // optional: other live events of this app
  *   });
@@ -59,6 +60,7 @@
       }).then(function (d) {
         s.rev = d.rev;
         if (d.doc) { s.known = P.clone(d.doc); return { doc: d.doc, seed: null }; }
+        if (adapter.startsEmpty) { s.known = {}; return { doc: null, seed: null }; }
         if (s.role !== 'admin') {
           Portal.cover('This app has not been set up yet.<br>An Admin of this app must open it first.<br><a href="/">Back to all apps</a>');
           throw null;

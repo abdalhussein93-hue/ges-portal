@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, Cost = window.GVCMenuCost, Page = window.GESMenuPage, GESCostReport = window.GESCostReport, GESCostFiles = window.GESCostFiles, esc = window.GESPortal.esc;
+  var P = window.GVCPatch, Portal = window.GESPortal, Menu = window.GVCMenu, Cost = window.GVCMenuCost, Page = window.GESMenuPage, GESCostReport = window.GESCostReport, GESTableFiles = window.GESTableFiles, esc = window.GESPortal.esc;
   var ask = Page.ask, tell = Page.tell, plural = Page.plural, today = Page.today, when = Page.when;
   var REFRESH_MS = 60000, DATA_MS = 120000;
   var STATUS = { draft: 'Draft', submitted: 'Waiting for approval', returned: 'Returned' };
@@ -605,8 +605,8 @@
     var note = 'Downloaded by ' + (me.name || me.username) + ', ' + when(new Date().toISOString());
     document.body.style.cursor = 'progress';
     server.post('download', v.record).then(function () {
-      if (!v.excel) { Page.download(v.name + '.pdf', GESCostFiles.pdf(v.report.sections, note, v.name), 'application/pdf'); return null; }
-      return Page.loadExcel().then(function (E) { return GESCostFiles.excel(E, v.report.sections, note).xlsx.writeBuffer(); })
+      if (!v.excel) { Page.download(v.name + '.pdf', GESTableFiles.pdf(v.report.sections, note, v.name), 'application/pdf'); return null; }
+      return Page.loadExcel().then(function (E) { return GESTableFiles.excel(E, v.report.sections, note).xlsx.writeBuffer(); })
         .then(function (b) { Page.download(v.name + '.xlsx', b, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); });
     }).then(function () {
       var left = v.report.left;

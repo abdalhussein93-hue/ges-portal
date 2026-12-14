@@ -19,6 +19,7 @@ const { waitForInstanceLock } = require('./db/instance-lock');
 
 const HOUSEKEEPING_MS = 6 * 3600 * 1000;
 const CHECKPOINT_MS = 10 * 60 * 1000;
+const KEEP_PEOPLE_MS = 60 * 1000; // Parcel Orders: the people of a meal are kept when it ends
 const FORCE_CLOSE_MS = 5000;
 
 const STARTING_HTML = '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Starting</title>' +
@@ -123,6 +124,7 @@ async function start(config = loadConfig(), { log = console.log, onListening = (
       } catch (err) { console.error('[housekeeping]', err.message); }
     }, HOUSEKEEPING_MS),
     setInterval(() => c.documents.checkpointAll().catch(err => console.error('[checkpoint]', err.message)), CHECKPOINT_MS),
+    setInterval(() => c.parcel.keepPeople().catch(err => console.error('[parcel orders]', err.message)), KEEP_PEOPLE_MS),
   ];
   timers.forEach(t => t.unref());
 

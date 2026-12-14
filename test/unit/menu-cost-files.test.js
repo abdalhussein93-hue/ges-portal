@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Cost = require('../../src/domain/menu-cost');
 const Report = require('../../public/apps/menucost/menu-costing-report');
-const Files = require('../../public/apps/menucost/menu-costing-files');
+const Files = require('../../public/shared/table-files');
 const ExcelJS = require('../../public/shared/exceljs-min.js');
 
 const DAY = '2026-12-14', START = '2026-12-12';

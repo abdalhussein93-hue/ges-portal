@@ -1,13 +1,17 @@
 /*
- * Menu Costing - turns the tables of menu-costing-report.js into files ready to print (A4 sideways).
+ * Turns tables into files ready to print, A4 sideways (Menu Costing: menu-costing-report.js, Parcel Orders:
+ * parcel-report.js).
  *
- *   GESCostFiles.excel(ExcelJS, sections, note) -> workbook     one sheet for each section
- *   GESCostFiles.pdf(sections, note, title)     -> Uint8Array   each section starts on a new page
+ *   GESTableFiles.excel(ExcelJS, sections, note, theme) -> workbook     one sheet for each section
+ *   GESTableFiles.pdf(sections, note, title, theme)     -> Uint8Array   each section starts on a new page
+ *   sections: [{name, title, lines: [text], columns: [{title, width, type}], rows: [{kind, cells}], fit, filter}]
+ *     kind: 'row', 'band' (a heading) or 'total'; a cell: a value, or {v, sub, f (Excel formula), type, mark, bad}
  *   note: the small text at the bottom of every page, e.g. who made the file and when
+ *   theme: 'teal' (default) or 'brown'
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../shared/pdf-file'));
-  else root.GESCostFiles = factory(root.GESPdf);
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./pdf-file'));
+  else root.GESTableFiles = factory(root.GESPdf);
 })(typeof self !== 'undefined' ? self : this, function (Pdf) {
   'use strict';
 
@@ -25,7 +29,10 @@
   function onRight(column) { return column.type !== 'text'; }
 
   // ------------------------------------------------------------------ Excel
-  var X = { dark: 'FF115E59', band: 'FF2F8F86', pale: 'FFE2EFED', mark: 'FFFEF3C7', line: 'FFB8C2CC', ink: 'FF1A2030', white: 'FFFFFFFF', red: 'FFB91C1C' };
+  /** dark: the title, band: headings inside a table, pale: column titles and totals. */
+  var THEMES = { teal: ['115E59', '2F8F86', 'E2EFED'], brown: ['7C2D12', 'B45309', 'FBEFE3'] };
+  function themeOf(name) { return THEMES[name] || THEMES.teal; }
+  var X = { mark: 'FFFEF3C7', line: 'FFB8C2CC', ink: 'FF1A2030', white: 'FFFFFFFF', red: 'FFB91C1C' };
   /** The width of a column in points, and how many lines a text needs in it. */
   function points(letters) { return (letters * 7 + 5) * 0.75; }
   function linesOf(text, letters, bold) { return Pdf.wrap(text, 9, bold, points(letters) - 5).length; }
@@ -41,7 +48,7 @@
     return Math.ceil(heights * scale / PRINT.height / PRINT.shrink);
   }
 
-  function sheetOf(book, s, note) {
+  function sheetOf(book, s, note, T) {
     var count = s.columns.length, name = s.name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), top = 2 + s.lines.length; // the line of the column titles is top + 1
     var sheet = book.addWorksheet(name, {
       pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: (top + 1) + ':' + (top + 1), margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.15, footer: 0.2 } },
@@ -52,19 +59,19 @@
     var band = function (r, text, size, height, color, ink) {
       sheet.mergeCells(r, 1, r, count);
       var c = sheet.getCell(r, 1);
-      c.value = text; write(c, size, ink, color === X.dark); paint(c, color);
+      c.value = text; write(c, size, ink, color === T.dark); paint(c, color);
       c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 };
       sheet.getRow(r).height = height;
     };
-    band(1, COMPANY, 12, 20, X.dark, X.white);
-    band(2, s.title, 13, 22, X.dark, X.white);
+    band(1, COMPANY, 12, 20, T.dark, X.white);
+    band(2, s.title, 13, 22, T.dark, X.white);
     var letters = s.columns.reduce(function (n, c) { return n + c.width; }, 0);
-    s.lines.forEach(function (t, i) { band(3 + i, t, 9, 12 * linesOf(t, letters, false) + 5, X.pale, X.ink); });
+    s.lines.forEach(function (t, i) { band(3 + i, t, 9, 12 * linesOf(t, letters, false) + 5, T.pale, X.ink); });
     var first = top + 2, at = function (r, c) { return sheet.getColumn(c + 1).letter + (first + r); };
     var edge = { style: 'thin', color: { argb: X.line } };
     s.columns.forEach(function (c, i) {
       var cell = sheet.getCell(top + 1, i + 1);
-      cell.value = c.title; write(cell, 9, X.dark, true); paint(cell, X.pale);
+      cell.value = c.title; write(cell, 9, T.dark, true); paint(cell, T.pale);
       cell.alignment = { horizontal: onRight(c) ? 'right' : 'left', vertical: 'middle', wrapText: true };
       cell.border = { top: edge, left: edge, bottom: edge, right: edge };
     });
@@ -77,7 +84,7 @@
         if (isNumber(x)) { cell.value = x.f ? { formula: x.f(at), result: x.v } : x.v; cell.numFmt = formatOf(x, c); } else if (textOf(x)) cell.value = textOf(x);
         write(cell, 9, r.kind === 'band' ? X.white : x.bad ? X.red : X.ink, strong);
         cell.alignment = { horizontal: isNumber(x) ? 'right' : 'left', vertical: 'middle', wrapText: r.kind !== 'band' };
-        if (r.kind === 'band') paint(cell, X.band); else if (x.mark) paint(cell, X.mark); else if (r.kind === 'total') paint(cell, X.pale);
+        if (r.kind === 'band') paint(cell, T.band); else if (x.mark) paint(cell, X.mark); else if (r.kind === 'total') paint(cell, T.pale);
         cell.border = { top: edge, left: edge, bottom: edge, right: edge };
         if (!isNumber(x) && r.kind !== 'band') lines = Math.max(lines, linesOf(textOf(x), c.width, strong));
       });
@@ -87,15 +94,16 @@
     sheet.pageSetup.fitToHeight = printPages(s, heights + 85); // 85: the lines above the table
     if (s.filter && s.rows.length) sheet.autoFilter = { from: { row: top + 1, column: 1 }, to: { row: top + s.rows.length + 1, column: count } };
   }
-  function excel(ExcelJS, sections, note) {
-    var book = new ExcelJS.Workbook();
+  function excel(ExcelJS, sections, note, theme) {
+    var book = new ExcelJS.Workbook(), c = themeOf(theme).map(function (x) { return 'FF' + x; }), T = { dark: c[0], band: c[1], pale: c[2] };
     book.creator = 'GES Operations Portal';
-    sections.forEach(function (s) { sheetOf(book, s, note); });
+    sections.forEach(function (s) { sheetOf(book, s, note, T); });
     return book;
   }
 
   // ------------------------------------------------------------------ PDF
-  var P = { dark: '0.067 0.369 0.349', band: '0.184 0.561 0.525', pale: '0.886 0.937 0.929', mark: '0.996 0.953 0.780', ink: '0.10 0.13 0.19', white: '1 1 1', red: '0.73 0.11 0.11' };
+  function pdfColor(hex) { return [0, 2, 4].map(function (i) { return (parseInt(hex.substr(i, 2), 16) / 255).toFixed(3); }).join(' '); }
+  var P = { mark: '0.996 0.953 0.780', ink: '0.10 0.13 0.19', white: '1 1 1', red: '0.73 0.11 0.11' };
   var MARGIN = 22, FOOTER = 14, PAD = 3, FULL = Pdf.W - 2 * MARGIN, BOTTOM = Pdf.H - MARGIN - FOOTER;
   var SIZES = [8, 7.5, 7, 6.5, 6]; // a section with `fit` is written smaller when that saves a page
 
@@ -135,11 +143,11 @@
     var rows = s.rows.map(function (r) { return measure(s, r, widths, size); });
     return { size: size, widths: widths, lines: lines, titles: titles, head: head, pages: paginate(rows, BOTTOM - MARGIN - head - titles.h) };
   }
-  function drawRow(page, s, p, m, y) {
+  function drawRow(page, s, p, m, y, T) {
     var x = MARGIN, band = m.row.kind === 'band';
-    if (band) page.box(MARGIN, y, FULL, m.h, P.band);
+    if (band) page.box(MARGIN, y, FULL, m.h, T.band);
     m.cells.forEach(function (c, i) {
-      var w = p.widths[i], back = c.x.mark && !band ? P.mark : m.row.kind === 'total' ? P.pale : null, right = isNumber(c.x) || (m === p.titles && onRight(s.columns[i]));
+      var w = p.widths[i], back = c.x.mark && !band ? P.mark : m.row.kind === 'total' ? T.pale : null, right = isNumber(c.x) || (m === p.titles && onRight(s.columns[i]));
       if (back) page.box(x, y, w, m.h, back);
       if (!band) page.frame(x, y, w, m.h);
       var top = y + (m.h - c.lines.length * p.size * 1.15) / 2;
@@ -149,21 +157,21 @@
       x += w;
     });
   }
-  function pdf(sections, note, title) {
-    var contents = [];
+  function pdf(sections, note, title, theme) {
+    var contents = [], c = themeOf(theme).map(pdfColor), T = { dark: c[0], band: c[1], pale: c[2] };
     sections.forEach(function (s) {
       var tries = (s.fit ? SIZES : [8]).map(function (size) { return plan(s, size); });
       var fewest = Math.min.apply(null, tries.map(function (t) { return t.pages.length; })), p = tries.filter(function (t) { return t.pages.length === fewest; })[0];
       p.pages.forEach(function (rows, n) {
         var page = new Pdf.Page(), y = MARGIN;
-        page.box(MARGIN, y, FULL, 36, P.dark);
+        page.box(MARGIN, y, FULL, 36, T.dark);
         page.text(COMPANY, MARGIN + 8, y + 13, 8.5, P.white, true);
         page.text(s.title, MARGIN + 8, y + 28, 12.5, P.white, true);
         p.lines.forEach(function (t, i) { page.text(t, MARGIN + PAD, y + 38 + i * 10 + 9, 8, P.ink, false); });
         y += p.head;
-        drawRow(page, s, p, p.titles, y);
+        drawRow(page, s, p, p.titles, y, T);
         y += p.titles.h;
-        rows.forEach(function (m) { drawRow(page, s, p, m, y); y += m.h; });
+        rows.forEach(function (m) { drawRow(page, s, p, m, y, T); y += m.h; });
         var no = 'Page ' + (n + 1) + ' of ' + p.pages.length;
         page.text(s.title + '   |   ' + note, MARGIN, Pdf.H - MARGIN + 4, 7, P.ink, false);
         page.text(no, Pdf.W - MARGIN - Pdf.widthOf(no, 7, false), Pdf.H - MARGIN + 4, 7, P.ink, false);

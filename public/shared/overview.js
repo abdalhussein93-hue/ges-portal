@@ -148,6 +148,12 @@
     S.data.camps.forEach(function (c) {
       if (c.menucost && c.menucost.waiting) add('amber', 'menucost', plural(c.menucost.waiting, 'recipe') + ' to approve', 'Sent by the Executive Chef · Menu Costing · ' + c.name, href('menucost'), 'Review');
     });
+    S.data.camps.forEach(function (c) {
+      if (!c.parcel) return;
+      var below = c.parcel.below;
+      if (below.length) add('red', 'parcel', 'Parcels: companies below zero', below.map(function (b) { return b.meal + (b.day === c.parcel.today ? ' today: ' : ' yesterday: ') + b.companies; }).join(', ') + ' · more parcels and entries than people · Parcel Orders · ' + c.name, href('parcel', c.id), 'Check');
+      if (c.parcel.unlinked) add('amber', 'parcel', plural(c.parcel.unlinked, 'company name') + ' not recognised', 'Written differently in Dining Halls and Camp Management · Parcel Orders · ' + c.name, href('parcel', c.id), 'Link');
+    });
     if (p.blockedChanges) add('amber', 'shield', plural(p.blockedChanges, 'blocked change'), 'Stopped by the permission rules, last 24 hours', '/admin#activity', 'See');
     if (p.tempPasswords) add('amber', 'users', plural(p.tempPasswords, 'account') + ' with a temporary password', (p.tempPasswords === 1 ? 'This person has' : 'These people have') + ' not chosen their own yet', '/admin#users', 'See who');
     var red = out.filter(function (x) { return x.level === 'red'; });
@@ -235,6 +241,12 @@
       return value(num(m.recipes), 'recipes' + (m.menus.length ? ' · cost per person a day:' : '')) +
         rows(m.menus.map(function (x) { return [x.name, (x.gaps ? 'at least ' : '') + x.average.toFixed(2), x.target > 0 && x.average > x.target]; })
           .concat(m.unknown ? [['Dishes without a full cost', num(m.unknown), true]] : []).concat(m.waiting ? [['Recipes to approve', num(m.waiting), true]] : []));
+    }) +
+    system('parcel', numbers('parcel'), function (all) {
+      var below = all.reduce(function (n, d) { return n + d.meals.reduce(function (k, m) { return k + m.below; }, 0); }, 0), names = [], by = {};
+      all.forEach(function (d) { d.meals.forEach(function (m) { if (!by[m.name]) { by[m.name] = 0; names.push(m.name); } by[m.name] += m.parcel; }); });
+      return value(num(sum(all, 'parcels')), 'parcels ordered today') +
+        rows(names.map(function (n) { return [n, num(by[n])]; }).concat(below ? [['Companies below zero', num(below), true]] : []));
     });
   }
 

@@ -236,9 +236,9 @@ function dutyNumbers(doc) {
 }
 
 class SummaryService {
-  /** @param {{documents, camps, scans, users, audit, live, now?}} deps */
-  constructor({ documents, camps, scans, users, audit, live, now = () => new Date() }) {
-    Object.assign(this, { documents, camps, scans, users, audit, live, now });
+  /** @param {{documents, camps, scans, parcel, users, audit, live, now?}} deps */
+  constructor({ documents, camps, scans, parcel, users, audit, live, now = () => new Date() }) {
+    Object.assign(this, { documents, camps, scans, parcel, users, audit, live, now });
   }
 
   doc(appId, campId) {
@@ -271,6 +271,7 @@ class SummaryService {
         petty: Petty.numbers(this.doc('petty', c.id)),
         menu: c.id === Camps.PRIMARY ? menuNumbers(this.doc('menu', null), day) : null,
         menucost: c.id === Camps.PRIMARY ? menuCostNumbers(this.doc('menucost', null), this.doc('menu', null), this.doc('costing', c.id), day) : null,
+        parcel: await this.parcel.numbers(c.id),
       });
     }
     const users = await this.users.list();

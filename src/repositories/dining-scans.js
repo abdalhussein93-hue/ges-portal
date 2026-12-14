@@ -158,6 +158,17 @@ class DiningScansRepository {
     return { daily: daily.rows, byCompany: byCompany.rows };
   }
 
+  /**
+   * People who came in, by day, meal and company: [{day, meal, company, n}]. A person is counted once
+   * for a meal, also when an Admin let them in again (report() counts every entry).
+   */
+  async companyMeals(campId, from, to) {
+    const { rows } = await this.db.query(
+      `SELECT day::text AS day, meal, company, count(DISTINCT barcode)::int AS n FROM dining_scans
+       WHERE camp_id = $1 AND status = 'allowed' AND day BETWEEN $2::date AND $3::date GROUP BY 1, 2, 3`, [campId, from, to]);
+    return rows;
+  }
+
   /** Lets people in again today: their entries stop blocking (they still count as meals). */
   async release({ campId, day, hall, username }) {
     const params = [campId, day, username];

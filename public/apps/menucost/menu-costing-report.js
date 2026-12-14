@@ -1,5 +1,5 @@
 /*
- * Menu Costing - what goes into a downloaded file, as plain tables. menu-costing-files.js turns them
+ * Menu Costing - what goes into a downloaded file, as plain tables. /shared/table-files.js turns them
  * into Excel or PDF, so both always show the same numbers as the page.
  *
  *   GESCostReport.make({doc, sources, calc, day}, choice) -> {sections, left}
