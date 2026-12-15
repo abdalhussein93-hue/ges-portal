@@ -84,7 +84,8 @@ describe('Daily Costing budget (PostgreSQL)', () => {
     const ins = r.text.indexOf('/shared/costing-insight.js'), clean = r.text.indexOf('/shared/costing-clean.js'), why = r.text.indexOf('/shared/costing-why.js');
     assert.ok(ins > r.text.indexOf('/shared/costing-price-history.js') && clean > ins && why > ins);
     assert.match(r.text, /\/shared\/costing-insight\.css/);
-    for (const f of ['costing-insight.js', 'costing-clean.js', 'costing-why.js', 'costing-insight.css']) {
+    assert.ok(r.text.indexOf('/shared/costing-log.js') > ins); // prices in the Consumption Log
+    for (const f of ['costing-insight.js', 'costing-clean.js', 'costing-why.js', 'costing-log.js', 'costing-insight.css']) {
       assert.equal((await P.request('GET', `/shared/${f}`, { cookie: admin })).status, 200, f);
     }
   });

@@ -44,6 +44,14 @@
   .why-head { font-size: 14.5px; }
 }
 
+/* ---------- Consumption Log: prices (costing-log.js) */
+.logtbl .lg-price { font-size: 11.5px; font-weight: 700; color: #3b6ea5; margin-top: 3px; white-space: nowrap; }
+.logtbl .lg-price span { font-weight: 500; color: var(--muted); }
+.logtbl .lg-changed { color: #b86a1c; }
+.logtbl .lg-none { color: #c0392b; }
+.logtbl .cat-row td.lg-catcost { background: var(--ink); color: #fff; }
+.logtbl .lg-mode { font-weight: 600; color: var(--muted); font-size: 10.5px; text-transform: none; }
+
 /* ---------- Cost by Category: cleaning parts */
 .cl-tbl tr.cl-head td { background: #eef2f7; font-weight: 800; font-size: 12px; }
 .cl-tbl tr.cl-sub td:first-child { padding-left: 22px; }
