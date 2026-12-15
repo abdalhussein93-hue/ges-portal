@@ -1,0 +1,64 @@
+/* Daily Costing: "Why the cost changed" (costing-why.js) and the cleaning split of Cost by Category (costing-clean.js). */
+
+/* ---------- Why the cost changed */
+#nav a.why-hidden { display: none; }
+.why-controls { flex-wrap: wrap; gap: 8px; }
+.why-seg { display: inline-flex; gap: 4px; }
+.why-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.why-answer { border-radius: 12px; padding: 16px 18px; margin: 4px 0 14px; border: 1px solid var(--line); background: #fff; border-left: 6px solid var(--muted-2); }
+.why-answer.why-up { border-left-color: #c0392b; background: #fdf3f1; }
+.why-answer.why-down { border-left-color: #2f8f6b; background: #eff8f3; }
+.why-head { font-size: 16px; font-weight: 800; line-height: 1.35; }
+.why-answer ul { margin: 10px 0 0; padding-left: 20px; }
+.why-answer li { margin: 5px 0; font-size: 13.5px; line-height: 1.45; }
+.why-stats .why-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.why-stat.why-bad { box-shadow: inset 0 -3px 0 #c0392b; }
+.why-stat.why-good { box-shadow: inset 0 -3px 0 #2f8f6b; }
+.why-up { color: #c0392b; }
+.why-down { color: #2f8f6b; }
+.why-flat, .why-muted { color: var(--muted); }
+.why-parts { padding: 14px 18px; }
+.why-bar { display: grid; grid-template-columns: 230px 1fr 120px; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+.why-bar:last-child { border-bottom: 0; }
+.why-bl { font-weight: 700; font-size: 13px; }
+.why-bl small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; }
+.why-track { position: relative; height: 16px; background: #f3efe8; border-radius: 8px; overflow: hidden; }
+.why-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted-2); }
+.why-fill { position: absolute; top: 0; bottom: 0; border-radius: 8px; }
+.why-fill.why-up { background: #e07a6c; }
+.why-fill.why-down { background: #5fb48f; }
+.why-bv { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.why-total .why-bl, .why-total .why-bv { font-size: 14px; }
+.why-tbl { width: 100%; }
+.why-tbl td, .why-tbl th { white-space: nowrap; }
+.why-small { font-size: 11px; color: var(--muted); font-weight: 500; }
+.why-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: #eef2f7; color: #3b6ea5; margin-left: 4px; }
+.why-note { font-size: 12px; color: var(--muted); margin: 8px 2px 0; }
+.why-empty { padding: 16px; color: var(--muted); }
+.why-checks { background: #fff8eb; border: 1px solid #f0d9a8; border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.6; }
+.why-ok { margin-top: 16px; color: #2f8f6b; font-weight: 600; font-size: 13px; }
+#whyAll { margin-top: 8px; }
+@media (max-width: 700px) {
+  .why-bar { grid-template-columns: 1fr 90px; }
+  .why-track { grid-column: 1 / -1; grid-row: 2; }
+  .why-head { font-size: 14.5px; }
+}
+
+/* ---------- Cost by Category: cleaning parts */
+.cl-tbl tr.cl-head td { background: #eef2f7; font-weight: 800; font-size: 12px; }
+.cl-tbl tr.cl-sub td:first-child { padding-left: 22px; }
+.cl-ind { color: var(--muted-2); }
+.cl-grid th.cl-subh { background: #e8eff8; color: #2b4a6f; }
+.cl-grid th small { display: block; font-weight: 600; opacity: .8; font-size: 9.5px; }
+.cl-grid td.cl-sub { background: rgba(59, 110, 165, .05); }
+.cl-notice { background: #fff8eb; border: 1px solid #f0d9a8; border-radius: 10px; padding: 9px 13px; font-size: 13px; margin-bottom: 12px; }
+.cl-over { color: #c0392b; font-weight: 700; }
+.cl-under { color: #2f8f6b; font-weight: 700; }
+.cl-muted, .cl-small { color: var(--muted); }
+.cl-small { font-size: 11px; }
+.cl-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.cl-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: #fdf1e3; color: #b86a1c; }
+.cl-tag.cl-none { background: #fbe9e7; color: #c0392b; }
+.cl-filter { margin-bottom: 8px; }
+.cl-list { max-height: 55vh; overflow: auto; }
+.cl-pick { min-width: 150px; }

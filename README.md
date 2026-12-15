@@ -103,6 +103,14 @@ appears on everyone else's screen within a second. The app screens are the same 
   the Store Keeper enters each day and sends it, the Chef changes amounts if needed and confirms it (or returns
   it with a reason), and only an Admin changes or unlocks a confirmed day. Every amount changed while a day
   waits is recorded. Until someone has the Chef role, only an Admin can confirm days.
+* Daily Costing, **Why the cost changed** (Admin only): a day against the day before (or the same day last week),
+  or a month against the month before on the same days. The change is split into more or fewer people (the
+  per-person counts of the Budget page), prices, and more or less used for each person; these three always add up
+  to the change. Then by group, by category, the items that changed it most, unusual days and missing data
+  (rules: `public/shared/costing-insight.js`, page: `costing-why.js`).
+* Daily Costing, **Cost by Category** shows the cleaning category in four parts: Housekeeping, Laundry, Kitchen
+  Cleaning and Disposable, with what was used against the Budget page. An Admin sorts the items
+  (*Sort cleaning items*); an item not sorted yet is placed by its name and marked as a guess (`costing-clean.js`).
 * In Manpower, a vacation starts only when an **Admin** confirms that the person left, with the real date. Until
   then the person counts as working. Vacations that began before 2 December 2026 are not affected
   (rule: `src/domain/leave.js`).

@@ -17,6 +17,8 @@
  *                cats    [{id, name, kind: person|unit|auto, rate, of?: [cat ids], note?}]  the month's rates
  *                days    {"1": {catId: count}}  people (or units) per day
  *                extras  [{id, name, count, how: pct|price, of?: cat id, value}]  added once for the month
+ * and Cost by Category's cleaning split (public/shared/costing-clean.js), changed only by an Admin:
+ *   cleanSplit   {items: {itemId: house|laundry|kitchen|dispos}}  the part each cleaning item is counted in
  *
  * Who does what (the role "operator" is called Store Keeper in this app):
  *   Store Keeper  enters a day, sends it to the Chef (its amounts are then locked), never confirms
@@ -302,6 +304,7 @@ function checkPermission(role, op, ctx = {}) {
     case 'dayRequests': return requestRule(op, ctx, deny);
     case 'months': return role === 'chef' ? chefAmountsProblem(op, ctx.doc) : amountsProblem(op, ctx.doc);
     case 'budget': return deny('change the budget');
+    case 'cleanSplit': return deny('sort the cleaning items');
     default: return role === 'chef' ? CHEF_ONLY : null;
   }
 }

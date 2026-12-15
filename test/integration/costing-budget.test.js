@@ -76,9 +76,26 @@ describe('Daily Costing budget (PostgreSQL)', () => {
     assert.ok(r.text.indexOf('/shared/costing-price-impact.js') > r.text.indexOf('/shared/costing-prices.js'));
     assert.match(r.text, /\/shared\/costing-price-impact\.css/);
     assert.equal((await P.request('GET', '/shared/costing-price-impact.js', { cookie: admin })).status, 200);
-    // and the price-change history, last
+    // and the price-change history
     assert.ok(r.text.indexOf('/shared/costing-price-history.js') > r.text.indexOf('/shared/costing-price-impact.js'));
     assert.match(r.text, /\/shared\/costing-price-history\.css/);
     assert.equal((await P.request('GET', '/shared/costing-price-history.js', { cookie: admin })).status, 200);
+    // then the cleaning split and "Why the cost changed", which need the numbers module first
+    const ins = r.text.indexOf('/shared/costing-insight.js'), clean = r.text.indexOf('/shared/costing-clean.js'), why = r.text.indexOf('/shared/costing-why.js');
+    assert.ok(ins > r.text.indexOf('/shared/costing-price-history.js') && clean > ins && why > ins);
+    assert.match(r.text, /\/shared\/costing-insight\.css/);
+    for (const f of ['costing-insight.js', 'costing-clean.js', 'costing-why.js', 'costing-insight.css']) {
+      assert.equal((await P.request('GET', `/shared/${f}`, { cookie: admin })).status, 200, f);
+    }
+  });
+
+  it('only an Admin saves how the cleaning items are sorted', async () => {
+    const r = await edit(keeper, d => { d.cleanSplit = { items: { i0: 'laundry' } }; });
+    assert.equal(r.status, 403, r.text);
+    assert.match(r.text, /cannot sort the cleaning items/);
+    const ok = await edit(admin, d => { d.cleanSplit = { items: { i0: 'laundry' } }; });
+    assert.equal(ok.status, 200, ok.text);
+    assert.deepEqual((await load(keeper)).doc.cleanSplit, { items: { i0: 'laundry' } });
+    assert.equal((await edit(keeper, d => { d.cleanSplit.items.i0 = 'house'; })).status, 403);
   });
 });

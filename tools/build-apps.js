@@ -141,7 +141,9 @@ function buildCosting(html) {
     script('/shared/costing-budget.js') + '<link rel="stylesheet" href="/shared/costing-budget.css">\n' + // the Budget page
     script('/shared/costing-prices.js') + '<link rel="stylesheet" href="/shared/costing-prices.css">\n' + // loading a price file safely
     script('/shared/costing-price-impact.js') + '<link rel="stylesheet" href="/shared/costing-price-impact.css">\n' + // live cost impact on the Prices page
-    script('/shared/costing-price-history.js') + '<link rel="stylesheet" href="/shared/costing-price-history.css">\n'); // the price-change history
+    script('/shared/costing-price-history.js') + '<link rel="stylesheet" href="/shared/costing-price-history.css">\n' + // the price-change history
+    script('/shared/costing-insight.js') + script('/shared/costing-clean.js') + script('/shared/costing-why.js') + // cleaning split + "Why the cost changed"
+    '<link rel="stylesheet" href="/shared/costing-insight.css">\n');
   for (const fn of ['dayCons', 'setDayCons', 'dayRecv', 'setDayRecv', 'drawDaily', 'viewDaily', 'render', 'ensureMonth', 'save', 'go', 'migrate']) {
     if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-days.js needs function ${fn}() in the app`);
   }
@@ -157,6 +159,10 @@ function buildCosting(html) {
   if (!/id="pHist"/.test(e.html) || !/db\.priceChanges\.unshift\(\{when:/.test(e.html)) throw new Error('costing: costing-price-history.js needs the price history (#pHist, db.priceChanges)');
   if (!/id="pFile"/.test(e.html) || !/state\.priceEdits\[it\.id\]/.test(e.html)) throw new Error('costing: costing-prices.js needs the Prices page (pFile, state.priceEdits)');
   if (!/\nconst TITLES=\{[^}]*\n {2}budget:/.test(e.html)) throw new Error('costing: costing-budget.js needs TITLES.budget in the app');
+  for (const fn of ['ccDayByCat', 'ccMonthGrid', 'ccMonthByCatGroup', 'viewCostCat', 'drawCostCat', 'buildCostCatDoc', 'ccDocStyle', 'dayCons', 'updateAlertBadge']) {
+    if (!new RegExp(`\\nfunction ${fn}\\(`).test(e.html)) throw new Error(`costing: costing-clean.js / costing-why.js need function ${fn}() in the app`);
+  }
+  if (!/data-view="costcat"/.test(e.html)) throw new Error('costing: costing-why.js needs the Cost by Category link in the menu');
   return e.html;
 }
 

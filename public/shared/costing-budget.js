@@ -547,6 +547,9 @@
   }
 
   // ------------------------------------------------------------------ install
+  // read-only sums for Cost by Category (costing-clean.js: cleaning parts against their budget)
+  window.GESBudget = { monthOf: monthOf, dayCost: dayCost, monthCost: monthCost };
+
   function install() {
     window.viewBudget = viewBudget;
     var receipt = window.updateReceipt;
