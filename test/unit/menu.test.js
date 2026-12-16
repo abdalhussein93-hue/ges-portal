@@ -195,6 +195,59 @@ test('a PDF download is a correct file with every page and every dish', () => {
   assert.match(text, /CHICKEN \(LIVE\)/);
 });
 
+test('main courses: by the name of a C2 line, or as an Admin marked the line', () => {
+  const at = (meal, label, main) => Object.assign(row('x', meal, seven('DISH'), label), main === undefined ? {} : { main });
+  const names = ['CONTINENTAL', 'ITALIAN', 'ITALINE', 'ARABIC', 'INDIAN', 'ITALIAN&CONTY VEG', 'ARABIC VEG', 'VEGETABLE', 'SOUP', ''];
+  assert.deepEqual(names.map(n => Menu.mainOf(at('lunch', n))), ['conti', 'italian', 'italian', 'arabic', 'indian', null, null, null, null, null]);
+  assert.equal(Menu.mainOf(at('breakfast', 'INDIAN')), null, 'lunch and dinner only');
+  assert.equal(Menu.mainOf(at('breakfast', '', 'indian')), null);
+  assert.equal(Menu.mainOf(at('dinner', '', 'indian')), 'indian', 'a menu without line names');
+  assert.equal(Menu.mainOf(at('dinner', 'ARABIC', 'none')), null, 'the Admin said it is not one');
+  assert.equal(Menu.mainOf(at('dinner', 'SOUP', 'italian')), 'italian');
+  assert.equal(Menu.mainOf(at('dinner', 'ARABIC', 'french')), 'arabic', 'an unknown mark is ignored');
+
+  const kept = Menu.cleanRows([at('lunch', '', 'arabic'), Object.assign(at('dinner', '', 'french'), { id: 'y' })]).rows;
+  assert.deepEqual(kept.map(r => r.main), ['arabic', undefined]);
+  assert.deepEqual(Menu.toText([{ id: 'x', meal: 'lunch', label: '', d: seven(null), main: 'indian' }], {})[0].main, 'indian');
+});
+
+const marked = menu => ({ menu, start: '2026-12-12', rows: Menu.cleanRows([
+  row('b0', 'breakfast', seven('EGG'), menu === 'c2' ? 'INDIAN' : ''),
+  row('l0', 'lunch', seven('BEEF KOFTA'), menu === 'c2' ? 'ARABIC' : ''),
+  row('l1', 'lunch', seven('PASTA'), menu === 'c2' ? 'ITALIAN&CONTY VEG' : ''),
+  row('d0', 'dinner', seven('BIRYANI'), ''),
+].map(r => (menu !== 'c2' && r.id === 'l0' ? Object.assign(r, { main: 'arabic' }) : r.id === 'd0' ? Object.assign(r, { main: 'indian' }) : r))).rows });
+
+test('an Excel download colours the main courses, says what the colours mean, and is read again the same', async () => {
+  const weeks = [marked('c2'), marked('senior')];
+  const book = await reload(Excel.write(ExcelJS, weeks));
+  for (const [s, off] of [[book.worksheets[0], 1], [book.worksheets[1], 0]]) {
+    const at = (r, c) => s.getCell(r, c + off);
+    const lunch = 7; // company, title, days, dates, BREAKFAST, the egg line, LUNCH
+    assert.equal(at(lunch + 1, 1).value, 'BEEF KOFTA');
+    assert.equal(at(lunch + 1, 1).fill.fgColor.argb, 'FFFFEDD5', 'Arabic');
+    assert.equal(at(lunch + 1, 1).font.color.argb, 'FF7C2D12');
+    const plain = cell => !cell.fill || cell.fill.pattern === 'none';
+    assert.ok(plain(at(lunch + 2, 1)), 'a VEG line is not a main course');
+    assert.ok(plain(at(lunch - 1, 1)), 'nor breakfast');
+    assert.equal(at(lunch + 4, 1).fill.fgColor.argb, 'FFF3E8FF', 'Indian, at dinner');
+    const key = s.getRow(lunch + 6);
+    assert.equal(key.getCell(1).value, 'MAIN COURSES:');
+    assert.deepEqual([key.getCell(2).value, key.getCell(3).value], ['ARABIC', 'INDIAN']);
+  }
+  const again = Excel.read(book);
+  assert.deepEqual(again.notes, [], 'the key is not taken for a line of the menu');
+  assert.deepEqual(again.weeks.map(w => w.rows.map(r => [r.meal, r.label, r.d])), weeks.map(w => w.rows.map(r => [r.meal, r.label, r.d])));
+});
+
+test('a PDF download colours the main courses and has the key on every page', () => {
+  const pdf = Buffer.from(Pdf.write([marked('senior'), week('labour', '2026-12-12', 3)], 'Menu')).toString('latin1');
+  const text = [...pdf.matchAll(/<([0-9a-f]+)> Tj/g)].map(m => Buffer.from(m[1], 'hex').toString('latin1'));
+  assert.equal(text.filter(t => t === 'Main courses:').length, 1, 'only the week that has main courses');
+  assert.deepEqual(text.slice(text.indexOf('Main courses:') + 1, text.indexOf('Main courses:') + 3), ['Arabic', 'Indian']);
+  assert.ok(pdf.includes('1.000 0.929 0.835 rg'), 'the Arabic colour');
+});
+
 test('long words are broken at a slash, and nothing is lost', () => {
   const lines = Pdf.wrap('TEA/COFFEE/ESPRESSO', 10, true, 75);
   assert.deepEqual(lines, ['TEA/COFFEE/', 'ESPRESSO']);

@@ -19,6 +19,7 @@
   var MEAL = /^(BREAKFAST|LUNCH|DINNER)$/;
   var TITLE = /^(GES CAMP MANU|GES CAMP MENU|GLOBAL EMIRATES SERVICES\b.*|.*\bMENU\b.*\|.*)$/;
   var TEXT_DATE = /^(\d{1,2})-([A-Z]{3})-(\d{4})$/;
+  var KEY_TITLE = 'MAIN COURSES:';
 
   /** What a cell shows: a date as YYYY-MM-DD, anything else as tidy text. */
   function cellText(cell) {
@@ -76,6 +77,7 @@
       if (texts.length === 1 && /^WEEK\s*\d*$/.test(texts[0])) { part('named', r); continue; }
       if (texts.length === 1 && MEAL.test(texts[0])) { if (week) meal = texts[0].toLowerCase(); continue; }
       if (texts.length === 1 && TITLE.test(texts[0])) continue;
+      if (texts[0] === KEY_TITLE) continue; // the colour key under a week this portal wrote
       if (!week || !meal) { say(r, texts.join(' | ')); continue; }
       var rest = line.slice(first + 7).filter(function (x) { return x.text && !x.side; });
       if (rest.length) say(r, 'Outside the 7 days: ' + rest.map(function (x) { return x.text; }).join(' | '));
@@ -151,6 +153,23 @@
     return plan(shrink);
   }
 
+  function argb(hex) { return 'FF' + hex.slice(1).toUpperCase(); }
+  /** Under the week, what the colours mean: one cell for each cuisine that has a main course. Returns the next row. */
+  function writeKey(sheet, r, rows, off) {
+    var used = Menu.CUISINES.filter(function (c) { return rows.some(function (x) { return Menu.mainOf(x) === c.id; }); });
+    if (!used.length) return r;
+    r++; // one empty line between the menu and the key
+    var title = sheet.getCell(r, 1);
+    title.value = KEY_TITLE; font(title, 8, NAVY); title.alignment = { horizontal: 'right', vertical: 'middle' };
+    used.forEach(function (c, i) {
+      var cell = sheet.getCell(r, 2 + i);
+      cell.value = c.name.toUpperCase();
+      font(cell, 8, argb(c.ink)); fill(cell, argb(c.fill)); center(cell); border(cell);
+    });
+    sheet.getRow(r).height = 16;
+    return r + 1;
+  }
+
   function writeWeek(book, week) {
     var menu = Menu.menuOf(week.menu), off = menu.labels ? 1 : 0, last = off + 7;
     var month = Menu.monthOf(week.start), no = Menu.weekNumber(week.start);
@@ -192,12 +211,14 @@
       band(r++, meal.name.toUpperCase(), 11, 20, BLUE);
       var top = r;
       meal.rows.forEach(function (x) {
+        var main = Menu.cuisineOf(Menu.mainOf(x));
         sheet.getRow(r).height = rowHeight(x);
         for (var c = 1; c <= last; c++) {
           var cell = sheet.getCell(r, c), text = c <= off ? x.label : x.d[c - 1 - off];
           if (text && text !== Menu.JOIN) cell.value = text;
-          font(cell, c <= off ? 8 : 9, c <= off ? NAVY : null); center(cell); border(cell);
-          if (c <= off) fill(cell, 'FFF5F7FA');
+          font(cell, c <= off ? 8 : 9, main ? argb(main.ink) : c <= off ? NAVY : null); center(cell); border(cell);
+          if (main) fill(cell, argb(main.fill));
+          else if (c <= off) fill(cell, 'FFF5F7FA');
         }
         r++;
       });
@@ -207,6 +228,7 @@
       if (off) merge(Menu.labelSpans(meal.rows), 1);
       for (var d = 0; d < 7; d++) merge(Menu.daySpans(meal.rows, d), d + 1 + off);
     });
+    r = writeKey(sheet, r, week.rows, off);
     sheet.pageSetup.printArea = 'A1:' + sheet.getColumn(last).letter + (r - 1);
   }
 

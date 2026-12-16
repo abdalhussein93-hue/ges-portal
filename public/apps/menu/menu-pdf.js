@@ -109,8 +109,30 @@
       page.frame(x, top, w, h);
     };
     m.meal.rows.forEach(function (r, i) {
-      if (grid.label) cell(i, m.labelSpans[i], m.labels[i], MARGIN, grid.label, m.size * 0.88, NAVY, SOFT);
-      for (var d = 0; d < 7; d++) cell(i, m.spans[d][i], m.cells[i][d], MARGIN + grid.label + d * grid.day, grid.day, m.size, INK);
+      var main = Menu.cuisineOf(Menu.mainOf(r)), ink = main ? rgb(main.ink) : null, back = main ? rgb(main.fill) : null;
+      if (grid.label) cell(i, m.labelSpans[i], m.labels[i], MARGIN, grid.label, m.size * 0.88, ink || NAVY, back || SOFT);
+      for (var d = 0; d < 7; d++) cell(i, m.spans[d][i], m.cells[i][d], MARGIN + grid.label + d * grid.day, grid.day, m.size, ink || INK, back);
+    });
+  }
+
+  /** '#1e3a8a' -> '0.118 0.227 0.541', the colour as the PDF writes it. */
+  function rgb(hex) {
+    return [1, 3, 5].map(function (i) { return (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3); }).join(' ');
+  }
+  /** What the colours mean, in the middle of the footer of each page of a week that has main courses. */
+  function drawKey(page, rows) {
+    var used = Menu.CUISINES.filter(function (c) { return rows.some(function (x) { return Menu.mainOf(x) === c.id; }); });
+    if (!used.length) return;
+    var size = 7, pad = 5, title = 'Main courses:';
+    var widths = used.map(function (c) { return widthOf(c.name, size, true) + 2 * pad; });
+    var total = widthOf(title, size, true) + 4 + widths.reduce(function (a, b) { return a + b + 3; }, 0);
+    var x = (W - total) / 2, y = H - MARGIN + 1;
+    page.text(title, x, y + 3, size, NAVY, true);
+    x += widthOf(title, size, true) + 4;
+    used.forEach(function (c, i) {
+      page.box(x, y - 3, widths[i], 10, rgb(c.fill));
+      page.text(c.name, x + pad, y + 3, size, rgb(c.ink), true);
+      x += widths[i] + 3;
     });
   }
 
@@ -125,6 +147,7 @@
         var page = new Page(), y = drawHead(page, week, menu, grid);
         meals.forEach(function (m) { drawMeal(page, m, y, grid); y += m.height; });
         page.text(menu.name + ' menu, ' + Menu.weekText(week.start), MARGIN, H - MARGIN + 4, 7, INK, false);
+        drawKey(page, week.rows);
         var no = 'Page ' + (i + 1) + ' of ' + pages.length;
         page.text(no, W - MARGIN - widthOf(no, 7, false), H - MARGIN + 4, 7, INK, false);
         contents.push(page.out.join('\n'));

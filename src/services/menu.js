@@ -23,6 +23,19 @@ const newId = () => crypto.randomBytes(8).toString('hex');
 const set = (p, v) => ({ o: 's', p, v });
 const del = p => ({ o: 'd', p });
 
+/**
+ * Only an Admin marks the main courses (MenuService.setMain), so a saved draft keeps the marks the
+ * lines have here, whatever the browser sent. A new line has none.
+ */
+function keepMains(rows, saved) {
+  const had = new Map((Array.isArray(saved) ? saved : []).map(r => [r.id, r.main]));
+  for (const r of rows) {
+    const main = had.get(r.id);
+    if (Menu.isMainValue(main)) r.main = main; else delete r.main;
+  }
+  return rows;
+}
+
 class NothingToSave extends Error {
   constructor(result) { super('nothing to save'); this.result = result; }
 }
@@ -44,7 +57,8 @@ class DishBook {
     return this.index.get(name);
   }
   rows(textRows) {
-    return textRows.map(r => ({ id: r.id, meal: r.meal, label: r.label, d: r.d.map(c => (c === Menu.JOIN ? c : c ? this.idOf(c) : null)) }));
+    return textRows.map(r => Object.assign({ id: r.id, meal: r.meal, label: r.label, d: r.d.map(c => (c === Menu.JOIN ? c : c ? this.idOf(c) : null)) },
+      Menu.isMainValue(r.main) ? { main: r.main } : {}));
   }
   ops() { return Object.entries(this.added).map(([id, v]) => set(['dishes', id], v)); }
   all() { return Object.assign({}, this.dishes, this.added); }
@@ -115,6 +129,7 @@ class MenuService {
       const { key, week } = this.week(doc, body);
       if (role !== 'admin' && Menu.addDays(week.start, 6) < this.today()) throw new UserError('This week has already passed, so only an Admin can change it.', 403);
       if (week.draft && week.draft.status === 'submitted') throw new UserError('This week is waiting for approval. Take it back first to change it.', 409);
+      keepMains(rows, (week.draft && week.draft.rows) || this.baseRows(doc, week));
       const book = new DishBook(doc);
       const withIds = book.rows(rows);
       const dishes = book.all();
@@ -200,6 +215,53 @@ class MenuService {
       };
     });
     await this.audit.record({ username: user.username, appId: KEY, action: approve ? 'menu-approve' : 'menu-return', details: { week: label } });
+    return r;
+  }
+
+  /**
+   * Admin: marks a lunch or dinner line as a main course of a cuisine, or `main: ''` takes the mark off
+   * (the line follows its name again), or 'none' (not a main course, whatever its name says).
+   * It changes how the menu is shown, not its dishes, so it needs no approval: the approved menu and
+   * the draft both get it. `ahead: true` marks the same line (same id and meal) in the later weeks of
+   * this menu too; weeks made by "Make next month" copy their lines, so they keep it.
+   */
+  async setMain(user, body) {
+    const main = body.main === '' || body.main == null ? '' : body.main;
+    if (main && !Menu.isMainValue(main)) throw new UserError('Choose Continental, Italian, Arabic or Indian.');
+    let label, weeks = 0;
+    const r = await this.save(user, doc => {
+      const found = this.week(doc, body);
+      label = found.label;
+      const line = (found.week.draft && found.week.draft.rows || []).concat(found.week.rows || []).find(x => x.id === body.row);
+      if (!line) throw new UserError('This line is not in the week any more. The page will show the latest menu.', 409);
+      if (Menu.MAIN_MEALS.indexOf(line.meal) < 0) throw new UserError('Only lunch and dinner lines can be main courses.');
+      const ops = [], keys = [found.key];
+      let ver = found.week.ver;
+      if (body.ahead === true) {
+        for (const [key, w] of Object.entries(isObj(doc.weeks) ? doc.weeks : {})) {
+          if (key !== found.key && isObj(w) && w.menu === found.week.menu && w.start > found.week.start) keys.push(key);
+        }
+      }
+      for (const key of keys) {
+        const w = doc.weeks[key];
+        let touched = false;
+        for (const part of [['rows'], ['draft', 'rows']]) {
+          const list = part.length === 1 ? w.rows : w.draft && w.draft.rows;
+          if (!Array.isArray(list)) continue;
+          list.forEach((x, i) => {
+            if (!x || x.id !== line.id || x.meal !== line.meal || (x.main || '') === main) return;
+            ops.push(main ? set(['weeks', key].concat(part, [i, 'main']), main) : del(['weeks', key].concat(part, [i, 'main'])));
+            touched = true;
+          });
+        }
+        if (!touched) continue;
+        ops.push(set(['weeks', key, 'ver'], w.ver + 1));
+        weeks++;
+        if (key === found.key) ver = w.ver + 1;
+      }
+      return { ops, result: { ver, weeks } };
+    });
+    if (weeks) await this.audit.record({ username: user.username, appId: KEY, action: 'menu-main', details: { week: label, line: String(body.row).slice(0, 40), main: main || 'by its name', weeks } });
     return r;
   }
 

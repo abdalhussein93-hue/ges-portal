@@ -19,7 +19,9 @@
     tab: 'week', menu: readLocal('menu.last') || 'c2', start: null, day: null,
     draft: false,          // the draft of this week is shown instead of the approved menu
     edit: null,            // {menu, start, ver, rows, dirty, saving, failed, timer}
-    working: false, dishSearch: '', files: null
+    working: false, dishSearch: '', files: null,
+    marking: false,        // the Admin is marking the main courses (a column of choices on the right)
+    mainAhead: true        // ... and the same lines of the later weeks too
   };
 
   // ------------------------------------------------------------------ small helpers
@@ -131,7 +133,8 @@
     var b = function (act, label, cls) { return '<button type="button" class="btn ' + (cls || '') + '" data-do="' + act + '">' + label + '</button>'; };
     var past = Menu.addDays(S.start, 6) < today();
     if (!w || (!w.rows && !d)) return '';
-    var history = canEdit() && w.log && w.log.length ? b('history', 'History') : '';
+    var history = (isAdmin() ? b('mark', S.marking ? '✓ Done marking' : '★ Mark main courses', S.marking ? 'main' : '') : '') +
+      (canEdit() && w.log && w.log.length ? b('history', 'History') : '');
     if (!showDraft) {
       if (canEdit() && !d && (!past || isAdmin())) buttons += b('edit', '✎ Edit this week');
       if (canEdit() && d) buttons += b('draft', st === 'submitted' ? 'See the changes' : 'Open the draft', 'main');
@@ -191,18 +194,63 @@
       return '<th scope="col"' + (date === now ? ' class="today"' : '') + '>' + d.toUpperCase() + '<small>' + Menu.dateText(date, true) + '</small></th>';
     }).join('') + (acts ? '<th></th>' : '') + '</tr></thead>';
   }
-  /** The week as a table. `changed`: {rowId: {day: text before}} */
-  function weekTable(menu, start, rows, changed) {
-    var cols = 7 + (menu.labels ? 1 : 0), now = Menu.dayIndex(start, today());
-    return '<div class="sheet"><table class="week">' + headRow(menu, start) + '<tbody>' + Menu.meals(rows).map(function (meal) {
+  // ------------------------------------------------------------------ main courses
+  /** The colours of the cuisines, from the shared rules (the Excel and PDF files use the same). */
+  (function () {
+    var css = Menu.CUISINES.map(function (c) {
+      return '.week tr.m-' + c.id + ' td,.week tr.m-' + c.id + ' th[scope=row],.mains .k-' + c.id + ',.daymenu li.m-' + c.id + '{background:' + c.fill + ';color:' + c.ink + '}';
+    }).join('\n');
+    var tag = document.createElement('style');
+    tag.textContent = css;
+    document.head.appendChild(tag);
+  })();
+  /** The cuisines that have a main course in these rows, as a small key above the table. */
+  function mainsKey(rows) {
+    var used = {};
+    rows.forEach(function (r) { var m = Menu.mainOf(r); if (m) used[m] = true; });
+    var list = Menu.CUISINES.filter(function (c) { return used[c.id]; });
+    return list.length ? '<div class="mains"><b>Main courses:</b>' + list.map(function (c) { return '<span class="k-' + c.id + '">' + esc(c.name) + '</span>'; }).join('') + '</div>' : '';
+  }
+  /** The Admin's choice of cuisine for one line (lunch and dinner only). */
+  function mainPicker(menu, r) {
+    if (Menu.MAIN_MEALS.indexOf(r.meal) < 0) return '<td class="pick"></td>';
+    var named = Menu.cuisineOfLabel(r.label), now = Menu.isMainValue(r.main) ? r.main : '';
+    var opts = [['', menu.labels ? 'By its name' + (named ? ' (' + Menu.cuisineName(named) + ')' : '') : '—']].concat(Menu.CUISINES.map(function (c) { return [c.id, c.name]; }));
+    if (menu.labels) opts.push(['none', 'Not a main course']);
+    return '<td class="pick"><select data-main="' + esc(r.id) + '" aria-label="Main course of this line">' + opts.map(function (o) {
+      return '<option value="' + o[0] + '"' + (o[0] === now ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('') + '</select></td>';
+  }
+  function markingCard() {
+    var menu = Menu.menuOf(S.menu);
+    return '<div class="card marking"><b>Mark the main courses</b> Choose the cuisine of each lunch and dinner main course line, in the column on the right. ' +
+      (menu.labels ? 'Lines named CONTINENTAL, ITALIAN, ARABIC or INDIAN are marked by their name already. ' : '') +
+      'It changes only the colours, not the dishes, so it needs no approval.' +
+      '<label><input type="checkbox" id="mainAhead"' + (S.mainAhead ? ' checked' : '') + '> Also mark the same line in the later weeks of ' + esc(menu.name) + '</label></div>';
+  }
+  function setMain(select) {
+    var w = weekAt(S.menu, S.start);
+    if (!w) return;
+    var main = select.value, name = main === '' ? 'by its name' : main === 'none' ? 'not a main course' : Menu.cuisineName(main);
+    step('main', { menu: w.menu, start: w.start, ver: w.ver, row: select.dataset.main, main: main, ahead: S.mainAhead }, function (r) {
+      return 'Marked ' + name + (r.weeks > 1 ? ' in ' + r.weeks + ' weeks' : '');
+    });
+  }
+
+  /** The week as a table. `changed`: {rowId: {day: text before}}; `marking`: the Admin chooses the main courses. */
+  function weekTable(menu, start, rows, changed, marking) {
+    var cols = 7 + (menu.labels ? 1 : 0) + (marking ? 1 : 0), now = Menu.dayIndex(start, today());
+    return mainsKey(rows) + '<div class="sheet"><table class="week' + (marking ? ' marking' : '') + '">' + headRow(menu, start, marking) + '<tbody>' + Menu.meals(rows).map(function (meal) {
       var labels = Menu.labelSpans(meal.rows), spans = Menu.DAYS.map(function (_, d) { return Menu.daySpans(meal.rows, d); });
       return '<tr class="meal"><th colspan="' + cols + '"><span>' + meal.name.toUpperCase() + '</span></th></tr>' + meal.rows.map(function (r, i) {
-        return '<tr>' + (menu.labels && labels[i] ? '<th scope="row"' + (labels[i] > 1 ? ' rowspan="' + labels[i] + '"' : '') + '>' + esc(r.label) + '</th>' : '') + r.d.map(function (c, d) {
+        var main = Menu.mainOf(r);
+        return '<tr' + (main ? ' class="main m-' + main + '" title="Main course: ' + esc(Menu.cuisineName(main)) + '"' : '') + '>' +
+          (menu.labels && labels[i] ? '<th scope="row"' + (labels[i] > 1 ? ' rowspan="' + labels[i] + '"' : '') + '>' + esc(r.label) + '</th>' : '') + r.d.map(function (c, d) {
           if (!spans[d][i]) return '';
           var was = changed && changed[r.id] && d in changed[r.id] ? changed[r.id][d] : null;
           var cls = (d === now ? 'today ' : '') + (was !== null ? 'changed' : '');
           return '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + (spans[d][i] > 1 ? ' rowspan="' + spans[d][i] + '"' : '') + '>' + (was ? '<s>' + esc(was === Menu.JOIN ? '(joined)' : was) + '</s>' : '') + esc(c) + '</td>';
-        }).join('') + '</tr>';
+        }).join('') + (marking ? mainPicker(menu, r) : '') + '</tr>';
       }).join('');
     }).join('') + '</tbody></table></div>';
   }
@@ -222,8 +270,8 @@
       text(d.rows).forEach(function (r) {
         r.d.forEach(function (c, i) { var was = base[r.id] ? base[r.id].d[i] : ''; if (was !== c) (changed[r.id] = changed[r.id] || {})[i] = was; });
       });
-      h += changesCard(w, list) + weekTable(menu, S.start, text(d.rows), changed);
-    } else h += weekTable(menu, S.start, text(w.rows));
+      h += (S.marking ? markingCard() : '') + changesCard(w, list) + weekTable(menu, S.start, text(d.rows), changed, S.marking);
+    } else h += (S.marking ? markingCard() : '') + weekTable(menu, S.start, text(w.rows), null, S.marking);
     page(h);
     if (showDraft) showCost(w);
   }
@@ -535,11 +583,14 @@
     var start = Menu.weekStart(S.day), i = Menu.dayIndex(start, S.day);
     page('<div class="bar"><button type="button" class="btn" data-day="-1" aria-label="The day before">‹</button><div class="month"><span>' + Menu.DAYS[i] + ', ' + Menu.dateText(S.day, true) + '</span></div>' +
       '<button type="button" class="btn" data-day="1" aria-label="The next day">›</button>' + (S.day !== today() ? '<button type="button" class="btn" data-day="0">Today</button>' : '<span class="tag approved">Today</span>') + '</div>' +
-      '<div class="days">' + Menu.MENUS.map(function (m) {
+      '<div class="days daymenu">' + Menu.MENUS.map(function (m) {
         var w = weekAt(m.id, start);
         return '<section class="day-card"><h2>' + esc(m.name) + '</h2>' + (w && w.rows ? Menu.meals(text(w.rows)).map(function (meal) {
           var list = meal.rows.filter(function (r) { return r.d[i] && r.d[i] !== Menu.JOIN; });
-          return '<h3>' + meal.name + '</h3><ul>' + (list.map(function (r) { return '<li>' + (r.label ? '<small>' + esc(r.label) + '</small>' : '') + esc(r.d[i]) + '</li>'; }).join('') || '<li>—</li>') + '</ul>';
+          return '<h3>' + meal.name + '</h3><ul>' + (list.map(function (r) {
+            var main = Menu.mainOf(r);
+            return '<li' + (main ? ' class="m-' + main + '"' : '') + '>' + (r.label ? '<small>' + esc(r.label) + '</small>' : main ? '<small>' + esc(Menu.cuisineName(main)) + '</small>' : '') + esc(r.d[i]) + '</li>';
+          }).join('') || '<li>—</li>') + '</ul>';
         }).join('') : '<p>No approved menu for this day yet.</p>') + '</section>';
       }).join('') + '</div>');
   }
@@ -677,6 +728,7 @@
     'import-cancel': function () { S.files = null; draw(); },
     draft: function () { S.draft = true; draw(); }, approved: function () { S.draft = false; draw(); },
     history: showHistory, approve: approve, return: giveBack, discard: discard,
+    mark: function () { S.marking = !S.marking; draw(); },
     send: function (w) { step('send', target(w), 'Sent for approval'); },
     recall: function (w) { step('recall', target(w), 'You can change this week again'); },
     done: function () { leaveEdit().then(draw); },
@@ -701,5 +753,10 @@
     else if (x.split) step('dish-split', { id: x.split }, 'Separated');
     else if (x.into) step('dish-merge', { from: x.from, into: x.into }, 'One dish now: ' + dishes()[x.into].name);
     else if (x.apart) step('dish-apart', { a: x.apart, b: x.with }, 'Kept as two dishes');
+  });
+  $('page').addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (t.id === 'mainAhead') S.mainAhead = t.checked;
+    else if (t.dataset && t.dataset.main) setMain(t);
   });
 })();

@@ -23,6 +23,7 @@ function register(router, { apps, menu }) {
   step('discard', EDIT, SMALL, (user, body) => menu.discard(user, body));
   step('month', EDIT, SMALL, (user, body) => menu.addMonth(user, body));
   step('decide', ADMIN, 16 * 1024, (user, body) => menu.decide(user, body));
+  step('main', ADMIN, SMALL, (user, body) => menu.setMain(user, body));
   step('import', ADMIN, IMPORT, (user, body) => menu.importWeeks(user, body));
   step('dish', ADMIN, SMALL, (user, body) => menu.renameDish(user, body));
   step('dish-merge', ADMIN, SMALL, (user, body) => menu.mergeDish(user, body));

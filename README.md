@@ -40,6 +40,10 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * **Name tags** makes the cards that stand next to the food (A4, 8 on a page, with lines to cut) from a day of an approved
   menu, or from names typed for an event. Corrected names and typed cards are kept in that browser only.
 * Every dish has an id that never changes, also when it is renamed or joined with another spelling.
+* **Main courses** of lunch and dinner are coloured by cuisine (Continental, Italian, Arabic, Indian) on the
+  screen, in Excel and in PDF, with a key. C2 lines are marked by their name (not the VEG lines). An Admin marks
+  any line with *Mark main courses* (`POST /api/menu/main`), also for the later weeks; it needs no approval and a
+  Chef's draft keeps the marks. Weeks brought in from Excel are marked again.
 
 ### Menu Costing
 

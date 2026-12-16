@@ -69,7 +69,7 @@
     'import': ['imported data (replaced all)', 'data'], 'export': ['downloaded the current data', 'data'],
     'backup-create': ['made a backup', 'data'], 'backup-download': ['downloaded a backup', 'data'], 'file-upload': ['uploaded a file', 'data'],
     'dining-release': ['let people in again', 'data'], 'dining-import': ['brought in dining backups', 'data'],
-    'menu-approve': ['approved a menu week', 'data'], 'menu-return': ['returned a menu week', 'data'],
+    'menu-approve': ['approved a menu week', 'data'], 'menu-return': ['returned a menu week', 'data'], 'menu-main': ['marked the main courses of a menu', 'data'],
     'menu-import': ['brought in menus from Excel', 'data'], 'menu-dish': ['changed the name of a dish', 'data'],
     'menucost-approve': ['approved a recipe', 'data'], 'menucost-return': ['returned a recipe', 'data'], 'menucost-recipe': ['stopped or restarted a recipe', 'data'],
     'menucost-price': ['changed a material', 'data'], 'menucost-link': ['linked materials to Daily Costing', 'data'], 'menucost-dish': ['linked dishes to recipes', 'data'],

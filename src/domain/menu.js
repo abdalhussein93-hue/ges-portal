@@ -15,8 +15,11 @@
  *              draft {rows, status: draft|submitted|returned, note?, from?, by, byUser, at}
  *              log [{id, what: sent|recalled|returned|approved|imported, by, byUser, at, note?, changes?}]
  *            }}
- * A row is {id, meal, label, d: [7 cells]}; a cell is a dish id, null (empty) or "^" (joined with the
+ * A row is {id, meal, label, d: [7 cells], main?}; a cell is a dish id, null (empty) or "^" (joined with the
  * cell above, like a merged cell in Excel). "Text rows" are the same rows with dish names, '' for empty.
+ * main: the line is a main course of lunch or dinner (conti | italian | arabic | indian), or 'none' (not one,
+ * even if its name says so). Only an Admin sets it (MenuService.setMain); a line without it is a main
+ * course when its name says so (C2: CONTINENTAL, ITALIAN, ARABIC, INDIAN; not the VEG lines). See mainOf().
  * A week starts on Saturday. A week belongs to the month of its Tuesday (the month most of its days are in).
  */
 (function (root, factory) {
@@ -135,10 +138,42 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ main courses
+  /** fill: the background of the line; ink: its letters. The same on the screen, in Excel and in PDF. */
+  const CUISINES = Object.freeze([
+    { id: 'conti', name: 'Continental', fill: '#dbeafe', ink: '#1e3a8a' },
+    { id: 'italian', name: 'Italian', fill: '#dcfce7', ink: '#14532d' },
+    { id: 'arabic', name: 'Arabic', fill: '#ffedd5', ink: '#7c2d12' },
+    { id: 'indian', name: 'Indian', fill: '#f3e8ff', ink: '#581c87' },
+  ].map(Object.freeze));
+  const MAIN_MEALS = Object.freeze(['lunch', 'dinner']);
+  const isCuisine = id => CUISINES.some(c => c.id === id);
+  const isMainValue = v => isCuisine(v) || v === 'none';
+  /** The cuisine a line's name stands for, or null ("ITALIAN&CONTY VEG" and other VEG lines are not main courses). */
+  function cuisineOfLabel(label) {
+    const s = String(label || '').toUpperCase();
+    if (!s || /\bVEG/.test(s)) return null;
+    if (/CONTI/.test(s)) return 'conti';
+    if (/ITALI|ITALINE/.test(s)) return 'italian';
+    if (/ARAB/.test(s)) return 'arabic';
+    if (/INDIA/.test(s)) return 'indian';
+    return null;
+  }
+  /** The cuisine of a main course line, or null when it is not one (also every breakfast line). */
+  function mainOf(row) {
+    if (!row || MAIN_MEALS.indexOf(row.meal) < 0) return null;
+    if (row.main === 'none') return null;
+    if (isCuisine(row.main)) return row.main;
+    return cuisineOfLabel(row.label);
+  }
+  function cuisineOf(id) { return CUISINES.find(x => x.id === id) || null; }
+  function cuisineName(id) { const c = cuisineOf(id); return c ? c.name : ''; }
+
   // ------------------------------------------------------------------ rows
   /** Rows with dish ids -> text rows. */
   function toText(rows, dishes) {
-    return (rows || []).map(r => ({ id: r.id, meal: r.meal, label: r.label || '', d: r.d.map(c => (c === JOIN ? JOIN : c ? dishName(dishes, c) : '')) }));
+    return (rows || []).map(r => Object.assign({ id: r.id, meal: r.meal, label: r.label || '', d: r.d.map(c => (c === JOIN ? JOIN : c ? dishName(dishes, c) : '')) },
+      isMainValue(r.main) ? { main: r.main } : {}));
   }
 
   /**
@@ -155,6 +190,7 @@
       if (typeof r.id !== 'string' || !ROW_ID.test(r.id) || ids.has(r.id)) return { problem: 'A line of this menu has no valid id.' };
       ids.add(r.id);
       const row = { id: r.id, meal: r.meal, label: cleanName(r.label), d: r.d.map(c => (c === JOIN ? JOIN : cleanName(c))) };
+      if (isMainValue(r.main)) row.main = r.main; // the server keeps its own value anyway (MenuService.saveDraft)
       for (const name of [row.label].concat(row.d)) { const bad = nameProblem(name); if (bad) return { problem: bad }; }
       rows.push(row);
     }
@@ -215,5 +251,6 @@
     MENUS, MEALS, DAYS, MONTHS, JOIN, PRINTABLE, MAX_ROWS, ROTATION_DAYS, menuOf, isDate, addDays, weekStart, isWeekStart, dayIndex, monthOf, weeksOfMonth,
     weekNumber, addMonths, monthName, dateText, weekText, weekKey, cleanName, nameProblem, resolveDish, dishName, dishIndex, pairKey, bareName, closeNames,
     similarPairs, toText, cleanRows, sameRows, diffRows, daySpans, labelSpans, meals,
+    CUISINES, MAIN_MEALS, isCuisine, isMainValue, cuisineOfLabel, mainOf, cuisineOf, cuisineName,
   };
 });

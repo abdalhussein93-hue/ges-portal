@@ -135,6 +135,36 @@ test('menus', async t => {
     await ok('discard', admin, at(w.ver));
   });
 
+  await t.test('main courses: only an Admin marks them, without approval, and a Chef\'s save keeps them', async () => {
+    const w = await week(), line = { row: 'l0' };
+    assert.equal((await post('main', chef, Object.assign(at(w.ver), line, { main: 'arabic' }))).status, 403);
+    assert.equal((await post('main', admin, Object.assign(at(w.ver), line, { main: 'french' }))).status, 400);
+    assert.equal((await post('main', admin, Object.assign(at(w.ver), { row: 'b0', main: 'arabic' }))).status, 400, 'not breakfast');
+    assert.equal((await post('main', admin, Object.assign(at(w.ver - 1), line, { main: 'arabic' }))).status, 409, 'only on what was on the screen');
+
+    const r = await ok('main', admin, Object.assign(at(w.ver), line, { main: 'arabic', ahead: true }));
+    const now = await week();
+    assert.equal(r.ver, w.ver + 1); assert.equal(now.ver, r.ver);
+    assert.equal(now.rows[1].main, 'arabic');
+    assert.equal(now.draft, undefined, 'no approval is needed');
+    assert.deepEqual((await text(now.rows)).map(x => x.d), (await text(w.rows)).map(x => x.d), 'no dish changed');
+    assert.equal((await week(viewer)).rows[1].main, 'arabic', 'viewers see it');
+    assert.equal((await week(admin, 'c2_2026-12-19')).rows[1].main, 'arabic', 'a later approved week');
+    assert.equal((await week(admin, 'c2_2026-12-26')).draft.rows[1].main, 'arabic', 'a later draft week');
+    assert.ok(r.weeks >= 3);
+
+    const rows = (await text(now.rows)).map(x => Object.assign({}, x, { main: 'indian' })); // a browser cannot change the marks
+    await ok('draft', chef, Object.assign(at(now.ver), { rows: edit(rows, 3, 'FISH') }));
+    const d = await week();
+    assert.deepEqual(d.draft.rows.map(x => x.main), [undefined, 'arabic']);
+    await ok('discard', chef, at(d.ver));
+
+    const off = await ok('main', admin, Object.assign(at((await week()).ver), line, { main: '' }));
+    assert.equal(off.weeks, 1, 'only this week');
+    assert.equal((await week()).rows[1].main, undefined);
+    assert.equal((await week(admin, 'c2_2026-12-19')).rows[1].main, 'arabic');
+  });
+
   await t.test('dish names: rename, join, separate, keep apart', async () => {
     const id = async name => Menu.dishIndex((await data(admin)).dishes).get(name);
     const a = await id('CHAPATI'), b = await id('CHAPPATI');
