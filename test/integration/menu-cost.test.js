@@ -70,6 +70,49 @@ test('menu costing', async t => {
     assert.deepEqual(c.before.unknown, ['DALL']);
   });
 
+  await t.test('recipes from Excel: only an Admin; a recipe that is here is never changed', async () => {
+    const dal = (await data()).recipes[await idOf('recipes', 'DAL')];
+    const body = approve => ({
+      fileName: 'recipes.xlsx', approve, newMaterials: [{ name: 'Rose water', unit: 'ltr' }, { name: 'sugar', unit: 'kg' }],
+      recipes: [
+        { name: 'dal', yield: 10, lines: [{ name: 'Sugar', q: 1, u: 'kg' }] },
+        { name: approve ? 'KHEER' : 'PAYASAM', yield: 1000, lines: [{ name: 'SUGAR', q: 20, u: 'kg' }, { name: 'Rose water', q: 500, u: 'ml' }] },
+      ],
+    });
+    await refused(403, 'import-recipes', chef, body(false));
+    await refused(400, 'import-recipes', admin, Object.assign(body(false), { recipes: [] }), /No recipes/);
+    await refused(400, 'import-recipes', admin, Object.assign(body(false), { newMaterials: [] }), /PAYASAM: "Rose water" is not a material here/);
+    await refused(400, 'import-recipes', admin, Object.assign(body(false), { recipes: [{ name: 'X1', yield: 0, lines: [{ name: 'Sugar', q: 1, u: 'kg' }] }] }), /X1: Enter for how many people/);
+    await refused(400, 'import-recipes', admin, Object.assign(body(false), { newMaterials: [{ name: 'Rose water' }] }), /write its unit/);
+    const before = await data();
+    assert.equal(Object.values(before.materials).some(m => m.name === 'Rose water'), false, 'a refused file adds nothing');
+
+    const wait = await ok('import-recipes', admin, body(false));
+    assert.deepEqual([wait.recipes, wait.materials, wait.kept], [1, 1, 1]);
+    let doc = await data();
+    assert.deepEqual(doc.recipes[await idOf('recipes', 'DAL')], dal, 'DAL is as it was');
+    const payasam = Object.values(doc.recipes).find(r => r.name === 'PAYASAM');
+    assert.equal(payasam.lines, null, 'not in the costs before an Admin approves');
+    assert.equal(payasam.draft.status, 'submitted');
+    assert.deepEqual(payasam.draft.lines.map(l => [doc.materials[l.m].name, l.q, l.u]), [['Sugar', 20, 'kg'], ['Rose water', 500, 'ml']]);
+    assert.equal(Object.values(doc.materials).filter(m => /^sugar$/i.test(m.name)).length, 1, 'a material that is here is not added again');
+
+    const yes = await ok('import-recipes', admin, body(true));
+    assert.deepEqual([yes.recipes, yes.materials, yes.kept], [1, 0, 1]);
+    doc = await data();
+    const kheer = Object.values(doc.recipes).find(r => r.name === 'KHEER');
+    assert.equal(kheer.draft, undefined);
+    assert.equal(kheer.lines.length, 2);
+    assert.equal(kheer.approved.byUser, 'admin');
+    assert.equal(kheer.log[0].what, 'excel');
+    assert.equal((await ok('import-recipes', admin, body(true))).kept, 2, 'the same file again changes nothing');
+    const audit = (await P.container.audit.recent(100)).filter(a => a.action === 'menucost-import' && a.details && a.details.from === 'excel');
+    assert.equal(audit.length, 3);
+    const p = await idOf('recipes', 'PAYASAM');
+    await ok('decide', admin, { id: p, ver: (await data()).recipes[p].ver, approve: true });
+    assert.equal((await data()).recipes[p].lines.length, 2, 'approved like any recipe that waited');
+  });
+
   await t.test('prices come from Daily Costing, by date', async () => {
     const id = await idOf('materials', 'Chana dal');
     await refused(403, 'link', chef, { links: [{ id, item: 'i1', size: 15 }] });

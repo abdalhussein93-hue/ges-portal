@@ -61,6 +61,10 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
   browser (`menu-costing-report.js` = the tables, `/shared/table-files.js` = Excel and PDF), and every download is recorded.
 * **Import** reads a backup of the old Kitchen Costing Console. It adds what is missing and never changes what is
   here. Recipes that were never finished (empty, or a material without a quantity) are not brought in.
+* **Import > Recipes from Excel** (Admin): downloads an Excel of the dishes that have no recipe yet, each with
+  SUGGESTED materials for 1000 people (general quantities from the dish name, `recipe-sheet.js`) for the Executive
+  Chef to check and correct. The corrected file is read in the browser and shown before anything is saved; the
+  Admin imports it approved, or waiting for approval. A recipe whose name is already here is never changed.
 
 ### Parcel Orders
 

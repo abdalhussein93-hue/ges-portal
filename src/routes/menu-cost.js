@@ -46,6 +46,7 @@ function register(router, { apps, menuCost }) {
   step('share', ADMIN, LINKS, (user, body) => menuCost.setShares(user, body));
   step('people', ADMIN, SMALL, (user, body) => menuCost.setPeople(user, body));
   step('import', ADMIN, IMPORT, (user, body) => menuCost.importOld(user, body));
+  step('import-recipes', ADMIN, IMPORT, (user, body) => menuCost.importRecipes(user, body));
 }
 
 module.exports = { register };

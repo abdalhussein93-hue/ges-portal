@@ -345,7 +345,7 @@
       return (d.status === 'submitted' ? Promise.resolve(r) : step('send', target(id))).then(function (x) { return x && step('decide', { id: id, ver: x.ver, approve: true }, d.name + ' is approved'); });
     });
   }
-  var WHAT = { sent: 'Sent for approval', recalled: 'Taken back', returned: 'Returned', approved: 'Approved', imported: 'Brought in from the old program', off: 'Stopped', on: 'Used again' };
+  var WHAT = { sent: 'Sent for approval', recalled: 'Taken back', returned: 'Returned', approved: 'Approved', imported: 'Brought in from the old program', excel: 'Brought in from Excel and approved', off: 'Stopped', on: 'Used again' };
   var RECIPE = {
     edit: function (id) { startEdit(id); },
     approve: approve,
@@ -618,13 +618,83 @@
     askDownload();
   };
 
+  // ------------------------------------------------------------------ recipes from Excel (Admin): recipe-sheet.js
+  var XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  /** Recipe names that are here, approved or waiting (a dish with one of these names needs no new recipe). */
+  function recipeNamesHere() {
+    var here = {};
+    list(recipes()).forEach(function (r) { if (!r.v.off) [r.v.name, r.v.draft && r.v.draft.name].forEach(function (n) { if (n) here[Menu.bareName(n)] = true; }); });
+    return here;
+  }
+  function noRecipeDishes() { var here = recipeNamesHere(); return dishRows().filter(function (d) { return d.how === 'none' && !here[Menu.bareName(d.name)]; }); }
+  function materialsForSheet() { return list(materials()).map(function (m) { return { name: m.v.name, unit: m.v.unit, units: m.v.units || [] }; }); }
+  /** The recipes of the file as this page would cost them (materials that are new have no price yet). */
+  function sheetCost(x) {
+    var ids = {};
+    list(materials()).forEach(function (m) { ids[Cost.tidy(m.v.name).toUpperCase()] = m.id; });
+    var lines = x.lines.filter(function (l) { return ids[Cost.tidy(l.name).toUpperCase()]; }).map(function (l, i) { return { id: 'i' + i, m: ids[Cost.tidy(l.name).toUpperCase()], q: l.q, u: l.u }; });
+    var c = C.recipe({ yield: x.yield, lines: lines }, today());
+    return { cost: c.cost, unknown: x.lines.length - lines.length + c.missing.length };
+  }
+  function recipeSheetCards() {
+    var f = S.sheet, todoCount = noRecipeDishes().length, h;
+    h = '<div class="card"><h2>Recipes from Excel</h2><p>1. Download the Excel of the dishes that have no recipe yet (' + plural(todoCount, 'dish', 'dishes') + '). Every dish has <b>suggested</b> materials for ' + GESRecipeSheet.PEOPLE + ' people: general kitchen quantities, not ours.<br>' +
+      '2. The Executive Chef checks and corrects every recipe in the file.<br>3. Choose the corrected file here, check what it will bring in, and import it. A recipe with a name that is already here is never changed.</p>' +
+      '<div class="bar">' + button('data-do="sheet-download"', '⤓ Excel for the dishes without a recipe', 'main', todoCount ? '' : ' disabled') +
+      '<label class="file btn"><input type="file" id="sheetFile" accept=".xlsx"><span>Choose the corrected file…</span></label></div></div>';
+    if (!f) return h;
+    var bare = recipeNamesHere();
+    var fresh = f.recipes.filter(function (x) { return !bare[Menu.bareName(x.name)]; }), kept = f.recipes.length - fresh.length;
+    h += '<div class="card"><div class="bar"><h2>' + esc(f.name) + '</h2><div class="push">' + button('data-do="sheet-cancel"', 'Cancel') +
+      (fresh.length ? button('data-do="sheet-wait"', 'Import, waiting for approval') + button('data-do="sheet-approve"', '✓ Import and approve', 'ok') : '') + '</div></div>' +
+      '<p>' + plural(fresh.length, 'new recipe') + (kept ? ', ' + plural(kept, 'recipe') + ' already here (left as they are)' : '') + (f.newMaterials.length ? ', ' + plural(f.newMaterials.length, 'new material') + ': <b>' + esc(f.newMaterials.map(function (m) { return m.name + ' (' + m.unit + ')'; }).join(', ')) + '</b>. New materials have no price until an Admin links them on the Materials page.' : '') + '</p>' +
+      (f.problems.length ? '<p class="warn"><b>Left out of the import (' + f.problems.length + '):</b><br>' + f.problems.map(function (p) { return esc((p.row ? 'Row ' + p.row + ': ' : '') + p.text); }).join('<br>') + '</p>' : '') +
+      (fresh.length ? '<div class="changes" style="max-height:420px"><table class="list"><thead><tr><th>Recipe</th><th class="r">For people</th><th class="r">Materials</th><th class="r">Per person</th></tr></thead><tbody>' + fresh.map(function (x) {
+        var c = sheetCost(x);
+        return '<tr><td><b>' + esc(x.name) + '</b></td><td class="r">' + x.yield + '</td><td class="r">' + x.lines.length + '</td><td class="r">' + money(c.cost) + (c.unknown ? ' <small class="over">' + plural(c.unknown, 'material') + ' without a price</small>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '') + '</div>';
+    return h;
+  }
+  function downloadRecipeSheet() {
+    var dishes = noRecipeDishes().map(function (d) { return { name: d.name }; });
+    Page.loadExcel().then(function (E) { return GESRecipeSheet.write(E, dishes, materialsForSheet()).xlsx.writeBuffer(); })
+      .then(function (b) { Page.download('Recipes to check - ' + today() + '.xlsx', b, XLSX_TYPE); Portal.toast('Downloaded: ' + plural(dishes.length, 'dish', 'dishes')); }, function (e) { tell('The file was not made', e.message); });
+  }
+  function readRecipeSheet(file) {
+    if (!file) return;
+    Promise.all([Page.loadExcel(), file.arrayBuffer()]).then(function (x) { var book = new x[0].Workbook(); return book.xlsx.load(x[1]); }).then(function (book) {
+      var r = GESRecipeSheet.read(book, materialsForSheet());
+      if (!r.recipes.length) { S.sheet = null; draw(); tell('Nothing to import', r.problems.length ? r.problems.slice(0, 6).map(function (p) { return p.text; }).join(' ') : 'The file has no recipes with materials.'); return; }
+      S.sheet = { name: file.name, recipes: r.recipes, newMaterials: r.newMaterials, problems: r.problems };
+      draw();
+    }, function () { S.sheet = null; draw(); tell('This file cannot be read', 'Choose the Excel file (.xlsx) that was downloaded here and corrected.'); });
+  }
+  function importRecipeSheet(approve) {
+    var f = S.sheet, n = f.recipes.length;
+    ask({
+      title: approve ? 'Import and approve?' : 'Import, waiting for approval?', ok: approve ? '✓ Import and approve' : 'Import',
+      html: '<p>' + (approve ? 'The new recipes are approved now and the costs use them straight away.' : 'The new recipes wait for approval on the Recipes page; the costs do not use them yet.') + '</p>' +
+        (f.problems.length ? '<p class="warn">' + plural(f.problems.length, 'line') + ' of the file are left out (see the list).</p>' : '')
+    }).then(function (yes) {
+      if (!yes) return;
+      step('import-recipes', { fileName: f.name, approve: approve, newMaterials: f.newMaterials, recipes: f.recipes.map(function (x) { return { name: x.name, yield: x.yield, lines: x.lines }; }) }).then(function (r) {
+        if (!r) return;
+        S.sheet = null;
+        draw();
+        tell('Import finished', plural(r.recipes, 'recipe') + (approve ? ' approved' : ' waiting for approval') + (r.materials ? ', ' + plural(r.materials, 'new material') : '') + (r.kept ? ', ' + plural(r.kept, 'recipe') + ' already here' : '') + ' (from ' + n + ' in the file).')
+          .then(function () { show(approve ? 'dishes' : 'recipes'); });
+      });
+    });
+  }
+
   // ------------------------------------------------------------------ the old desktop program (Admin)
   function drawImport() {
     var f = S.file, here = list(recipes()).length;
-    page('<div class="card"><h2>Bring in the Kitchen Costing Console</h2><p>In the old program on your PC press <b>Export backup</b>, then choose that file here (kitchen-costing-….json). Its recipes are approved by you with this import. What is already here is never changed. Its menus are not needed: they come from the Menu system.</p>' +
+    page(recipeSheetCards() + '<div class="card"><h2>Bring in the Kitchen Costing Console</h2><p>In the old program on your PC press <b>Export backup</b>, then choose that file here (kitchen-costing-….json). Its recipes are approved by you with this import. What is already here is never changed. Its menus are not needed: they come from the Menu system.</p>' +
       '<label class="file btn main"><input type="file" id="file" accept=".json"><span>Choose the backup file…</span></label></div>' +
       (f ? '<div class="card"><div class="bar"><h2>' + esc(f.name) + '</h2><div class="push">' + button('data-do="import-cancel"', 'Cancel') + button('data-do="import"', 'Import', 'ok') + '</div></div><p>' + plural(f.old.recipes.length, 'recipe') + ' and ' + plural(f.old.materials.length, 'material') + ' with their prices.' + (here ? ' Recipes that are already here are left as they are.' : '') + '</p>' +
         (f.old.notes.length ? '<p class="warn"><b>Please check these after the import:</b><br>' + f.old.notes.map(esc).join('<br>') + '</p>' : '') + '</div>' : ''));
+    $('sheetFile').onchange = function () { readRecipeSheet(this.files[0]); };
     $('file').onchange = function () {
       var file = this.files[0];
       if (!file) return;
@@ -659,7 +729,9 @@
       var links = Array.from(document.querySelectorAll('[data-near]:checked')).map(function (x) { return { dish: x.dataset.near, recipes: [x.dataset.recipe] }; });
       if (links.length) step('dish', { links: links }, function (r) { return plural(r.count, 'dish', 'dishes') + ' linked'; }); else Portal.toast('Tick at least one dish');
     },
-    import: runImport, 'import-cancel': function () { S.file = null; draw(); }
+    import: runImport, 'import-cancel': function () { S.file = null; draw(); },
+    'sheet-download': downloadRecipeSheet, 'sheet-cancel': function () { S.sheet = null; draw(); },
+    'sheet-approve': function () { importRecipeSheet(true); }, 'sheet-wait': function () { importRecipeSheet(false); }
   };
   function go(menu, start) { S.menu = menu; S.start = start; writeLocal('menucost.menu', menu); draw(); }
   $('page').addEventListener('click', function (ev) {

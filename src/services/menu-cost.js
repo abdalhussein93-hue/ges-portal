@@ -19,6 +19,7 @@ const KEY = 'menucost', MENU = 'menu', DAILY = 'costing';
 const FILES = ['cost', 'summary', 'recipes', 'materials', 'dishes'], MAX_WEEKS = 6;
 const MAX_NOTE = 1000, MAX_LINKS = 1000, MAX_OWN = 100000, MAX_SIZE = 100000, MAX_UNITS = 6;
 const MENU_DAYS_BACK = 120; // older menu weeks are not sent to the page
+const MAX_IMPORT_RECIPES = 1000;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const own = (o, k) => (isObj(o) && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
@@ -393,6 +394,56 @@ class MenuCostService {
       return { ops, result: counts };
     });
     await this.record(user, 'menucost-import', { fileName: String(fileName || '').slice(0, 200), recipes: result.recipes, materials: result.materials });
+    return result;
+  }
+
+  /**
+   * Admin: brings in recipes read from an Excel file (the page reads it: recipe-sheet.js).
+   *   recipes      [{name, yield, lines: [{name, q, u}]}]   materials by name
+   *   newMaterials [{name, unit}]   materials the file adds; any other unknown name is refused
+   *   approve      true: the recipes are approved with this import; false: they wait for approval
+   * A recipe whose name is already here (approved or a draft) is never changed: it is counted in `kept`.
+   */
+  async importRecipes(user, { recipes, newMaterials, approve, fileName }) {
+    if (!Array.isArray(recipes) || !recipes.length || recipes.length > MAX_IMPORT_RECIPES) throw new UserError('No recipes were found in the file.');
+    const adding = Array.isArray(newMaterials) ? newMaterials : [];
+    if (adding.length > MAX_IMPORT_RECIPES) throw new UserError('The file has too many new materials.');
+    const result = await this.save(user, doc => {
+      const ops = [], stamp = this.stamp(user), counts = { recipes: 0, materials: 0, kept: 0 };
+      const materials = Object.assign({}, doc.materials || {}), ids = new Map(Object.entries(materials).map(([id, m]) => [sameName(m.name), id]));
+      const nextM = numbering(doc.materials, 'm'), nextR = numbering(doc.recipes, 'r');
+      for (const x of adding) {
+        const name = Cost.tidy(x && x.name).slice(0, 90), unit = Cost.unitName(x && x.unit).slice(0, 30);
+        if (!name || Menu.nameProblem(Menu.cleanName(name))) throw new UserError(`"${name}" is not a valid name for a material.`);
+        if (ids.has(sameName(name))) continue;
+        if (!unit) throw new UserError(`${name}: write its unit.`);
+        const id = nextM(), m = { name, unit, units: [], added: stamp };
+        materials[id] = m;
+        ids.set(sameName(name), id);
+        ops.push(set(['materials', id], m));
+        counts.materials++;
+      }
+      const here = new Set([].concat(...Object.values(doc.recipes || {}).filter(r => !r.off).map(r => [r.name, r.draft && r.draft.name])).filter(Boolean).map(Menu.bareName));
+      for (const x of recipes) {
+        const title = Menu.cleanName(x && x.name) || 'A recipe';
+        if (here.has(Menu.bareName(title))) { counts.kept++; continue; }
+        const lines = (Array.isArray(x.lines) ? x.lines : []).map((l, i) => {
+          const m = ids.get(sameName(l && l.name));
+          if (!m) throw new UserError(`${title}: "${Cost.tidy(l && l.name)}" is not a material here.`);
+          return { id: `i${i + 1}`, m, q: l.q, u: Cost.unitName(l.u) };
+        });
+        const { recipe, problem } = Cost.cleanRecipe({ name: x.name, yield: x.yield, lines }, materials);
+        if (problem) throw new UserError(`${title}: ${problem}`);
+        here.add(Menu.bareName(recipe.name));
+        const log = [Object.assign({ id: newId(), what: approve ? 'excel' : 'sent', file: true }, stamp)];
+        ops.push(set(['recipes', nextR()], approve
+          ? Object.assign({}, recipe, { approved: stamp, ver: 1, log })
+          : { name: recipe.name, yield: recipe.yield, lines: null, ver: 1, draft: Object.assign({}, recipe, { status: 'submitted' }, stamp), log }));
+        counts.recipes++;
+      }
+      return { ops, result: counts };
+    });
+    await this.record(user, 'menucost-import', { fileName: String(fileName || '').slice(0, 200), from: 'excel', approved: approve === true, recipes: result.recipes, materials: result.materials });
     return result;
   }
 }
