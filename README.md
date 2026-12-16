@@ -12,6 +12,7 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 | **Menu** | Weekly food menus of Global Village (C2, Senior, Junior, Labour): the Executive Chef edits, an Admin approves, Excel and PDF ready to print |
 | **Menu Costing** | Recipes of Global Village, and what each weekly menu costs per person with the prices of Daily Costing |
 | **Parcel Orders** | Parcels each company orders for each meal, compared with the people in the camp and the people who entered the dining halls |
+| **Assets** | The asset register: every list, transfers, receiving and damage with their notes, and QR / barcode labels to scan |
 
 ### Dining Halls Management
 
@@ -80,6 +81,24 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
   have no kept people and are not compared.
 * A company written differently in Dining Halls is reported as not recognised; an Admin links the name once.
 * The browser cannot change this document directly (`src/services/parcel.js`; rules shared with the page: `src/domain/parcel.js`).
+
+### Assets
+
+* One asset register for the company: the lists (Kitchen, Caravans, Vehicles …) in groups, with transfers, receiving and damage.
+  Roles: **Viewer** = looks, scans and downloads · **Store Keeper** = adds and changes assets, records transfers, receiving and
+  damage, prints notes and labels · **Admin** = also Setup (lists, sites, choices), cancels a movement, retires an asset, imports.
+* The same rules as the Excel "Master Asset Register": **in = Qty Found (or Qty per Register) + received; current = in − transferred
+  − damaged**, and the same stock status ("⚠ Over-issued", "Fully Moved" …). A transfer or damage larger than the stock is refused.
+* Asset IDs are given by the list: GES-CODE-001, 002 … An ID is never given twice, also not one of a retired asset.
+* Nothing is deleted: an asset is **retired** and a movement **cancelled**, each with who and why, and both stay in the history.
+* Each document (several lines) prints as a PDF on the company form: Transfer Note, Delivery Note, Damage Note.
+* **Labels** (PDF, A4 sheet of 3 × 8 stickers of 70 × 37 mm, or one label a page for a label printer): a QR code that opens the
+  asset from any phone camera (`/assets/#a=GES-KUT-001`), and a Code 128 barcode read by the **Scan** page (the phone camera,
+  also on iPhone) and by USB scanners. Only IDs of the register are accepted, so a wrong read never opens a wrong asset.
+* **Import** (Admin, once): the Excel register is read in the browser, shown first (with every line that cannot be brought in and
+  why), and saved only into an empty register. After that the online register is the master; **⤓ Excel** downloads it any time.
+* The browser cannot change this document directly (`src/services/assets.js`; rules shared with the page: `src/domain/assets.js`).
+  The QR code is made with `public/apps/assets/vendor/qrcode.js` (qrcode-generator 1.4.4, MIT licence).
   Every change is kept with the old and new order, who made it and when. Daily Costing is not changed by it.
 
 Everyone works on the same data, from any browser (PC, tablet, phone). A change made by one person
@@ -106,7 +125,7 @@ appears on everyone else's screen within a second. The app screens are the same 
 * **Portal admin** – manages users, backups, imports; is Admin in every app.
   The first one is created on the first start from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 * Every other person gets a **role per app**: No access · Viewer · Operator · Admin.
-  In Parcel Orders, Operator is called **Catering Supervisor**.
+  In Parcel Orders, Operator is called **Catering Supervisor**; in Assets, **Store Keeper**.
   In Daily Costing, Operator is called **Store Keeper**, and there is one more role, **Executive Chef**:
   the Store Keeper enters each day and sends it, the Chef changes amounts if needed and confirms it (or returns
   it with a reason), and only an Admin changes or unlocks a confirmed day. Every amount changed while a day
