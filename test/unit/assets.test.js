@@ -77,6 +77,43 @@ test('items and movements are checked', () => {
   assert.match(A.cleanList({ name: 'New', code: 'TKT' }, d).problem, /used/);
 });
 
+test('physical verification: lines, closing, and the stock after a count', () => {
+  const d = sample();
+  // a1: register 10, transferred 3 (2 Jan), damaged 1 (3 Jan) -> 6
+  assert.match(A.cleanCountLine({ found: '' }).problem, /quantity found/);
+  assert.match(A.cleanCountLine({ found: '2', seen: 'No' }).problem, /Seen is No/);
+  assert.equal(A.cleanCountLine({ seen: 'No' }).line.found, 0);
+  assert.match(A.cleanCountLine({ found: '1', cond: 'Shiny' }).problem, /Condition/);
+  assert.equal(A.cleanCountLine({ found: '1', exc: 'not found' }).line.exc, 'Not Found');
+  const head = A.cleanCountHead({ date: '2026-01-10', cutoff: '2026-01-10', verifier: 'Test V', lists: ['L1'] }, d, '2026-01-10');
+  assert.deepEqual(head.scope, ['a1', 'a2']);
+  assert.match(A.cleanCountHead({ date: '2026-01-10', cutoff: '2026-01-11', verifier: 'X' }, d).problem, /cut-off/);
+  assert.match(A.cleanCountHead({ date: '2026-01-10', verifier: 'X', loc: 'Moon' }, d).problem, /No assets/);
+  d.counts = { c1: Object.assign({}, head.head, { status: 'open', scope: head.scope, lines: { a1: Object.assign(A.cleanCountLine({ found: '5', cond: 'Fair' }).line, { by: at }) } }) };
+  const rows = A.countRows(d, 'c1');
+  assert.deepEqual(rows.map(r => [r.id, r.expected, r.line ? r.line.found : null, r.diff, r.problem]), [['a1', 6, 5, -1, true], ['a2', 0, null, null, false]]);
+  const plan = A.closePlan(d, 'c1', at);
+  assert.deepEqual(plan.notFound, ['a2']);
+  assert.equal(plan.items.a1.found, 5);
+  assert.deepEqual(plan.items.a1.verified, { count: 'c1', date: '2026-01-10', found: 5 });
+  assert.equal(plan.items.a2.exc, 'Not Found');
+  assert.deepEqual(plan.changes, [{ id: 'a1', from: 6, to: 5 }], 'not found: the quantity is not changed');
+  // after closing: what was found, plus only the movements after the cut-off (the old transfer is not taken again)
+  d.items = Object.assign({}, d.items, plan.items);
+  let s = A.stock(d);
+  assert.equal(s.a1.current, 5);
+  assert.equal(s.a2.check, true, 'Not Found is to check');
+  d.moves.m9 = { k: 'transfer', date: '2026-01-11', item: 'a1', qty: 2, party: 'Site One', doc: 'TR-9' };
+  assert.equal(A.stock(d).a1.current, 3);
+  assert.match(A.cleanMoves({ k: 'transfer', date: '2026-01-10', doc: 'X', party: 'Site One', lines: [{ item: 'a1', qty: 1 }] }, d, '2026-01-12').problem, /counted/);
+  d.counts.c1.status = 'closed';
+  assert.match(A.cleanCountHead({ date: '2026-01-10', verifier: 'X' }, d, '2026-01-12').problem, /later cut-off/);
+  const pdf = Buffer.from(F.countPdf(d, 'c1', 'all', null)).toString('latin1');
+  assert.match(pdf, /^%PDF-1\.4/);
+  assert.match(pdf, /MediaBox \[0 0 841\.89 595\.28\]/);
+  assert.throws(() => F.countPdf(d, 'zz', 'all', null), /not there/);
+});
+
 test('Code 128: the check symbol and the widths', () => {
   const w = A.code128('GES-TKT-001');
   assert.equal(w.length, (11 + 3) * 6 + 1, 'start, 11 letters, check, stop (7 widths)');

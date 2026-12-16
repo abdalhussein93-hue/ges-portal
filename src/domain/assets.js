@@ -15,6 +15,7 @@
  *                  seen, cond, tagSt, serialOk, locOk, custOk, exc, act, owner, target, remarks,
  *                  added: {by, byUser, at}, ver, off?: {by, byUser, at, why}}}
  *                                                      reg: qty per register; found: qty found (counted)
+ *   counts   physical verification: see below (openCount ...)
  *   moves    {m1: {k, date, item, qty, party, by, to, doc, type, action, notes,
  *                  added: {by, byUser, at}, off?: {by, byUser, at, why}}}
  *                                                      k: transfer | receive | damage
@@ -103,20 +104,22 @@
       out[id] = { base: null, received: 0, transferred: 0, damaged: 0, in: null, current: null, status: '', check: false, last: '' };
     });
     Object.keys((doc && doc.moves) || {}).forEach(function (id) {
-      var m = doc.moves[id], s = out[m.item];
+      var m = doc.moves[id], s = out[m.item], it = items[m.item];
       if (!s || m.off) return;
+      if (m.date > s.last) s.last = m.date;
+      if (it.verified && m.date <= it.verified.date) return; // already in the quantity counted on that day
       if (m.k === 'receive') s.received = round(s.received + m.qty);
       else if (m.k === 'transfer') s.transferred = round(s.transferred + m.qty);
       else if (m.k === 'damage') s.damaged = round(s.damaged + m.qty);
-      if (m.date > s.last) s.last = m.date;
     });
     Object.keys(items).forEach(function (id) {
       var it = items[id], s = out[id];
-      s.base = typeof it.found === 'number' ? it.found : typeof it.reg === 'number' ? it.reg : null;
+      // counted online: the quantity found on the cut-off day; before that (and from the Excel): Qty Found or Qty per Register
+      s.base = it.verified ? it.verified.found : typeof it.found === 'number' ? it.found : typeof it.reg === 'number' ? it.reg : null;
       s.in = s.base === null && !s.received ? null : round((s.base || 0) + s.received);
       s.current = s.in === null ? null : round(s.in - s.transferred - s.damaged);
       s.status = statusOf(it, s, tags);
-      s.check = s.status.charAt(0) === '⚠';
+      s.check = s.status.charAt(0) === '⚠' || (!it.off && it.exc === 'Not Found');
     });
     return out;
   }
@@ -263,6 +266,7 @@
       var l = input.lines[i], it = own(doc && doc.items, l && l.item), q = qtyOf(l && l.qty);
       if (!it) return { problem: 'Line ' + (i + 1) + ': choose an item.' };
       if (it.off) return { problem: it.tag + ' is retired.' };
+      if (it.verified && date <= it.verified.date) return { problem: it.tag + ' was counted with the register of ' + it.verified.date + ', so what happened until then is in that count. Use a later date.' };
       if (q === null || isNaN(q) || q <= 0 || q > MAX_QTY) return { problem: it.tag + ': enter a quantity above 0.' };
       if (K.out) {
         taking[l.item] = round((taking[l.item] || 0) + q);
@@ -273,6 +277,131 @@
       moves.push({ k: kind, date: date, item: l.item, qty: round(q), party: K.party ? party : '', by: by, to: K.to ? to : '', doc: docNo, type: kind === 'damage' ? type : '', action: kind === 'damage' ? action : '', notes: notes });
     }
     return { moves: moves };
+  }
+
+  // ------------------------------------------------------------------ physical verification (counts)
+  /*
+   * counts: {c1: {date, cutoff, site, dept, verifier, lists: [listId] (none: every list), loc, status: open|closed|cancelled,
+   *               scope: [itemId], lines: {itemId: line}, opened, closed?, cancelled?: {by, byUser, at, why}}}
+   * line: {found, seen, cond, tagSt, serialOk, locOk, custOk, exc, act, loc, remarks, by: {by, byUser, at}}
+   * Closing writes every line on its item (the verification columns, and verified: {count, date: cutoff, found}):
+   * from then on the stock of the item is what was found, plus the movements dated after the cut-off.
+   * Items of the scope that were not counted get "Not Found" (their quantity is not changed: they are to be looked for).
+   */
+  var LINE_FIELDS = ['seen', 'cond', 'tagSt', 'serialOk', 'locOk', 'custOk', 'exc', 'act'];
+  function openCount(doc) {
+    var c = (doc && doc.counts) || {};
+    for (var id in c) if (c[id].status === 'open') return { id: id, v: c[id] };
+    return null;
+  }
+  function lastCutoff(doc) {
+    var c = (doc && doc.counts) || {}, top = '';
+    for (var id in c) if (c[id].status === 'closed' && c[id].cutoff > top) top = c[id].cutoff;
+    return top;
+  }
+  /** The head of a new count: {head} or {problem}. */
+  function cleanCountHead(input, doc, today) {
+    var date = tidy(input && input.date, 10), cutoff = tidy(input && input.cutoff, 10) || date;
+    if (!isDay(date)) return { problem: 'Enter the verification date.' };
+    if (today && date > today) return { problem: 'The verification date cannot be in the future.' };
+    if (!isDay(cutoff) || cutoff > date) return { problem: 'The register cut-off date is the verification date or a day before it.' };
+    var last = lastCutoff(doc);
+    if (last && cutoff <= last) return { problem: 'The last closed count has the cut-off ' + last + ': a new count needs a later cut-off date.' };
+    var verifier = tidy(input.verifier, 80);
+    if (!verifier) return { problem: 'Enter who verifies (the verifier).' };
+    var lists = Array.isArray(input.lists) ? input.lists.map(String).filter(function (l, i, all) { return all.indexOf(l) === i; }) : [];
+    for (var i = 0; i < lists.length; i++) if (!listOf(doc, lists[i])) return { problem: 'A chosen list is not in the register.' };
+    var head = { date: date, cutoff: cutoff, site: tidy(input.site, 80) || 'GES CAMP', dept: tidy(input.dept, 80), verifier: verifier, lists: lists, loc: tidy(input.loc, 80) };
+    var scope = countScope(doc, head);
+    if (!scope.length) return { problem: 'No assets match these lists and location.' };
+    return { head: head, scope: scope };
+  }
+  /** The assets a count is about: not retired, in the chosen lists, at the chosen physical location (if any). */
+  function countScope(doc, head) {
+    return itemList(doc).filter(function (x) {
+      var it = x.v;
+      if (it.off || (head.lists.length && head.lists.indexOf(it.list) < 0)) return false;
+      return !head.loc || same(it.loc || it.regLoc) === same(head.loc);
+    }).sort(function (a, b) { return a.v.tag < b.v.tag ? -1 : a.v.tag > b.v.tag ? 1 : 0; }).map(function (x) { return x.id; });
+  }
+  /** One counted asset as a person typed it: {line} (without `by`) or {problem}. */
+  function cleanCountLine(input) {
+    var seen = tidy(input && input.seen, 10) || 'Yes', q = qtyOf(input && input.found);
+    if (seen === 'No' && q === null) q = 0;
+    if (q === null || isNaN(q) || q < 0 || q > MAX_QTY) return { problem: 'Enter the quantity found (0 or more).' };
+    var line = { found: round(q), seen: seen };
+    for (var i = 0; i < LINE_FIELDS.length; i++) {
+      var key = LINE_FIELDS[i], v = i === 0 ? seen : tidy(input[key], 40);
+      if (v && CHOICES[key].indexOf(v) < 0) {
+        var hit = CHOICES[key].filter(function (x) { return same(x) === same(v); })[0];
+        if (!hit) return { problem: FIELDS.filter(function (f) { return f[0] === key; })[0][1] + ': choose from the list.' };
+        v = hit;
+      }
+      line[key] = v;
+    }
+    if (line.seen === 'No' && line.found > 0) return { problem: 'Physically Seen is No, so the quantity found is 0.' };
+    line.loc = tidy(input.loc, MAX_TEXT);
+    line.remarks = note(input.remarks);
+    return { line: line };
+  }
+  /** "OK as registered": what is expected, all matching. */
+  function okLine(it, expected) {
+    return { found: expected === null || expected < 0 ? 0 : expected, seen: 'Yes', cond: it.cond && it.cond !== 'Damaged' ? it.cond : 'Good', tagSt: 'OK', serialOk: it.serial ? 'Yes' : 'N/A', locOk: 'Yes', custOk: it.custodian ? 'Yes' : 'N/A', exc: 'None', act: 'None', loc: '', remarks: '' };
+  }
+  /**
+   * The rows of a count: the scope, then assets counted outside it ("extra").
+   * row: {id, it, expected (stock now), line|null, extra, diff (found - expected), problem (a difference or an exception)}
+   */
+  function countRows(doc, countId, s) {
+    var c = own(doc && doc.counts, countId);
+    if (!c) return [];
+    s = s || stock(doc);
+    var seen = {}, rows = [];
+    var add = function (id, extra) {
+      var it = own(doc.items, id);
+      if (!it || seen[id]) return;
+      seen[id] = true;
+      var line = own(c.lines, id), expected = c.status === 'closed' && line && typeof line.expected === 'number' ? line.expected : s[id] ? s[id].current : null;
+      if (c.status === 'closed' && line && line.expected === null) expected = null;
+      var diff = line ? round(line.found - (expected || 0)) : null;
+      rows.push({ id: id, it: it, expected: expected, line: line, extra: extra, diff: diff,
+        problem: !!line && (diff !== 0 || (line.exc && line.exc !== 'None') || line.seen === 'No' || line.tagSt === 'Missing' || line.tagSt === 'Damaged' || line.cond === 'Damaged') });
+    };
+    (c.scope || []).forEach(function (id) { add(id, false); });
+    Object.keys(c.lines || {}).forEach(function (id) { add(id, true); });
+    return rows;
+  }
+  /**
+   * What closing a count does: the items with their new values, the quantity changes, and the assets not counted.
+   * @returns {{items: Object<string, item>, changes: [{id, from, to}], notFound: [id], counted: number}}
+   */
+  function closePlan(doc, countId, stamp) {
+    var c = own(doc && doc.counts, countId), s = stock(doc), out = { items: {}, changes: [], notFound: [], counted: 0, expected: {} };
+    if (!c) return out;
+    var after = Object.assign({}, doc.items);
+    Object.keys(c.lines || {}).forEach(function (id) {
+      var it = own(doc.items, id), l = c.lines[id];
+      if (!it) return;
+      out.counted++;
+      out.expected[id] = s[id] ? s[id].current : null;
+      var next = Object.assign({}, it, { found: l.found, ver: (it.ver || 0) + 1, changed: stamp, verified: { count: countId, date: c.cutoff, found: l.found } });
+      LINE_FIELDS.forEach(function (k) { next[k] = l[k]; });
+      if (l.loc) next.loc = l.loc;
+      if (l.remarks) next.remarks = l.remarks;
+      after[id] = next; out.items[id] = next;
+    });
+    (c.scope || []).forEach(function (id) {
+      var it = own(doc.items, id);
+      if (!it || own(c.lines, id) || it.off) return;
+      out.notFound.push(id);
+      out.items[id] = after[id] = Object.assign({}, it, { seen: 'No', exc: 'Not Found', act: 'Investigate', ver: (it.ver || 0) + 1, changed: stamp });
+    });
+    var s2 = stock(Object.assign({}, doc, { items: after }));
+    Object.keys(out.items).forEach(function (id) {
+      var from = s[id] ? s[id].current : null, to = s2[id] ? s2[id].current : null;
+      if (from !== to) out.changes.push({ id: id, from: from, to: to });
+    });
+    return out;
   }
 
   // ------------------------------------------------------------------ what the pages show
@@ -380,7 +509,7 @@
       damageTypes: cleanWords([].concat((file && file.words && file.words.damageTypes) || [], DEFAULT.damageTypes), 'damage types').words,
       damageActions: cleanWords([].concat((file && file.words && file.words.damageActions) || [], DEFAULT.damageActions), 'damage actions').words,
     };
-    var doc = { version: 1, groups: groups, lists: {}, sites: {}, words: words, items: {}, moves: {} };
+    var doc = { version: 1, groups: groups, lists: {}, sites: {}, words: words, items: {}, moves: {}, counts: {} };
     var listByName = {}, n = 0;
     ((file && file.lists) || []).slice(0, MAX_LISTS).forEach(function (l) {
       var c = cleanList(l, doc);
@@ -457,6 +586,8 @@
     tidy: tidy, same: same, qtyOf: qtyOf, isDay: isDay, cleanTag: cleanTag, tagOf: tagOf,
     stock: stock, nextTag: nextTag, findTag: findTag, tagFromCode: tagFromCode, nextDoc: nextDoc,
     cleanList: cleanList, cleanSite: cleanSite, cleanWords: cleanWords, cleanItem: cleanItem, cleanMoves: cleanMoves,
-    totals: totals, docLines: docLines, readRegister: readRegister, buildRegister: buildRegister, code128: code128,
+    totals: totals, docLines: docLines,
+    LINE_FIELDS: LINE_FIELDS, openCount: openCount, lastCutoff: lastCutoff, cleanCountHead: cleanCountHead, countScope: countScope,
+    cleanCountLine: cleanCountLine, okLine: okLine, countRows: countRows, closePlan: closePlan, readRegister: readRegister, buildRegister: buildRegister, code128: code128,
   };
 });

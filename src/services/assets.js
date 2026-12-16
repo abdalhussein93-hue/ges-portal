@@ -24,7 +24,7 @@ function numbering(list, letter) {
   return () => `${letter}${next++}`;
 }
 function emptyDoc() {
-  return { version: 1, groups: Assets.DEFAULT.groups.slice(), lists: {}, sites: {}, words: { damageTypes: Assets.DEFAULT.damageTypes.slice(), damageActions: Assets.DEFAULT.damageActions.slice() }, items: {}, moves: {} };
+  return { version: 1, groups: Assets.DEFAULT.groups.slice(), lists: {}, sites: {}, words: { damageTypes: Assets.DEFAULT.damageTypes.slice(), damageActions: Assets.DEFAULT.damageActions.slice() }, items: {}, moves: {}, counts: {} };
 }
 
 class NothingToSave extends Error {
@@ -77,6 +77,7 @@ class AssetsService {
       if (id && !before) throw new UserError('This item is not in the register any more.', 404);
       if (before && Number(input.ver) !== before.ver) throw new UserError('Someone else changed this item meanwhile. It is shown again: please check and save once more.', 409);
       if (before && before.off) throw new UserError('This item is retired. An Admin can bring it back first.', 409);
+      if (before && before.verified && item.found !== before.found) throw new UserError(`Qty Found comes from the count of ${before.verified.date}. A new count changes it (Count page).`);
       const listId = input.list !== undefined ? String(input.list) : before && before.list;
       const list = own(doc.lists, listId);
       if (!list || list.off) throw new UserError('Choose the list of the asset.');
@@ -152,7 +153,7 @@ class AssetsService {
       if (!m) throw new UserError('This movement is not in the register.', 404);
       if (m.off) return { ops: [], result: {} };
       const it = own(doc.items, m.item);
-      if (m.k === 'receive') {
+      if (m.k === 'receive' && !(it && it.verified && m.date <= it.verified.date)) {
         const s = Assets.stock(doc)[m.item];
         if (s && s.current !== null && s.current - m.qty < 0) throw new UserError(`${it ? it.tag : 'This item'}: ${s.current} in stock now, so this receiving of ${m.qty} cannot be cancelled. Cancel the transfers or damage that used it first.`, 409);
       }
@@ -225,6 +226,84 @@ class AssetsService {
       return { ops, result: {} };
     });
     await this.record(user, 'assets-setup', { what: 'groups and damage choices' });
+    return result;
+  }
+
+  // ------------------------------------------------------------------ physical verification
+  /** Sets one count (the `counts` part is made when the register has none yet). */
+  static putCount(doc, id, count) { return isObj(doc.counts) ? set(['counts', id], count) : set(['counts'], { [id]: count }); }
+
+  /** Admin: starts a count (only one is open at a time). */
+  async openCount(user, input) {
+    let head = null;
+    const result = await this.save(user, doc => {
+      if (Assets.openCount(doc)) throw new UserError('A count is open already: close or cancel it first.', 409);
+      const c = Assets.cleanCountHead(input, doc, this.today());
+      if (c.problem) throw new UserError(c.problem);
+      head = c.head;
+      const id = numbering(doc.counts, 'c')();
+      return { ops: [AssetsService.putCount(doc, id, Object.assign({}, c.head, { status: 'open', scope: c.scope, lines: {}, opened: this.stamp(user) }))], result: { id, scope: c.scope.length } };
+    });
+    await this.record(user, 'assets-count', { what: `opened the count of ${head.date} (${result.scope} assets)`, verifier: head.verifier });
+    return result;
+  }
+
+  /** One counted asset: {count, item, ...line} — or {count, item, clear: true} to take a line back while the count is open. */
+  async countLine(user, input) {
+    let tag = '', what = '';
+    const result = await this.save(user, doc => {
+      const c = own(doc.counts, String(input.count)), it = own(doc.items, String(input.item));
+      if (!c) throw new UserError('This count is not there.', 404);
+      if (c.status !== 'open') throw new UserError('This count is closed: nothing can be changed in it.', 409);
+      if (!it) throw new UserError('This asset is not in the register.', 404);
+      if (it.off) throw new UserError(`${it.tag} is retired.`);
+      tag = it.tag;
+      const path = ['counts', String(input.count), 'lines', String(input.item)];
+      if (input.clear) {
+        if (!own(c.lines, String(input.item))) return { ops: [], result: {} };
+        what = 'taken back';
+        return { ops: [{ o: 'd', p: path }], result: {} };
+      }
+      const { line, problem } = Assets.cleanCountLine(input);
+      if (problem) throw new UserError(`${it.tag}: ${problem}`);
+      what = `found ${line.found}${line.exc && line.exc !== 'None' ? ' · ' + line.exc : ''}`;
+      return { ops: [set(path, Object.assign(line, { by: this.stamp(user) }))], result: {} };
+    });
+    await this.record(user, 'assets-count-line', { tag, what });
+    return result;
+  }
+
+  /** Admin: closes a count. Every line is written on its asset; assets not counted get "Not Found". */
+  async closeCount(user, { count }) {
+    let summary = null;
+    const result = await this.save(user, doc => {
+      const id = String(count), c = own(doc.counts, id);
+      if (!c) throw new UserError('This count is not there.', 404);
+      if (c.status !== 'open') throw new UserError('This count is not open.', 409);
+      if (!Object.keys(c.lines || {}).length) throw new UserError('Nothing was counted yet. Count the assets, or cancel the count.');
+      const now = this.stamp(user), plan = Assets.closePlan(doc, id, now);
+      const lines = {};
+      Object.keys(c.lines).forEach(k => { lines[k] = Object.assign({}, c.lines[k], { expected: k in plan.expected ? plan.expected[k] : null }); });
+      summary = { counted: plan.counted, notFound: plan.notFound.length, changed: plan.changes.length };
+      const ops = Object.entries(plan.items).map(([k, v]) => set(['items', k], v));
+      ops.push(set(['counts', id], Object.assign({}, c, { status: 'closed', lines, notFound: plan.notFound, closed: Object.assign(now, summary) })));
+      return { ops, result: summary };
+    });
+    await this.record(user, 'assets-count', Object.assign({ what: `closed count ${count}` }, summary));
+    return result;
+  }
+
+  /** Admin: cancels an open count; nothing is written on the assets, the count is kept with the reason. */
+  async cancelCount(user, { count, why }) {
+    const reason = Assets.tidy(why, 300);
+    if (!reason) throw new UserError('Write why the count is cancelled.');
+    const result = await this.save(user, doc => {
+      const id = String(count), c = own(doc.counts, id);
+      if (!c) throw new UserError('This count is not there.', 404);
+      if (c.status !== 'open') throw new UserError('This count is not open.', 409);
+      return { ops: [set(['counts', id, 'status'], 'cancelled'), set(['counts', id, 'cancelled'], Object.assign(this.stamp(user), { why: reason }))], result: {} };
+    });
+    await this.record(user, 'assets-count', { what: `cancelled count ${count}`, why: reason });
     return result;
   }
 

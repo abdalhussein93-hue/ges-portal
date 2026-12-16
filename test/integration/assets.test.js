@@ -101,6 +101,46 @@ test('assets', async t => {
     assert.equal(doc().moves[r.ids[0]].off.why, 'wrong item', 'kept, crossed out');
   });
 
+  await t.test('physical verification: open, count, close, and the stock after it', async () => {
+    const A = require('../../src/domain/assets');
+    const [pot] = byTag('GES-TKT-001'), [pan] = byTag('GES-TKT-002');
+    const before = A.stock(doc());
+    await refused(403, 'count-open', keeper, { date: '2026-01-20', verifier: 'V' }, /role/);
+    await refused(400, 'count-open', admin, { date: '2999-01-01', verifier: 'V' }, /future/);
+    const opened = await ok('count-open', admin, { date: '2026-01-20', cutoff: '2026-01-20', verifier: 'Test Verifier', lists: ['L1'] });
+    assert.ok(opened.scope >= 2);
+    await refused(409, 'count-open', admin, { date: '2026-01-20', verifier: 'V' }, /open already/);
+    await refused(403, 'count-line', viewer, { count: opened.id, item: pot, found: '1' }, /role/);
+    await refused(400, 'count-line', keeper, { count: opened.id, item: pot, found: '-1' }, /quantity/);
+    await ok('count-line', keeper, { count: opened.id, item: pot, found: String(before[pot].current + 2), cond: 'Fair', remarks: 'two more on the shelf' });
+    await ok('count-line', keeper, { count: opened.id, item: pan, found: '0', seen: 'No', exc: 'Not Found' });
+    await ok('count-line', keeper, { count: opened.id, item: pan, clear: true });
+    assert.equal(doc().counts[opened.id].lines[pan], undefined, 'taken back');
+    await refused(403, 'count-close', keeper, { count: opened.id });
+    const closed = await ok('count-close', admin, { count: opened.id });
+    assert.equal(closed.counted, 1);
+    assert.ok(closed.notFound >= 1);
+    const after = A.stock(doc()), item = doc().items[pot];
+    assert.equal(after[pot].current, before[pot].current + 2, 'what was found');
+    assert.deepEqual(item.verified, { count: opened.id, date: '2026-01-20', found: before[pot].current + 2 });
+    assert.equal(item.cond, 'Fair');
+    assert.equal(doc().items[pan].exc, 'Not Found');
+    assert.equal(after[pan].current, before[pan].current, 'not found: the quantity stays');
+    assert.equal(doc().counts[opened.id].lines[pot].expected, before[pot].current);
+    await refused(409, 'count-line', keeper, { count: opened.id, item: pot, found: '1' }, /closed/);
+    await refused(400, 'moves', keeper, { k: 'transfer', date: '2026-01-19', doc: 'TR-50', party: 'Site One', lines: [{ item: pot, qty: '1' }] }, /counted/);
+    await ok('moves', keeper, { k: 'transfer', date: '2026-01-21', doc: 'TR-51', party: 'Site One', lines: [{ item: pot, qty: '1' }] });
+    assert.equal(A.stock(doc())[pot].current, before[pot].current + 1);
+    await refused(400, 'item', keeper, { id: pot, ver: item.ver, desc: item.desc, found: '99' }, /count/);
+    await refused(400, 'count-open', admin, { date: '2026-01-20', verifier: 'V' }, /later cut-off/);
+    const second = await ok('count-open', admin, { date: '2026-01-22', verifier: 'V' });
+    await refused(400, 'count-cancel', admin, { count: second.id, why: '' }, /why/);
+    await ok('count-cancel', admin, { count: second.id, why: 'started by mistake' });
+    assert.equal(doc().counts[second.id].status, 'cancelled');
+    const log = (await P.container.audit.recent(300)).map(a => a.action);
+    assert.ok(log.includes('assets-count') && log.includes('assets-count-line'));
+  });
+
   await t.test('retire (Admin), Setup, and the audit', async () => {
     const [shelf, it] = byTag('GES-TST-001');
     await refused(403, 'retire', keeper, { id: shelf, ver: it.ver, off: true, why: 'gone' });

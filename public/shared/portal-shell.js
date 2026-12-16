@@ -76,7 +76,7 @@
     'menucost-price': ['changed a material', 'data'], 'menucost-link': ['linked materials to Daily Costing', 'data'], 'menucost-dish': ['linked dishes to recipes', 'data'],
     'menucost-download': ['downloaded costs and prices', 'data'], 'menucost-share': ['changed how many people take a dish', 'data'], 'menucost-people': ['changed the number of C2 people', 'data'], 'menucost-import': ['brought in recipes from the old program', 'data'],
     'parcel-order': ['changed parcel orders', 'data'], 'parcel-link': ['linked company names for parcel orders', 'data'], 'parcel-halls': ['chose the food categories of dining halls', 'data'], 'parcel-recount': ['compared a meal with the camp of now', 'data'], 'parcel-download': ['downloaded parcel orders', 'data'],
-    'assets-item': ['added or changed an asset', 'data'], 'assets-retire': ['retired or brought back an asset', 'data'], 'assets-move': ['recorded a transfer, receiving or damage', 'data'], 'assets-cancel': ['cancelled an asset movement', 'data'], 'assets-setup': ['changed the asset Setup', 'data'], 'assets-import': ['brought in the asset register from Excel', 'data'],
+    'assets-item': ['added or changed an asset', 'data'], 'assets-retire': ['retired or brought back an asset', 'data'], 'assets-move': ['recorded a transfer, receiving or damage', 'data'], 'assets-cancel': ['cancelled an asset movement', 'data'], 'assets-setup': ['changed the asset Setup', 'data'], 'assets-import': ['brought in the asset register from Excel', 'data'], 'assets-count': ['opened, closed or cancelled an asset count', 'data'], 'assets-count-line': ['counted an asset', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 

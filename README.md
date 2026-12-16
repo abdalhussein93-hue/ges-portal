@@ -97,6 +97,15 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
   also on iPhone) and by USB scanners. Only IDs of the register are accepted, so a wrong read never opens a wrong asset.
 * **Import** (Admin, once): the Excel register is read in the browser, shown first (with every line that cannot be brought in and
   why), and saved only into an empty register. After that the online register is the master; **⤓ Excel** downloads it any time.
+* **Count** (physical verification): an Admin opens a count (date, register cut-off date, site, department, verifier; every
+  list, chosen lists or one physical location). One count is open at a time. Store Keepers count together from their phones:
+  scan a label (or type the ID) → the asset opens with what is expected → "✓ OK as registered" or the quantity found, condition,
+  tag, matches, exception and remarks. An asset that is not in the register is added as "Unrecorded Asset". The Admin sees the
+  differences, then closes the count: what was found is written on each asset; an asset that was not counted is marked
+  "Not Found / Investigate", its quantity is **not** changed. From then on **current = what was found + movements after the
+  cut-off date**; a movement dated on or before it is refused, and Qty Found of a counted asset is set only by a count.
+  A closed count cannot be changed; an open one can be cancelled with a reason. Files: the Physical Verification Checklist
+  (PDF, with signatures; an open count prints with Found empty, for counting on paper), the differences only, and Excel.
 * The browser cannot change this document directly (`src/services/assets.js`; rules shared with the page: `src/domain/assets.js`).
   The QR code is made with `public/apps/assets/vendor/qrcode.js` (qrcode-generator 1.4.4, MIT licence).
   Every change is kept with the old and new order, who made it and when. Daily Costing is not changed by it.

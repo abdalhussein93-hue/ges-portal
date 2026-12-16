@@ -27,6 +27,10 @@ function register(router, { apps, assets }) {
   step('site', ADMIN, SMALL, (user, body) => assets.saveSite(user, body));
   step('words', ADMIN, SMALL, (user, body) => assets.saveWords(user, body));
   step('import', ADMIN, IMPORT, (user, body) => assets.importRegister(user, body));
+  step('count-open', ADMIN, SMALL, (user, body) => assets.openCount(user, body));
+  step('count-line', EDIT, SMALL, (user, body) => assets.countLine(user, body));
+  step('count-close', ADMIN, SMALL, (user, body) => assets.closeCount(user, body));
+  step('count-cancel', ADMIN, SMALL, (user, body) => assets.cancelCount(user, body));
 }
 
 module.exports = { register };

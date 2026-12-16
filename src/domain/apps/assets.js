@@ -13,7 +13,7 @@
 const { defineApp, UserError } = require('./common');
 const Assets = require('../assets');
 
-const ROOT_KEYS = new Set(['version', 'groups', 'lists', 'sites', 'words', 'items', 'moves']);
+const ROOT_KEYS = new Set(['version', 'groups', 'lists', 'sites', 'words', 'items', 'moves', 'counts']);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function checkPermission() { return 'The asset register is changed with the buttons of the Assets page only. Please reload the page.'; }
@@ -24,7 +24,7 @@ function importDocument(file) {
     Object.values(file.items).every(i => isObj(i) && typeof i.list === 'string' && typeof i.desc === 'string') &&
     Object.values(file.moves).every(m => isObj(m) && Assets.KINDS[m.k] && typeof m.item === 'string' && typeof m.qty === 'number');
   if (!ok) throw new UserError('This is not a backup of Assets. To bring in the Excel register, open Assets → Import.');
-  const doc = { version: 1, groups: [], lists: {}, sites: {}, words: { damageTypes: [], damageActions: [] }, items: {}, moves: {} };
+  const doc = { version: 1, groups: [], lists: {}, sites: {}, words: { damageTypes: [], damageActions: [] }, items: {}, moves: {}, counts: {} };
   for (const k of ROOT_KEYS) if (k in file) doc[k] = file[k];
   return doc;
 }

@@ -166,6 +166,127 @@
     return build(pages, N.file + ' ' + first.doc, logo);
   }
 
+  // ------------------------------------------------------------------ physical verification checklist
+  var LAND_W = 841.89, LAND_H = 595.28;
+  function countHead(doc, c) {
+    var names = (c.lists || []).map(function (id) { return (doc.lists[id] || {}).name || ''; });
+    return [['Verification Date', dayText(c.date)], ['Register Cut-off', dayText(c.cutoff)], ['Site / Location', c.site + (c.loc ? ' · ' + c.loc : '')],
+      ['Department', c.dept || ''], ['Verifier', c.verifier], ['Review Status', { open: 'Open', closed: 'Closed', cancelled: 'Cancelled' }[c.status] || c.status],
+      ['Lists', names.length ? names.join(', ') : 'All lists']];
+  }
+  /**
+   * The checklist of a count as a PDF (A4 sideways). only: 'problems' for the differences and exceptions only.
+   * For an open count the assets not counted yet have empty Found columns: it can be printed to count on paper.
+   */
+  function countPdf(doc, countId, only, logo) {
+    var c = doc.counts && doc.counts[countId];
+    if (!c) throw new Error('This count is not there.');
+    var rows = A.countRows(doc, countId).filter(function (r) { return only !== 'problems' || r.problem || (c.status === 'closed' && !r.line); });
+    if (!rows.length) throw new Error(only === 'problems' ? 'There are no differences or exceptions in this count.' : 'This count has no assets.');
+    var M = 10 * MM, W = LAND_W - 2 * M, rowH = 17, pages = [];
+    var cols = [['#', 22, 'r'], ['Asset ID', 72], ['Description', 0], ['List', 66], ['Location', 62], ['Expected', 44, 'r'], ['Found', 38, 'r'], ['Diff', 34, 'r'],
+      ['Seen', 28], ['Condition', 50], ['Tag', 42], ['Exception', 72], ['Action', 64], ['Remarks', 84]];
+    var fixed = cols.reduce(function (t, x) { return t + x[1]; }, 0);
+    cols.forEach(function (x) { if (!x[1]) x[1] = W - fixed; });
+    var head = countHead(doc, c), title = 'FIXED ASSET PHYSICAL VERIFICATION CHECKLIST' + (only === 'problems' ? ' - DIFFERENCES & EXCEPTIONS' : '');
+    var first = 22, per = 26, chunks = [rows.slice(0, first)];
+    for (var i = first; i < rows.length; i += per) chunks.push(rows.slice(i, i + per));
+    var total = chunks.length, signs = ['Verifier', 'Reviewed By', 'Approved By'];
+    chunks.forEach(function (chunk, pi) {
+      var s = new Sheet(LAND_W, LAND_H), y = M;
+      if (pi === 0) {
+        if (logo) s.image(M, y, 30 * MM, 30 * MM * logo.h / logo.w);
+        s.right('GLOBAL EMIRATES SERVICES CO. LLC', LAND_W - M, y + 12, 11, NAVY, true);
+        s.right('GES Camp · Asset Register', LAND_W - M, y + 26, 9, MUTED);
+        y += logo ? Math.max(30 * MM * logo.h / logo.w, 34) + 6 : 40;
+        s.box(M, y, W, 22, NAVY); s.center(title, LAND_W / 2, y + 15, 11.5, WHITE, true); y += 28;
+        var cw = W / 4;
+        head.forEach(function (f, k) {
+          var x = M + (k % 4) * cw, yy = y + Math.floor(k / 4) * 20, wide = k === head.length - 1 ? cw * (4 - (k % 4)) : cw;
+          s.frame(x, yy, wide, 20); s.box(x + 0.3, yy + 0.3, 82, 19.4, PALE);
+          s.text(f[0], x + 5, yy + 13, 7.5, MUTED, true); s.fit(f[1], x + 88, yy + 13, 9, wide - 94, INK, true);
+        });
+        y += Math.ceil(head.length / 4) * 20 + 10;
+      } else {
+        s.text(title + ' · ' + dayText(c.date), M, y + 10, 9, NAVY, true); y += 18;
+      }
+      s.box(M, y, W, rowH, NAVY);
+      var x0 = M;
+      cols.forEach(function (col) { if (col[2] === 'r') s.right(col[0], x0 + col[1] - 4, y + 11.5, 7.5, WHITE, true); else s.text(col[0], x0 + 4, y + 11.5, 7.5, WHITE, true); x0 += col[1]; });
+      y += rowH;
+      var top = y - rowH;
+      chunk.forEach(function (r, k) {
+        var it = r.it, l = r.line, n = pi === 0 ? k + 1 : first + (pi - 1) * per + k + 1;
+        var notFound = c.status === 'closed' && !l;
+        var cells = [String(n), it.tag || '', it.desc || '', (doc.lists[it.list] || {}).name || '', (l && l.loc) || it.loc || it.regLoc || '', qty(r.expected),
+          l ? qty(l.found) : '', l ? (r.diff > 0 ? '+' : '') + qty(r.diff) : '', l ? l.seen : notFound ? 'No' : '', l ? l.cond : '', l ? l.tagSt : '',
+          l ? (l.exc === 'None' ? '' : l.exc) : notFound ? 'Not Found' : '', l ? (l.act === 'None' ? '' : l.act) : notFound ? 'Investigate' : '', l ? (l.remarks || '').replace(/\n/g, ' ') : ''];
+        if (r.problem || notFound) s.box(M, y, W, rowH, '1 0.97 0.88'); else if (k % 2) s.box(M, y, W, rowH, '0.97 0.98 0.99');
+        var xx = M;
+        cols.forEach(function (col, ci) {
+          var bold = ci === 1 || ci === 6 || (ci === 7 && r.diff);
+          if (col[2] === 'r') s.right(cells[ci], xx + col[1] - 4, y + 11.5, 8, ci === 7 && r.diff ? '0.72 0.11 0.11' : INK, bold);
+          else s.fit(cells[ci], xx + 4, y + 11.5, 8, col[1] - 8, INK, bold);
+          if (ci) s.line(xx, y, xx, y + rowH, '0.88 0.9 0.93', 0.4);
+          xx += col[1];
+        });
+        s.line(M, y + rowH, M + W, y + rowH, '0.85 0.88 0.91', 0.4);
+        y += rowH;
+      });
+      s.frame(M, top, W, y - top);
+      if (pi === total - 1) {
+        var counted = A.countRows(doc, countId).filter(function (r) { return r.line; }).length, scope = (c.scope || []).length;
+        s.text('Counted: ' + counted + ' of ' + scope + ' assets' + (c.status === 'closed' && c.notFound && c.notFound.length ? ' · Not found: ' + c.notFound.length : ''), M, y + 13, 8.5, MUTED, true);
+        var sy = y + 22;
+        if (sy + 70 > LAND_H - M) { pages.push(s); s = new Sheet(LAND_W, LAND_H); sy = M; }
+        var sw = (W - 16) / 3;
+        signs.forEach(function (t, k) {
+          var sx = M + k * (sw + 8);
+          s.box(sx, sy, sw, 16, PALE); s.text(t, sx + 5, sy + 11, 8.5, NAVY, true); s.frame(sx, sy, sw, 66);
+          ['Name', 'Signature', 'Date'].forEach(function (lab, j) { s.text(lab + ':', sx + 5, sy + 31 + j * 15, 8, MUTED); s.line(sx + 50, sy + 33 + j * 15, sx + sw - 8, sy + 33 + j * 15, '0.8 0.83 0.87', 0.5); });
+          if (k === 0) s.text(c.verifier, sx + 52, sy + 30, 8.5, INK, true);
+        });
+      }
+      s.text('Physical Verification ' + c.date + (total > 1 ? '  ·  page ' + (pi + 1) + ' of ' + total : ''), M, LAND_H - M + 16, 7.5, MUTED);
+      s.right('Printed from the GES Operations Portal', LAND_W - M, LAND_H - M + 16, 7.5, MUTED);
+      pages.push(s);
+    });
+    return build(pages, 'Physical Verification ' + c.date, logo);
+  }
+  /** The checklist as Excel, in the columns of the "Physical Verification" sheet of the register. */
+  function countExcel(ExcelJS, doc, countId) {
+    var c = doc.counts && doc.counts[countId];
+    if (!c) throw new Error('This count is not there.');
+    var book = new ExcelJS.Workbook(), sheet = book.addWorksheet('Physical Verification');
+    book.creator = 'GES Operations Portal';
+    sheet.getCell('A1').value = 'FIXED ASSET PHYSICAL VERIFICATION CHECKLIST';
+    sheet.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF17365D' } };
+    countHead(doc, c).forEach(function (f, k) {
+      var cell = sheet.getRow(2 + Math.floor(k / 4)).getCell(1 + (k % 4) * 3);
+      cell.value = f[0]; cell.font = { bold: true, color: { argb: 'FF5B6675' } };
+      sheet.getRow(2 + Math.floor(k / 4)).getCell(2 + (k % 4) * 3).value = f[1];
+    });
+    var titles = ['Sl. No.', 'Asset ID / Tag', 'Asset Description', 'List', 'Make / Model', 'Serial No.', 'Register Location', 'Physical Location', 'Department / Custodian',
+      'Qty per Register', 'Expected Qty', 'Qty Found', 'Difference', 'Physically Seen?', 'Condition', 'Tag Status', 'Serial No. Match?', 'Location Match?', 'Custodian Confirmed?',
+      'Exception Type', 'Action Required', 'Remarks / Evidence', 'Counted By', 'Counted At'];
+    var hr = sheet.getRow(5);
+    hr.values = titles;
+    hr.eachCell(function (cell) { cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = NAVY_FILL; cell.alignment = { vertical: 'middle', wrapText: true }; });
+    hr.height = 32;
+    [7, 15, 34, 18, 14, 14, 16, 16, 18, 10, 10, 10, 10, 10, 11, 11, 11, 11, 12, 18, 18, 30, 16, 17].forEach(function (w, i) { sheet.getColumn(i + 1).width = w; });
+    sheet.views = [{ state: 'frozen', ySplit: 5 }];
+    sheet.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: titles.length } };
+    A.countRows(doc, countId).forEach(function (r, k) {
+      var it = r.it, l = r.line, notFound = c.status === 'closed' && !l;
+      var row = sheet.addRow([k + 1, it.tag, it.desc, (doc.lists[it.list] || {}).name || '', it.make || '', it.serial || '', it.regLoc || '', (l && l.loc) || it.loc || '', it.custodian || '',
+        it.reg === null || it.reg === undefined ? '' : it.reg, r.expected === null ? '' : r.expected, l ? l.found : '', l ? r.diff : '', l ? l.seen : notFound ? 'No' : '',
+        l ? l.cond : '', l ? l.tagSt : '', l ? l.serialOk : '', l ? l.locOk : '', l ? l.custOk : '', l ? l.exc : notFound ? 'Not Found' : '', l ? l.act : notFound ? 'Investigate' : '',
+        l ? l.remarks : '', l && l.by ? l.by.by : '', l && l.by ? l.by.at.slice(0, 16).replace('T', ' ') : '']);
+      if (r.problem || notFound) row.eachCell(function (cell) { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF7E0' } }; });
+    });
+    return book;
+  }
+
   // ------------------------------------------------------------------ labels
   var LABEL_W = 70 * MM, LABEL_H = 37 * MM;
   /** The QR code's dark squares: {size, dark(row, col)}. */
@@ -289,5 +410,5 @@
     return book;
   }
 
-  return { note: note, labels: labels, excel: excel, readPng: readPng, qrOf: qrOf, NOTES: NOTES, LABEL_W: LABEL_W, LABEL_H: LABEL_H };
+  return { note: note, labels: labels, excel: excel, countPdf: countPdf, countExcel: countExcel, readPng: readPng, qrOf: qrOf, NOTES: NOTES, LABEL_W: LABEL_W, LABEL_H: LABEL_H };
 });

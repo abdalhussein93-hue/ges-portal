@@ -88,6 +88,14 @@ fieldset.part legend{font-weight:700;color:var(--navy);padding:0 6px}
 .adder .field{flex:1 1 260px}
 .kind-pills .on.transfer{background:#2563eb}.kind-pills .on.receive{background:var(--green)}.kind-pills .on.damage{background:var(--red)}
 
+/* physical verification */
+.progress{height:10px;background:var(--pale);border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.progress div{height:100%;background:linear-gradient(90deg,#22c55e,#15803d);border-radius:99px;transition:width .3s}
+.table tr.warnrow td{background:#fffbeb}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px}
+.form-grid .checks label{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding:5px 2px;font-weight:500;color:var(--text)}
+.form-grid .checks input{width:18px;height:18px;flex:none}
+
 /* scanner */
 .scan-box{max-width:560px;margin:0 auto}
 .camera{position:relative;background:#0b1220;border-radius:16px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;color:#cbd5e1}
