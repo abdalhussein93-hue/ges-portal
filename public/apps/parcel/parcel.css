@@ -15,14 +15,15 @@
 .box.bad{border-left-color:#ef4444;background:var(--red-bg)}.box.bad b{color:var(--red)}
 .box.good{border-left-color:#22c55e}
 
-/* the tables: the company stays in sight on a phone */
-.sheet{max-height:none;min-height:0}
+/* the tables: the company stays in sight on a phone, and the column titles stay on top while scrolling down
+   (the table scrolls in its own box, about one screen high, so the titles can stick to its top) */
+.sheet{max-height:calc(100vh - 170px);min-height:0}
 table.grid{border-collapse:separate;border-spacing:0;width:100%}
 .grid th,.grid td{border-bottom:1px solid #e6eaef;padding:6px 9px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.grid thead th{background:var(--pale);color:var(--navy);font-size:12.5px;vertical-align:bottom}
+.grid thead th{position:sticky;top:0;z-index:2;background:var(--pale);color:var(--navy);font-size:12.5px;vertical-align:bottom;box-shadow:inset 0 -1px 0 #e3d3c4}
 .grid thead th small{display:block;font-weight:500;color:var(--muted)}
 .grid th:first-child,.grid td:first-child{text-align:left;position:sticky;left:0;z-index:1;background:#fff;font-weight:600;white-space:normal;min-width:130px}
-.grid thead th:first-child{background:var(--pale)}
+.grid thead th:first-child{background:var(--pale);z-index:3}
 .grid .text{text-align:left;white-space:normal;min-width:170px;font-size:12.5px;color:var(--muted)}
 .grid tfoot td{background:var(--pale);font-weight:700;border-top:2px solid var(--blue)}
 .grid tfoot td:first-child{background:var(--pale)}
