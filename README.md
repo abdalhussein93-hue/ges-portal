@@ -58,6 +58,15 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
 * An Admin can enter, for each menu, how many of 100 people take a dish (without it: everyone).
 * Cost per person = all lines of the day added up, each for the part of the people who take it. A missing recipe or price is always shown, never counted as zero silently.
 * C2 people are part of the Seniors in the Budget of Daily Costing; an Admin enters how many they are.
+* **Recipe check** (`src/domain/recipe-check.js`) puts the recipes next to the real use. For each day the Chef confirmed
+  in Daily Costing and each of its groups (Senior → C2 + Senior menus, Junior → Junior, Worker → Labour):
+  dishes of the menu × recipe per person × share who take it × people, next to the group's consumption, added up per
+  Daily Costing item. People come from Camp Management (the counts Parcel Orders keeps each day: Super Senior → C2,
+  Senior, Junior, Worker → Labour) or from the Budget. A day whose menu or people are not known is left out.
+  Within ±10 % the recipes are right; outside, up to half or double, an Admin can make **recipe drafts**: the material's
+  quantity × the same factor in every recipe served those days (needs 14 compared days). Further off is only shown, to
+  be checked (a wrong link, unit or "for how many people"). Drafts wait for approval like any change; nothing in Daily
+  Costing, the Menu or Camp Management is changed.
 * **Excel / PDF** downloads the costs, summary, recipes, materials and dishes, or everything. The files are made in the
   browser (`menu-costing-report.js` = the tables, `/shared/table-files.js` = Excel and PDF), and every download is recorded.
 * **Import** reads a backup of the old Kitchen Costing Console. It adds what is missing and never changes what is

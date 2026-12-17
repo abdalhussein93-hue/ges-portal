@@ -30,6 +30,13 @@ function register(router, { apps, menuCost }) {
     ctx.json(200, menuCost.menuWeek({ menu: q.get('menu'), start: q.get('start') }));
   });
 
+  router.get('/api/menucost/check', async ctx => {
+    access(ctx, EDIT);
+    const q = ctx.url.searchParams;
+    ctx.json(200, menuCost.check({ from: q.get('from'), to: q.get('to'), source: q.get('source') }));
+  });
+
+  step('calibrate', ADMIN, SMALL * 16, (user, body) => menuCost.calibrate(user, body));
   step('recipe', EDIT, RECIPE, (user, body) => menuCost.saveRecipe(user, body));
   step('send', EDIT, SMALL, (user, body) => menuCost.send(user, body));
   step('recall', EDIT, SMALL, (user, body) => menuCost.recall(user, body));

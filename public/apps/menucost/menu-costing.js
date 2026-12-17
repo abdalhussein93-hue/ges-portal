@@ -94,14 +94,14 @@
   function drawTabs() {
     var n = list(recipes()).length ? todo() : { dishes: 0, recipes: 0, materials: 0 };
     var tab = function (id, label, count, quiet) { return '<button type="button" data-tab="' + id + '"' + (S.tab === id ? ' class="on" aria-current="page"' : '') + '>' + label + (count ? '<span class="n' + (quiet ? ' quiet' : '') + '">' + count + '</span>' : '') + '</button>'; };
-    $('tabs').innerHTML = tab('cost', 'Menu cost') + tab('dishes', 'Dishes', n.dishes, true) + tab('recipes', 'Recipes', n.recipes) + tab('materials', 'Materials & prices', n.materials, true) + (isAdmin() ? tab('import', 'Import') : '');
+    $('tabs').innerHTML = tab('cost', 'Menu cost') + tab('dishes', 'Dishes', n.dishes, true) + tab('recipes', 'Recipes', n.recipes) + tab('materials', 'Materials & prices', n.materials, true) + tab('check', 'Recipe check') + (isAdmin() ? tab('import', 'Import') : '');
   }
   function draw() {
     if (S.edit) return; // a recipe being changed keeps its place; it is drawn when editing ends
     C = Cost.calculator(D || {}, X);
     drawTabs();
     var sheet = document.querySelector('.sheet'), at = sheet ? [sheet.scrollTop, sheet.scrollLeft] : null;
-    ({ cost: drawCost, dishes: drawDishes, recipes: drawRecipes, materials: drawMaterials, import: drawImport })[S.tab]();
+    ({ cost: drawCost, dishes: drawDishes, recipes: drawRecipes, materials: drawMaterials, check: drawCheck, import: drawImport })[S.tab]();
     sheet = document.querySelector('.sheet');
     if (sheet && at) { sheet.scrollTop = at[0]; sheet.scrollLeft = at[1]; }
   }
@@ -298,9 +298,10 @@
     dishRows().forEach(function (d) { d.recipes.forEach(function (r) { used[r] = (used[r] || 0) + 1; }); });
     var open = all.filter(function (r) { return r.v.draft; }).sort(function (a, b) { return a.v.draft.at < b.v.draft.at ? -1 : 1; }), h = '';
     if (open.length) {
-      h += '<div class="card"><h2>Changes (' + open.length + ')</h2><p>A change is used in the costs only after an Admin approves it.</p><table class="list"><thead><tr><th>Recipe</th><th>State</th><th>By</th><th class="r">Now</th><th class="r">After</th><th></th></tr></thead><tbody>' + open.map(function (r) {
+      var fromCheck = open.filter(function (r) { return r.v.draft.status === 'submitted' && r.v.draft.check; }).length;
+      h += '<div class="card"><div class="bar"><h2>Changes (' + open.length + ')</h2><div class="push">' + (isAdmin() && fromCheck ? button('data-do="approve-checked"', '✓ Approve the ' + plural(fromCheck, 'recipe') + ' from the Recipe Check', 'main') : '') + '</div></div><p>A change is used in the costs only after an Admin approves it.</p><table class="list"><thead><tr><th>Recipe</th><th>State</th><th>By</th><th class="r">Now</th><th class="r">After</th><th></th></tr></thead><tbody>' + open.map(function (r) {
         var d = r.v.draft;
-        return '<tr><td><b>' + esc(d.name) + '</b>' + (r.v.lines ? '' : ' <span class="tag">New</span>') + '</td><td><span class="tag ' + d.status + '">' + STATUS[d.status] + '</span>' + (d.note ? '<br><small class="over">“' + esc(d.note) + '”</small>' : '') + '</td><td>' + esc(d.by) + '<br><small>' + esc(when(d.at)) + '</small></td><td class="r">' + (r.v.lines ? money(C.recipe(r.v, day).cost) : '—') + '</td><td class="r">' + money(C.recipe(d, day).cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', d.status === 'submitted' && isAdmin() ? 'Review' : 'Open', d.status === 'submitted' && isAdmin() ? 'sm main' : 'sm') + '</td></tr>';
+        return '<tr><td><b>' + esc(d.name) + '</b>' + (r.v.lines ? '' : ' <span class="tag">New</span>') + (d.check ? ' <span class="tag draft">Recipe Check</span>' : '') + '</td><td><span class="tag ' + d.status + '">' + STATUS[d.status] + '</span>' + (d.note ? '<br><small class="over">“' + esc(d.note) + '”</small>' : '') + '</td><td>' + esc(d.by) + '<br><small>' + esc(when(d.at)) + '</small></td><td class="r">' + (r.v.lines ? money(C.recipe(r.v, day).cost) : '—') + '</td><td class="r">' + money(C.recipe(d, day).cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', d.status === 'submitted' && isAdmin() ? 'Review' : 'Open', d.status === 'submitted' && isAdmin() ? 'sm main' : 'sm') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     }
     var rows = all.filter(function (r) { return r.v.lines; }).map(function (r) { return { id: r.id, name: r.v.name, v: r.v, c: C.recipe(r.v, day) }; }).sort(byName);
@@ -345,7 +346,7 @@
       return (d.status === 'submitted' ? Promise.resolve(r) : step('send', target(id))).then(function (x) { return x && step('decide', { id: id, ver: x.ver, approve: true }, d.name + ' is approved'); });
     });
   }
-  var WHAT = { sent: 'Sent for approval', recalled: 'Taken back', returned: 'Returned', approved: 'Approved', imported: 'Brought in from the old program', excel: 'Brought in from Excel and approved', off: 'Stopped', on: 'Used again' };
+  var WHAT = { sent: 'Sent for approval', recalled: 'Taken back', returned: 'Returned', approved: 'Approved', imported: 'Brought in from the old program', excel: 'Brought in from Excel and approved', off: 'Stopped', on: 'Used again', calibrated: 'Changed by the Recipe Check, waiting for approval' };
   var RECIPE = {
     edit: function (id) { startEdit(id); },
     approve: approve,
@@ -729,10 +730,137 @@
       var links = Array.from(document.querySelectorAll('[data-near]:checked')).map(function (x) { return { dish: x.dataset.near, recipes: [x.dataset.recipe] }; });
       if (links.length) step('dish', { links: links }, function (r) { return plural(r.count, 'dish', 'dishes') + ' linked'; }); else Portal.toast('Tick at least one dish');
     },
+    'check-run': function () { var K = S.check; if (K.from > K.to) { tell('Check the days', 'The first day is after the last day.'); return; } loadCheck(); },
+    'check-all': function () { S.check.list.forEach(function (x) { S.check.ticks[x.id] = true; }); draw(); },
+    'check-make': makeDrafts, 'approve-checked': approveChecked,
     import: runImport, 'import-cancel': function () { S.file = null; draw(); },
     'sheet-download': downloadRecipeSheet, 'sheet-cancel': function () { S.sheet = null; draw(); },
     'sheet-approve': function () { importRecipeSheet(true); }, 'sheet-wait': function () { importRecipeSheet(false); }
   };
+  // ------------------------------------------------------------------ Recipe Check (src/domain/recipe-check.js)
+  var SOURCE = { camp: 'Camp Management', budget: 'Budget of Daily Costing' };
+  var CHECK_STATE = { change: 'Change the recipes', check: 'Check first', ok: 'Right' };
+  /** The period shown first: the last 4 weeks up to yesterday. */
+  function checkState() {
+    if (!S.check) { var to = Menu.addDays(today(), -1); S.check = { from: Menu.addDays(to, -27), to: to, source: readLocal('menucost.source') || 'camp', data: null, busy: false, failed: '', show: 'change', ticks: {} }; }
+    return S.check;
+  }
+  function loadCheck() {
+    var K = checkState();
+    K.busy = true; K.failed = ''; draw();
+    var stamp = recipeStamp();
+    return Portal.api('GET', '/api/menucost/check?from=' + K.from + '&to=' + K.to + '&source=' + K.source).then(function (r) { K.data = r; K.ticks = {}; K.stamp = stamp; }, function (e) { K.data = null; K.failed = (e && e.message) || 'The check could not be made.'; })
+      .then(function () { K.busy = false; draw(); });
+  }
+  /** Changes when a recipe or a material link changes, so an older check is not taken for the latest. */
+  function recipeStamp() { return list(recipes()).map(function (r) { return r.id + ':' + r.v.ver; }).join() + '|' + list(materials()).map(function (m) { return m.id + ':' + (m.v.link ? m.v.link.item + m.v.link.size : ''); }).join(); }
+  /** +32 % : the kitchen used 32 % more than the recipes say. */
+  function factorText(x) { if (!x.should) return '—'; var p = Math.round((x.factor - 1) * 100); return x.factor === 0 ? 'nothing used' : (p > 0 ? '+' : p < 0 ? '−' : '±') + Math.abs(p) + '%'; }
+  function whyCheck(x, L) {
+    if (!x.used) return 'Nothing of it was used: it may be given under another item of Daily Costing.';
+    return x.factor > L.high ? 'More than double: check its link (how many ' + esc(x.materials[0].unit) + ' one ' + esc(x.pack || 'unit') + ' is), the unit in the recipes, and “for how many people”.' :
+      'Less than half: check its link, the unit in the recipes, and “for how many people”. It may also be given under another item.';
+  }
+  function itemQty(n, x) { return qty(Math.round(n * 100) / 100) + (x.pack ? ' <small>' + esc(x.pack) + '</small>' : ''); }
+  function drawCheck() {
+    var K = checkState(), R = K.data, h = '';
+    h += '<div class="card"><div class="fields check-form"><label class="short">From<input type="date" id="kFrom" value="' + K.from + '" max="' + today() + '"></label><label class="short">To<input type="date" id="kTo" value="' + K.to + '" max="' + today() + '"></label>' +
+      '<div class="src"><span>People per day from</span><div class="pills" role="group" aria-label="People per day from">' + Object.keys(SOURCE).map(function (k) { return '<button type="button" data-ksrc="' + k + '" aria-pressed="' + (K.source === k) + '"' + (K.source === k ? ' class="on"' : '') + '>' + SOURCE[k] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="push">' + button('data-do="check-run"', K.busy ? 'Checking…' : 'Check', 'main', K.busy ? ' disabled' : '') + '</div></div>' +
+      '<p class="hint">For every day the Chef confirmed in Daily Costing: the dishes of the menu × the recipe per person × the people, next to what was really used. The difference shows which recipes have too much or too little.</p></div>';
+    if (K.failed) h += '<div class="state returned"><b>Not checked</b><span>' + esc(K.failed) + '</span></div>';
+    if (!R) { page(h + (K.busy || K.failed ? '' : '<div class="empty-page"><b>Choose the days and press Check</b>Nothing is changed by a check.</div>')); if (!R && !K.busy && !K.failed && !K.asked) { K.asked = true; loadCheck(); } return; }
+    if (K.stamp !== recipeStamp()) h += '<div class="state submitted"><b>Recipes or links changed since this check.</b><span>Press Check to see the new figures before making drafts.</span><div class="push">' + button('data-do="check-run"', 'Check again', 'main') + '</div></div>';
+    var L = R.limits, by = { change: [], check: [], ok: [] };
+    R.items.forEach(function (x) { by[x.status].push(x); });
+    var sk = R.skipped, why = [];
+    if (sk.notConfirmed) why.push(plural(sk.notConfirmed, 'day is', 'days are') + ' not confirmed in Daily Costing yet');
+    if (sk.noUse) why.push(plural(sk.noUse, 'confirmed day has', 'confirmed days have') + ' nothing used');
+    if (sk.noMenu) why.push(sk.noMenu + ' times a group had no approved menu that week');
+    if (sk.noPeople) why.push(sk.noPeople + ' times the number of people was not known' + (R.source === 'camp' ? ' (Camp Management counts are kept each day since ' + (R.since ? Menu.dateText(R.since) : 'Parcel Orders started') + '; the Budget may go further back)' : ''));
+    var box = function (label, value, note, cls) { return '<div class="box ' + (cls || '') + '"><span>' + label + '</span><b>' + value + '</b><small>' + (note || '&nbsp;') + '</small></div>'; };
+    h += '<div class="boxes">' + box('Days compared', R.counted + ' <small>of ' + R.days + '</small>', R.ready ? 'enough to change recipes' : plural(R.need, 'more confirmed day is', 'more confirmed days are') + ' needed', R.ready ? 'good' : 'bad') +
+      box('Food use that can be compared', Math.round(R.coverage * 100) + '%', 'of its value; the rest is not linked to a recipe', R.coverage < 0.6 ? 'bad' : '') +
+      box('Items to change', by.change.length, 'outside ±' + Math.round(L.close * 100) + '%', by.change.length ? 'bad' : 'good') + box('Items to check first', by.check.length, 'less than half or more than double') + '</div>';
+    if (why.length) h += '<p class="hint">Left out: ' + esc(why.join('; ')) + '.</p>';
+    if (R.unknownCategories.length) h += '<div class="state submitted"><b>Not counted:</b><span>the food categories ' + esc(R.unknownCategories.join(', ')) + ' of Camp Management have no menu.</span></div>';
+    h += '<p class="hint">Groups of Daily Costing: ' + R.groups.map(function (g) { return '<b>' + esc(g.name) + '</b> → ' + (g.menus.length ? g.menus.map(function (m) { return Menu.menuOf(m).name; }).join(' + ') : 'no menu') + ' (' + plural(g.days, 'day') + ')'; }).join(' · ') + '</p>';
+    var shown = K.show === 'all' ? R.items : by[K.show], edits = isAdmin() && R.ready && K.show === 'change' && K.stamp === recipeStamp();
+    h += '<div class="card"><div class="bar"><div class="pills" role="group" aria-label="Show">' + ['change', 'check', 'ok', 'all'].map(function (k) {
+      return '<button type="button" data-kshow="' + k + '"' + (K.show === k ? ' class="on"' : '') + '>' + (k === 'all' ? 'All' : CHECK_STATE[k]) + ' (' + (k === 'all' ? R.items.length : by[k].length) + ')</button>';
+    }).join('') + '</div><div class="push">' + (edits && by.change.length ? button('data-do="check-all"', 'Tick all') + button('data-do="check-make"', 'Make recipe drafts', 'main') : '') + '</div></div>' +
+      (K.show === 'change' ? '<p>' + (R.ready ? 'The quantity of the material is changed in every recipe served in these days, by the same %. The drafts wait for approval on the Recipes page; nothing is used before an Admin approves it.' : 'Recipes can be changed when at least ' + L.min + ' confirmed days are compared.') + '</p>' : K.show === 'check' ? '<p>These are too far off to be a recipe quantity. Fix the cause first; they are never changed from here.</p>' : '') +
+      '<table class="list"><thead><tr>' + (edits ? '<th></th>' : '') + '<th>Item of Daily Costing</th><th class="r">Used</th><th class="r">Recipes say</th><th class="r">Difference</th><th class="r">AED</th><th>Recipes</th><th></th></tr></thead><tbody>' +
+      (shown.map(function (x, i) {
+        return '<tr' + (x.status === 'check' ? ' class="gap"' : '') + '>' + (edits ? '<td><input type="checkbox" data-ktick="' + esc(x.id) + '"' + (K.ticks[x.id] ? ' checked' : '') + ' aria-label="' + esc(x.desc) + '"></td>' : '') +
+          '<td><b>' + esc(x.desc) + '</b><br><small>' + esc(x.materials.map(function (m) { return m.name; }).join(', ')) + '</small>' + (x.status === 'check' ? '<br><small class="over">' + whyCheck(x, L) + '</small>' : '') + '</td>' +
+          '<td class="r">' + itemQty(x.used, x) + '</td><td class="r">' + itemQty(x.should, x) + '</td><td class="r"><b class="' + (x.factor > 1 ? 'over' : 'under') + '">' + factorText(x) + '</b></td><td class="r">' + (x.price ? signed(x.value) : '—') + '</td>' +
+          '<td>' + x.recipes.length + '</td><td class="r">' + button('data-kitem="' + i + '"', 'Details', 'sm') + '</td></tr>';
+      }).join('') || '<tr><td colspan="8">' + (K.show === 'change' ? 'No recipe needs a change in these days.' : 'None.') + '</td></tr>') + '</tbody></table></div>';
+    if (R.unlinked.length) {
+      h += '<div class="card"><div class="bar"><h2>In the recipes, but not linked to Daily Costing (' + R.unlinked.length + ')</h2><div class="push">' + (isAdmin() ? button('data-go="materials"', 'Link them') : '') + '</div></div><p>Their real use cannot be known until each one has its Daily Costing item.</p>' +
+        '<table class="list"><thead><tr><th>Material</th><th class="r">Recipes say</th><th class="r">Recipes</th></tr></thead><tbody>' + R.unlinked.map(function (m) { return '<tr><td><b>' + esc(m.name) + '</b></td><td class="r">' + qty(Math.round(m.should * 100) / 100) + ' ' + esc(m.unit) + '</td><td class="r">' + m.recipes + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+    if (R.notInRecipes.length) {
+      h += '<details class="card"><summary><b>Used in Daily Costing, but in no recipe of these menus (' + R.notInRecipes.length + ')</b></summary><p>Bread, drinks, fruit and other things given as they are, or materials not linked yet.</p>' +
+        '<table class="list"><thead><tr><th>Item</th><th class="r">Used</th><th class="r">AED</th></tr></thead><tbody>' + R.notInRecipes.map(function (x) { return '<tr><td>' + esc(x.desc) + '</td><td class="r">' + itemQty(x.used, x) + '</td><td class="r">' + money(x.value) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+    }
+    page(h);
+    K.list = shown;
+  }
+  /** One item: its groups, materials and the recipe lines that would change. */
+  function checkItem(x) {
+    var rs = recipes(), mats = {};
+    x.materials.forEach(function (m) { mats[m.id] = 1; });
+    var after = function (q) { return Number((q * x.factor).toPrecision(3)); };
+    ask({
+      title: x.desc, wide: true, ok: 'Close', cancel: null,
+      html: '<p>Used <b>' + itemQty(x.used, x) + '</b>, the recipes say <b>' + itemQty(x.should, x) + '</b>: ' + factorText(x) + '.' + (x.price ? ' ' + signed(x.value) + ' AED at today’s price.' : '') + '</p>' +
+        '<h3>By group</h3><table class="list"><thead><tr><th>Group</th><th class="r">Used</th><th class="r">Recipes say</th><th class="r">Difference</th></tr></thead><tbody>' + x.groups.map(function (g) {
+          return '<tr><td>' + esc(g.name) + '</td><td class="r">' + itemQty(g.used, x) + '</td><td class="r">' + itemQty(g.should, x) + '</td><td class="r">' + factorText({ should: g.should, factor: g.should ? g.used / g.should : 0 }) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<h3>Linked materials</h3><p>' + x.materials.map(function (m) { return esc(m.name) + ' <small>(1 ' + esc(x.pack || 'unit') + ' = ' + qty(m.size) + ' ' + esc(m.unit) + ')</small>'; }).join(', ') + '</p>' +
+        '<h3>Recipes served in these days (' + x.recipes.length + ')</h3><table class="list"><thead><tr><th>Recipe</th><th>Now</th>' + (x.status === 'change' ? '<th>After</th>' : '') + '</tr></thead><tbody>' + x.recipes.map(function (r) {
+          var v = rs[r.id], lines = v && v.lines ? v.lines.filter(function (l) { return mats[l.m]; }) : [];
+          return '<tr><td>' + esc(r.name) + (v && v.draft ? ' <span class="tag draft">has a draft</span>' : '') + '<br><small>for ' + (v ? plural(v.yield, 'person', 'people') : '?') + '</small></td><td>' + lines.map(function (l) { return qty(l.q) + ' ' + esc(l.u); }).join('<br>') + '</td>' +
+            (x.status === 'change' ? '<td>' + lines.map(function (l) { return '<b>' + qty(after(l.q)) + ' ' + esc(l.u) + '</b>'; }).join('<br>') + '</td>' : '') + '</tr>';
+        }).join('') + '</tbody></table>'
+    });
+  }
+  function makeDrafts() {
+    var K = S.check, R = K.data, ids = Object.keys(K.ticks).filter(function (k) { return K.ticks[k]; });
+    if (!ids.length) { Portal.toast('Tick at least one item'); return; }
+    var names = {}, busy = {};
+    R.items.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.recipes.forEach(function (r) { var v = recipes()[r.id]; if (v && v.draft) busy[r.name] = 1; else names[r.name] = 1; }); });
+    var n = Object.keys(names).length, b = Object.keys(busy);
+    ask({
+      title: 'Make recipe drafts?', ok: 'Make ' + plural(n, 'draft'), wide: true,
+      html: '<p>' + plural(ids.length, 'item') + ', ' + plural(n, 'recipe') + ' (' + Menu.dateText(R.from) + ' – ' + Menu.dateText(R.to) + ', people from ' + esc(SOURCE[R.source]) + '). Each one waits for approval on the Recipes page, where you see every change before approving it.</p>' +
+        (b.length ? '<p class="warn">Left as they are, because a draft is already open: ' + esc(b.join(', ')) + '.</p>' : '') + '<p><small>' + esc(Object.keys(names).sort().join(', ')) + '</small></p>'
+    }).then(function (yes) {
+      if (!yes) return;
+      step('calibrate', { from: R.from, to: R.to, source: R.source, items: ids }, function (r) { return plural(r.count, 'recipe draft is', 'recipe drafts are') + ' waiting for approval'; }).then(function (r) { if (r) loadCheck(); });
+    });
+  }
+  /** Admin: approves every draft that came from the Recipe Check, one after the other. */
+  function approveChecked() {
+    var ids = list(recipes()).filter(function (r) { return r.v.draft && r.v.draft.status === 'submitted' && r.v.draft.check; }).map(function (r) { return r.id; });
+    if (!ids.length) return;
+    ask({ title: 'Approve ' + plural(ids.length, 'recipe') + ' from the Recipe Check?', ok: '✓ Approve all', html: '<p>Every menu with these dishes uses the new quantities straight away. Each one is kept in the history of its recipe.</p>' }).then(function (yes) {
+      if (!yes) return;
+      var done = 0;
+      ids.reduce(function (p, id) {
+        return p.then(function (ok) { var r = recipes()[id]; if (!ok || !r || !r.draft || r.draft.status !== 'submitted') return ok; return step('decide', { id: id, ver: r.ver, approve: true }).then(function (x) { if (x) done++; return !!x; }); });
+      }, Promise.resolve(true)).then(function () { Portal.toast(plural(done, 'recipe') + ' approved'); draw(); });
+    });
+  }
+  $('page').addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (t.dataset.ktick) S.check.ticks[t.dataset.ktick] = t.checked;
+    else if (t.id === 'kFrom' && t.value) S.check.from = t.value;
+    else if (t.id === 'kTo' && t.value) S.check.to = t.value;
+  });
+
   function go(menu, start) { S.menu = menu; S.start = start; writeLocal('menucost.menu', menu); draw(); }
   $('page').addEventListener('click', function (ev) {
     var cell = ev.target.closest('td.dish'), b = cell ? cell.querySelector('button') : ev.target.closest('button'); // the whole box of a dish works
@@ -753,6 +881,9 @@
     else if (x.choose) chooseRecipe(x.choose);
     else if (x.link) linkOne(x.link);
     else if (x.material) editMaterial(x.material);
+    else if (x.ksrc) { S.check.source = x.ksrc; writeLocal('menucost.source', x.ksrc); loadCheck(); }
+    else if (x.kshow) { S.check.show = x.kshow; draw(); }
+    else if (x.kitem) checkItem(S.check.list[Number(x.kitem)]);
     else if ('drop' in x) { S.edit.lines = S.edit.lines.filter(function (l) { return l.id !== b.closest('[data-line]').dataset.line; }); S.edit.dirty = true; if (!S.edit.lines.length) S.edit.lines.push(newLine()); drawLines(); }
   });
 })();

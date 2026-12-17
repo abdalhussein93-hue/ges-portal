@@ -11,10 +11,11 @@ const crypto = require('crypto');
 const Menu = require('../domain/menu');
 const Cost = require('../domain/menu-cost');
 const Dining = require('../domain/dining');
+const Check = require('../domain/recipe-check');
 const { cleanOps } = require('../domain/operations');
 const { UserError } = require('../domain/apps/common');
 
-const KEY = 'menucost', MENU = 'menu', DAILY = 'costing';
+const KEY = 'menucost', MENU = 'menu', DAILY = 'costing', PARCEL = 'parcel';
 /** What can be downloaded (see menu-costing-report.js on the page). */
 const FILES = ['cost', 'summary', 'recipes', 'materials', 'dishes'], MAX_WEEKS = 6;
 const MAX_NOTE = 1000, MAX_LINKS = 1000, MAX_OWN = 100000, MAX_SIZE = 100000, MAX_UNITS = 6;
@@ -360,6 +361,63 @@ class MenuCostService {
     const { doc } = this.documents.get(KEY), r = recipe ? own(doc && doc.recipes, recipe) : null;
     await this.record(user, 'menucost-download', Object.assign({ format, what: what.join(', ') }, r ? { recipe: r.name } : {}, menus.length ? { menus: menus.map(m => Menu.menuOf(m).name).join(', '), weeks: weeks.join(', ') } : {}));
     return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ Recipe Check (domain/recipe-check.js)
+  /** The period and the source of people, checked. */
+  checkPeriod({ from, to, source }) {
+    if (!Menu.isDate(from) || !Menu.isDate(to) || from > to) throw new UserError('Choose the first and the last day.');
+    if (to > this.today()) throw new UserError('The last day cannot be after today.');
+    if (Menu.dayIndex(from, to) >= Check.MAX_DAYS) throw new UserError(`Choose at most ${Check.MAX_DAYS} days.`);
+    if (!Check.SOURCES.includes(source)) throw new UserError('Choose where the number of people comes from.');
+    return { from, to, source };
+  }
+  /** What the check reads from the other systems; `mc`: Menu Costing's document. */
+  checkData(mc, source) {
+    const read = key => (this.documents.has(key) && isObj(this.documents.get(key).doc) ? this.documents.get(key).doc : {});
+    const daily = read(DAILY), menu = read(MENU), parcel = read(PARCEL);
+    const people = source === 'camp' ? Check.campPeople(parcel) : Check.budgetPeople(mc, daily.budget);
+    return { mc, daily, menu, people, since: parcel.since || null };
+  }
+  /** Chef or Admin: the recipes next to the real use of a period. */
+  check(body) {
+    const p = this.checkPeriod(body), { doc } = this.documents.get(KEY), data = this.checkData(isObj(doc) ? doc : {}, p.source);
+    const result = Check.check(data, p);
+    return Object.assign(result, { source: p.source, since: data.since, unknownCategories: data.people.unknown ? [...data.people.unknown] : [],
+      limits: { min: Check.MIN_DAYS, close: Check.CLOSE, low: Check.LOW, high: Check.HIGH } });
+  }
+  /**
+   * Admin: turns the factors of the chosen items into recipe drafts waiting for approval. Everything is worked out
+   * again here on the newest data; the page only says which items.
+   */
+  async calibrate(user, body) {
+    const p = this.checkPeriod(body), ids = Array.isArray(body.items) ? [...new Set(body.items.filter(x => typeof x === 'string'))] : [];
+    if (!ids.length || ids.length > MAX_LINKS) throw new UserError('Choose at least one item.');
+    let names = [], busy = [];
+    const result = await this.save(user, doc => {
+      const r = Check.check(this.checkData(doc, p.source), p);
+      if (!r.ready) throw new UserError(`At least ${Check.MIN_DAYS} confirmed days are needed. This period has ${r.counted}.`);
+      for (const id of ids) {
+        const x = r.items.find(i => i.id === id);
+        if (!x || x.status !== 'change') throw new UserError(`${x ? x.desc : 'An item'} has no change to make any more. The page will show the latest figures.`, 409);
+      }
+      const plan = Check.proposeDrafts(doc, r, ids), stamp = this.stamp(user), ops = [];
+      busy = plan.busy;
+      if (!plan.drafts.length) throw new UserError(busy.length ? `These recipes already have a draft open, finish it first: ${busy.slice(0, 8).join(', ')}.` : 'There is nothing to change.');
+      const source = p.source === 'camp' ? 'Camp Management' : 'the Budget';
+      for (const d of plan.drafts) {
+        const r0 = doc.recipes[d.id], { recipe, problem } = Cost.cleanRecipe({ name: r0.name, yield: r0.yield, lines: d.lines }, doc.materials);
+        if (problem) throw new UserError(`${r0.name}: ${problem}`);
+        const note = `Recipe Check ${p.from} to ${p.to}, people from ${source}`;
+        ops.push(set(['recipes', d.id, 'ver'], r0.ver + 1),
+          set(['recipes', d.id, 'draft'], Object.assign({}, recipe, { status: 'submitted', check: { from: p.from, to: p.to, source: p.source } }, stamp)),
+          this.logOp(d.id, r0, Object.assign({ what: 'calibrated', note, changes: Cost.diffRecipe(r0, recipe, doc.materials) }, stamp)));
+      }
+      names = plan.drafts.map(d => d.name);
+      return { ops, result: { count: plan.drafts.length, busy } };
+    });
+    await this.record(user, 'menucost-calibrate', { from: p.from, to: p.to, source: p.source, items: ids.length, recipes: names.slice(0, 60).join(', ').slice(0, 2000) });
+    return result;
   }
 
   // ------------------------------------------------------------------ the old desktop program
