@@ -25,6 +25,13 @@
   function page(html) { $('page').innerHTML = html; }
   function opt(value, label, on) { return '<option value="' + esc(value) + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>'; }
   function isEmpty() { return !list(items()).length; }
+  // drawn icons: the phone's fonts draw some signs (⌁ ⌕) too small
+  var ICON_SCAN = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>';
+  var ICON_FIND = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>';
+  /** A phone (narrow screen) gets its own layout: a bar at the bottom, big buttons, cards instead of tables. */
+  var phoneQuery = window.matchMedia('(max-width: 700px)');
+  function phone() { return phoneQuery.matches; }
+  if (phoneQuery.addEventListener) phoneQuery.addEventListener('change', function () { if (!Page.dialog.open) draw(); });
 
   // ------------------------------------------------------------------ data and the server
   var engine = window.GESBridge.create('assets', {
@@ -63,12 +70,29 @@
     var check = ST.__totals ? ST.__totals.all.check : 0;
     $('tabs').innerHTML = tab('home', 'Home') + tab('register', 'Register', check) + tab('moves', 'Movements') + tab('labels', 'Labels') + tab('count', 'Count', countTodo()) + tab('scan', 'Scan') +
       (isAdmin() ? tab('setup', 'Setup') + tab('import', 'Import') : '');
+    // the phone's bar at the bottom: the four daily pages, the rest under More
+    var bar = function (id, icon, label, n) { return '<button type="button" data-tab="' + id + '"' + (S.tab === id ? ' class="on" aria-current="page"' : '') + '><i aria-hidden="true">' + icon + '</i>' + label + (n ? '<span class="n">' + n + '</span>' : '') + '</button>'; };
+    $('bnav').innerHTML = bar('home', '⌂', 'Home') + bar('scan', ICON_SCAN, 'Scan') + bar('count', '✓', 'Count', countTodo()) + bar('register', '☰', 'Register', check) +
+      '<button type="button" data-more="1"' + (['home', 'scan', 'count', 'register'].indexOf(S.tab) < 0 ? ' class="on"' : '') + '><i aria-hidden="true">⋯</i>More</button>';
   }
+  /** The phone's More: the pages that are not on the bar. */
+  function moreMenu() {
+    var chosen = null, row = function (go, label, sub) { return '<button type="button" class="sheet-row" data-mgo="' + go + '"><b>' + label + '</b><small>' + sub + '</small></button>'; };
+    var h = '<div class="sheet-list">' + row('moves', '⇄ Movements', 'Transfers, receiving, damage and their notes') + row('labels', '▦ Labels', 'Print QR labels') +
+      (isAdmin() ? row('setup', '⚙ Setup', 'Lists, sites and choices') + row('import', '⤒ Import', 'The Excel register') : '') + row('excel', '⤓ Download Excel', 'The whole register as an Excel file') + '</div>';
+    $('dlgBody').onclick = function (e) { var b = e.target.closest('[data-mgo]'); if (b) { chosen = b.dataset.mgo; Page.dialog.close(); } };
+    ask({ title: 'More', html: h, cancel: 'Close' }).then(function () {
+      $('dlgBody').onclick = null;
+      if (chosen === 'excel') $('download').click(); else if (chosen) show(chosen);
+    });
+  }
+  $('bnav').onclick = function (e) { var b = e.target.closest('[data-tab],[data-more]'); if (!b) return; if (b.dataset.more) moreMenu(); else show(b.dataset.tab); };
   function draw() {
     if (!me) return;
     ST = A.stock(D || {});
     ST.__totals = A.totals(D || {}, ST);
-    if (S.tab !== 'scan' && !Page.dialog.open) stopScanner();
+    document.body.classList.toggle('phone', phone());
+    if (S.tab !== 'scan' && !countingMode() && !Page.dialog.open) stopScanner();
     drawTabs();
     var box = document.querySelector('.table'), at = box ? box.scrollTop : 0;
     ({ home: drawHome, register: drawRegister, moves: drawMoves, labels: drawLabels, count: drawCount, scan: drawScan, setup: drawSetup, import: drawImport })[S.tab]();
@@ -90,9 +114,9 @@
       return;
     }
     var kpi = function (n, label, go, cls) { return '<button type="button" class="kpi ' + (cls || '') + '" data-go=\'' + JSON.stringify(go) + '\'><b>' + fmt(n) + '</b><span>' + label + '</span></button>'; };
-    var h = '<div class="kpis">' + kpi(t.items, 'Assets', { status: '' }) + kpi(t.qty, 'Current quantity', { status: '' }, 'good') + kpi(t.transferred, 'Transferred', { status: 'moved' }) +
+    var h = phone() ? homeTop(t, kpi) : '<div class="kpis">' + kpi(t.items, 'Assets', { status: '' }) + kpi(t.qty, 'Current quantity', { status: '' }, 'good') + kpi(t.transferred, 'Transferred', { status: 'moved' }) +
       kpi(t.damaged, 'Damaged', { status: 'damaged' }) + kpi(t.received, 'Received', { status: '' }) + kpi(t.check, '⚠ To check', { status: 'check' }, t.check ? 'warn' : 'good') + '</div>';
-    h += '<div class="quick">' + button('data-tab-go="scan"', '⌁ Scan a label', 'scan') +
+    if (!phone()) h += '<div class="quick">' + button('data-tab-go="scan"', '⌁ Scan a label', 'scan') +
       (canEdit() ? button('data-new="transfer"', '⇄ New transfer') + button('data-new="receive"', '⤓ Receiving') + button('data-new="damage"', '⚠ Report damage') + button('data-do="add"', '+ Add an asset') : '') +
       button('data-tab-go="labels"', '▦ Print labels') + '</div>';
     var groups = (D.groups || []).slice();
@@ -108,6 +132,27 @@
       }).join('') + '</div></section>';
     });
     page(h);
+  }
+
+  /** The top of the phone's home: one big Scan button, the daily jobs as tiles, the open count, three numbers. */
+  function homeTop(t, kpi) {
+    var tile = function (attr, icon, label) { return '<button type="button" class="tile" ' + attr + '><i aria-hidden="true">' + icon + '</i>' + label + '</button>'; };
+    var h = '<button type="button" class="hero" data-tab-go="scan"><i aria-hidden="true">' + ICON_SCAN + '</i>Scan a label<small>Opens the asset</small></button>';
+    h += '<div class="tiles">' + (canEdit() ? tile('data-new="transfer"', '⇄', 'Transfer') + tile('data-new="receive"', '⤓', 'Receive') + tile('data-new="damage"', '⚠', 'Damage') : tile('data-tab-go="labels"', '▦', 'Labels')) +
+      tile('data-go=\'{"status":""}\'', ICON_FIND, 'Find') + '</div>';
+    var open = A.openCount(D);
+    if (open) {
+      var c = open.v, scope = c.scope || [], done = scope.filter(function (id) { return (c.lines || {})[id]; }).length, pct = scope.length ? Math.round(done / scope.length * 100) : 0;
+      h += '<button type="button" class="count-strip" data-countgo="1"><span><b>' + (canEdit() ? 'Count open · tap to count' : 'Count open') + '</b><small>' + esc(c.lists.length ? c.lists.map(listName).join(', ') : 'All lists') + (c.loc ? ' · ' + esc(c.loc) : '') + '</small></span>' +
+        '<em>' + done + ' / ' + scope.length + '</em><span class="progress"><span style="width:' + pct + '%"></span></span></button>';
+    }
+    return h + '<div class="kpis three">' + kpi(t.items, 'Assets', { status: '' }) + kpi(t.qty, 'In stock', { status: '' }, 'good') + kpi(t.check, '⚠ To check', { status: 'check' }, t.check ? 'warn' : 'good') + '</div>';
+  }
+
+  /** One asset as a card (the phone's lists). Every text is escaped here; `right` and `pill` are HTML made by this page. */
+  function assetCard(id, attr, tag, desc, sub, right, pill, cls) {
+    return '<button type="button" class="acard ' + (cls || '') + '" ' + attr + '><span class="l"><b class="tg">' + esc(tag) + '</b><span class="d">' + esc(desc) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+      '<span class="r"><em>' + right + '</em>' + (pill || '') + '</span></button>';
   }
 
   // ------------------------------------------------------------------ the register
@@ -140,6 +185,13 @@
       '<span class="hint">' + plural(rows.length, 'asset') + '</span>' +
       '<span class="push" style="margin-left:auto;display:flex;gap:8px">' + (canEdit() ? button('data-do="add"', '+ Add an asset', 'main') : '') + '</span></div>';
     if (!rows.length) { page(h + '<div class="empty-page"><b>No assets</b>' + (isEmpty() ? 'The register is empty.' : 'Nothing matches the search.') + '</div>'); return; }
+    if (phone()) {
+      page(h + '<div class="cards">' + shown.map(function (x) {
+        var it = x.v;
+        return assetCard(x.id, 'data-item="' + x.id + '"', it.tag || '—', it.desc, [listName(it.list), it.loc || it.regLoc].filter(Boolean).join(' · '), fmt(ST[x.id].current), status(x.id), it.off ? 'off' : '');
+      }).join('') + (rows.length > shown.length ? '<div class="more">' + button('data-do="more"', 'Show more (' + (rows.length - shown.length) + ')') + '</div>' : '') + '</div>');
+      return;
+    }
     h += '<div class="table"><table><thead><tr><th>Asset ID</th><th>Description</th><th class="hide-m">List</th><th class="hide-m">Location</th><th class="r hide-m">In</th><th class="r hide-m">Moved</th><th class="r hide-m">Damaged</th><th class="r">Current</th><th>Status</th></tr></thead><tbody>' +
       shown.map(function (x) {
         var it = x.v, s = ST[x.id];
@@ -258,6 +310,7 @@
   function newMove(kind, itemId) {
     if (!S.move || S.move.k !== kind || !S.move.lines.length) S.move = { k: kind, date: today(), doc: A.nextDoc(D, kind), party: '', by: me.name || '', to: '', type: '', action: '', notes: '', lines: [], list: '' };
     if (itemId && !S.move.lines.some(function (l) { return l.item === itemId; })) S.move.lines.push({ item: itemId, qty: kind === 'receive' ? '' : '1' });
+    if (itemId) S.move.step = 1;
     show('moves');
   }
   function docsOf() {
@@ -281,7 +334,9 @@
     h += '<div class="card"><h2>Documents</h2><div class="filters"><div class="pills">' + [['', 'All'], ['transfer', 'Transfers'], ['receive', 'Receiving'], ['damage', 'Damage']].map(function (k) {
       return '<button type="button" data-dockind="' + k[0] + '"' + (S.docKind === k[0] ? ' class="on"' : '') + '>' + k[1] + '</button>';
     }).join('') + '</div><input type="search" class="search" data-f="docQ" placeholder="Search number, site, name…" value="' + esc(S.docQ) + '"></div>' +
-      (docs.length ? '<div class="table" style="max-height:520px"><table><thead><tr><th>Date</th><th>Kind</th><th>Number</th><th>Site / from / type</th><th class="r">Lines</th><th class="r">Qty</th><th></th></tr></thead><tbody>' +
+      (docs.length && phone() ? '<div class="cards">' + docs.slice(0, 200).map(function (d) {
+        return assetCard('', 'data-doc="' + esc(d.k + '|' + d.doc) + '"', d.doc || '(no number)', A.KINDS[d.k].name + (d.party ? ' · ' + d.party : ''), d.date + ' · ' + plural(d.lines, 'line') + (d.off ? ' · ' + d.off + ' cancelled' : ''), fmt(d.qty), '', '');
+      }).join('') + '</div>' : docs.length ? '<div class="table" style="max-height:520px"><table><thead><tr><th>Date</th><th>Kind</th><th>Number</th><th>Site / from / type</th><th class="r">Lines</th><th class="r">Qty</th><th></th></tr></thead><tbody>' +
         docs.slice(0, 400).map(function (d) {
           return '<tr data-doc="' + esc(d.k + '|' + d.doc) + '"><td>' + esc(d.date) + '</td><td>' + esc(A.KINDS[d.k].name) + '</td><td class="tagc">' + esc(d.doc || '(no number)') + '</td><td>' + esc(d.party || '') + '</td>' +
             '<td class="r">' + d.lines + (d.off ? ' <small>+' + d.off + ' cancelled</small>' : '') + '</td><td class="r">' + fmt(d.qty) + '</td><td class="r">' + (d.lines && d.doc ? button('data-note="' + esc(d.k + '|' + d.doc) + '"', 'Note PDF', 'sm') : '') + '</td></tr>';
@@ -289,6 +344,7 @@
     page(h);
   }
   function moveForm() {
+    if (phone()) return moveSteps();
     var m = S.move, K = A.KINDS[m.k], words = D.words || A.DEFAULT, s = ST;
     var sites = list(D.sites).filter(function (x) { return !x.v.off; }).sort(function (a, b) { return a.v.name < b.v.name ? -1 : 1; });
     var field = function (label, html, wide) { return '<label' + (wide ? ' class="wide"' : '') + '>' + label + html + '</label>'; };
@@ -321,6 +377,53 @@
     h += '<div class="bar" style="margin-top:12px"><span class="hint" id="moveProblem" style="color:var(--red)"></span><span class="push">' + (m.lines.length ? button('data-do="clearmove"', 'Clear') : '') +
       button('data-do="savemove"', 'Save', '') + button('data-do="savemove-print"', 'Save and print the note', 'main') + '</span></div></fieldset></div>';
     return h;
+  }
+  /** The phone's movement: 1 the assets, 2 the details, 3 check and save. */
+  function moveSteps() {
+    var m = S.move, K = A.KINDS[m.k], words = D.words || A.DEFAULT, st = m.step || 1;
+    var sites = list(D.sites).filter(function (x) { return !x.v.off; }).sort(function (a, b) { return a.v.name < b.v.name ? -1 : 1; });
+    var field = function (label, html) { return '<label>' + label + html + '</label>'; };
+    var text = function (key, max) { return '<input type="text" data-m="' + key + '" maxlength="' + (max || 80) + '" value="' + esc(m[key] || '') + '">'; };
+    var h = '<div class="card msteps"><div class="pills kind-pills">' + Object.keys(A.KINDS).map(function (k) {
+      return '<button type="button" data-kind="' + k + '"' + (m.k === k ? ' class="on ' + k + '"' : '') + '>' + A.KINDS[k].name + '</button>';
+    }).join('') + '</div><ol class="steps">' + ['Assets', 'Details', 'Check'].map(function (x, i) { return '<li class="' + (st === i + 1 ? 'on' : st > i + 1 ? 'done' : '') + '">' + x + '</li>'; }).join('') + '</ol>';
+    var total = m.lines.reduce(function (n, l) { return n + (A.qtyOf(l.qty) > 0 ? A.qtyOf(l.qty) : 0); }, 0);
+    if (st === 1) {
+      var names = list(items()).filter(function (x) { return !x.v.off && x.v.tag; });
+      $('itemNames').innerHTML = names.slice(0, 3000).map(function (x) { return '<option value="' + esc(x.v.tag + ' · ' + x.v.desc) + '">' + esc(fmt(ST[x.id].current) + ' in stock') + '</option>'; }).join('');
+      h += button('data-do="scanadd"', ICON_SCAN + ' Scan the labels to add', 'main hero-btn') +
+        '<div class="adder"><input type="text" id="pick" list="itemNames" autocomplete="off" placeholder="Or type an ID or a name" aria-label="Asset">' + button('data-do="addline"', '+ Add') + '</div>';
+      h += m.lines.length ? '<div class="cards">' + m.lines.map(function (l, i) {
+        var it = items()[l.item] || {}, have = ST[l.item] ? ST[l.item].current : null, q = A.qtyOf(l.qty), over = K.out && q > 0 && have !== null && q > have;
+        return '<div class="mline' + (over || (l.qty !== '' && !(q > 0)) ? ' bad' : '') + '"><span class="l"><b class="tg">' + esc(it.tag) + '</b><span class="d">' + esc(it.desc) + '</span><small>' + fmt(have) + ' in stock' + (over ? ' · too many' : '') + '</small></span>' +
+          '<span class="stepper sm"><button type="button" data-lstep="' + i + '|-1" aria-label="One less">−</button><input type="text" inputmode="decimal" data-line="' + i + '" value="' + esc(l.qty) + '" aria-label="Quantity"><button type="button" data-lstep="' + i + '|1" aria-label="One more">+</button></span>' +
+          '<button type="button" class="x" data-drop="' + i + '" aria-label="Remove">×</button></div>';
+      }).join('') + '</div>' : '<p class="hint">Scan the labels of the assets (each scan adds 1), or type them.</p>';
+      h += '<p class="hint" id="moveProblem" style="color:var(--red)"></p><div class="mfoot">' + (m.lines.length ? button('data-do="clearmove"', 'Clear') + button('data-mstep="2"', 'Next →', 'main') : '') + '</div>';
+    } else if (st === 2) {
+      h += '<div class="form-grid">' + field('Date', '<input type="date" data-m="date" max="' + today() + '" value="' + esc(m.date) + '">') + field(K.doc, text('doc', 40));
+      if (m.k === 'transfer') h += field('To Site', '<select data-m="party">' + opt('', 'Choose the site', !m.party) + sites.map(function (x) { return opt(x.v.name, x.v.name, x.v.name === m.party); }).join('') + '</select>');
+      if (m.k === 'receive') h += field(K.party, text('party'));
+      if (m.k === 'damage') h += field('Damage Type', '<select data-m="type">' + opt('', 'Choose', !m.type) + (words.damageTypes || []).map(function (w) { return opt(w, w, w === m.type); }).join('') + '</select>') +
+        field('Action', '<select data-m="action">' + opt('', 'Choose', !m.action) + (words.damageActions || []).map(function (w) { return opt(w, w, w === m.action); }).join('') + '</select>');
+      h += field(K.by, text('by')) + (K.to ? field(K.to, text('to')) : '') + field('Notes', text('notes', 200)) + '</div>' +
+        '<p class="hint" id="moveProblem" style="color:var(--red)"></p><div class="mfoot">' + button('data-mstep="1"', '← Back') + button('data-mstep="3"', 'Next →', 'main') + '</div>';
+    } else {
+      var fact = function (k, v) { return v ? '<div><small>' + esc(k) + '</small><span>' + esc(v) + '</span></div>' : ''; };
+      h += '<div class="facts">' + fact(K.doc, m.doc) + fact('Date', m.date) + fact(m.k === 'transfer' ? 'To Site' : m.k === 'receive' ? K.party : 'Damage Type', m.k === 'damage' ? m.type : m.party) +
+        (m.k === 'damage' ? fact('Action', m.action) : '') + fact(K.by, m.by) + (K.to ? fact(K.to, m.to) : '') + fact('Notes', m.notes) + '</div>' +
+        '<div class="cards">' + m.lines.map(function (l) { var it = items()[l.item] || {}; return assetCard(l.item, 'disabled', it.tag, it.desc, '', fmt(A.qtyOf(l.qty)), '', 'sm'); }).join('') + '</div>' +
+        '<p><b>' + plural(m.lines.length, 'line') + ', ' + fmt(total) + ' in all.</b></p><p class="hint" id="moveProblem" style="color:var(--red)"></p>' +
+        '<div class="mfoot">' + button('data-mstep="2"', '← Back') + button('data-do="savemove"', 'Save') + button('data-do="savemove-print"', 'Save and print', 'main') + '</div>';
+    }
+    return h + '</div>';
+  }
+  /** Moving between the steps: the details are checked before the last one. */
+  function goStep(n) {
+    var m = S.move;
+    if (n >= 2 && !m.lines.length) { $('moveProblem').textContent = 'Add at least one asset.'; return; }
+    if (n === 3) { var c = A.cleanMoves(moveBody(), D, today(), ST); if (c.problem) { $('moveProblem').textContent = c.problem; return; } }
+    m.step = n; draw(); window.scrollTo(0, 0);
   }
   function addLine(id) {
     var m = S.move, it = items()[id];
@@ -489,11 +592,12 @@
   }
 
   // ------------------------------------------------------------------ physical verification (Count)
-  var C = { view: '', filter: 'todo', q: '', list: '' };
+  var C = { view: '', filter: 'todo', q: '', list: '', mode: false, cur: '', qty: null, preset: null, msg: '', saved: null };
   function counts() { return (D && D.counts) || {}; }
   function countTodo() { var o = D && A.openCount(D); return o ? (o.v.scope || []).filter(function (id) { return !(o.v.lines || {})[id]; }).length : 0; }
   var COUNT_STATE = { open: ['Open', 'part'], closed: ['Closed', 'ok'], cancelled: ['Cancelled', 'off'] };
   function drawCount() {
+    if (countingMode()) { drawCountingMode(); return; }
     var open = A.openCount(D || {}), id = C.view === '__list' ? '' : C.view && counts()[C.view] ? C.view : open ? open.id : '';
     if (id) { drawOneCount(id); return; }
     var list_ = list(counts()).sort(function (a, b) { return a.v.date < b.v.date ? 1 : a.v.date > b.v.date ? -1 : Number(b.id.slice(1)) - Number(a.id.slice(1)); });
@@ -513,14 +617,14 @@
     var fact = function (k, v) { return '<div><small>' + k + '</small><span>' + esc(v) + '</span></div>'; };
     var h = '<div class="card"><div class="bar"><h2 style="margin:0">Physical verification · ' + esc(c.date) + '</h2><span class="st ' + st[1] + '">' + st[0] + '</span><span class="push">' +
       (C.view || !open ? button('data-do="count-list"', '← All counts') : '') + button('data-do="count-pdf"', 'Checklist PDF') + button('data-do="count-pdf-x"', 'Differences PDF') + button('data-do="count-xlsx"', 'Excel') + '</span></div>' +
-      '<div class="facts">' + fact('Register cut-off', c.cutoff) + fact('Site / Location', c.site + (c.loc ? ' · ' + c.loc : '')) + fact('Department', c.dept || '—') + fact('Verifier', c.verifier) +
+      (phone() ? '<details class="facts-box"><summary>Details of this count</summary>' : '') + '<div class="facts">' + fact('Register cut-off', c.cutoff) + fact('Site / Location', c.site + (c.loc ? ' · ' + c.loc : '')) + fact('Department', c.dept || '—') + fact('Verifier', c.verifier) +
       fact('Lists', c.lists.length ? c.lists.map(listName).join(', ') : 'All lists') + fact('Opened by', c.opened ? c.opened.by + ', ' + Page.when(c.opened.at) : '') +
-      (c.closed ? fact('Closed by', c.closed.by + ', ' + Page.when(c.closed.at)) : '') + (c.cancelled ? fact('Cancelled by', c.cancelled.by + ': ' + c.cancelled.why) : '') + '</div>' +
+      (c.closed ? fact('Closed by', c.closed.by + ', ' + Page.when(c.closed.at)) : '') + (c.cancelled ? fact('Cancelled by', c.cancelled.by + ': ' + c.cancelled.why) : '') + '</div>' + (phone() ? '</details>' : '') +
       '<div class="progress"><div style="width:' + pct + '%"></div></div><p class="hint"><b>' + done + ' of ' + inScope.length + '</b> assets counted (' + pct + '%)' +
       (diffs ? ' · <b style="color:var(--amber)">' + diffs + ' with a difference or exception</b>' : '') + (extra ? ' · ' + extra + ' counted outside the lists' : '') +
       (c.status === 'closed' && c.notFound && c.notFound.length ? ' · <b style="color:var(--red)">' + c.notFound.length + ' not found</b>' : '') + '</p>';
     if (open && canEdit()) {
-      h += '<div class="bar">' + button('data-do="count-scan"', '⌁ Scan to count', 'main') + '<form class="manual" id="countTyped" style="display:flex;gap:6px;flex:1 1 280px"><input type="text" id="countTag" class="search" style="width:100%" placeholder="Or type / scan the asset ID" autocomplete="off" autocapitalize="characters"><button class="btn">Count</button></form>' +
+      h += (phone() ? button('data-do="count-scan"', ICON_SCAN + ' Start counting', 'main hero-btn') : '') + '<div class="bar">' + (phone() ? '' : button('data-do="count-scan"', ICON_SCAN + ' Start counting', 'main')) + '<form class="manual hide-m" id="countTyped" style="display:flex;gap:6px;flex:1 1 280px"><input type="text" id="countTag" class="search" style="width:100%" placeholder="Or type / scan the asset ID" autocomplete="off" autocapitalize="characters"><button class="btn">Count</button></form>' +
         button('data-do="count-unrecorded"', '+ Asset not in the register') + (isAdmin() ? '<span class="push">' + button('data-do="count-close"', 'Close the count', 'ok') + button('data-do="count-cancel"', 'Cancel the count', 'bad') + '</span>' : '') + '</div>';
     }
     h += '</div>';
@@ -538,6 +642,16 @@
     h += '<div class="filters"><div class="pills">' + filters.map(function (f) { return '<button type="button" data-cfilter="' + f[0] + '"' + (C.filter === f[0] ? ' class="on"' : '') + '>' + f[1] + '</button>'; }).join('') + '</div>' +
       listSelect('data-c="list" aria-label="List"', C.list, 'Every list') + '<input type="search" class="search" data-c="q" placeholder="Search…" value="' + esc(C.q) + '"><span class="hint">' + plural(shown.length, 'asset') + '</span></div>';
     if (!shown.length) { page(h + '<div class="empty-page"><b>' + (C.filter === 'todo' ? 'Everything is counted' : 'Nothing here') + '</b></div>'); return; }
+    if (phone()) {
+      page(h + '<div class="cards">' + shown.slice(0, S.show).map(function (r) {
+        var l = r.line, notFound = c.status === 'closed' && !l;
+        var sub = l ? [l.seen === 'No' ? 'Not seen' : '', l.exc && l.exc !== 'None' ? l.exc : '', l.loc ? 'at ' + l.loc : '', l.by ? l.by.by : ''].filter(Boolean).join(' · ') : notFound ? 'Not Found' : (r.it.loc || r.it.regLoc || '');
+        var right = l ? fmt(l.found) + (r.diff ? ' <span class="diff">' + (r.diff > 0 ? '+' : '') + fmt(r.diff) + '</span>' : '') : fmt(r.expected);
+        var pill = l ? (r.problem ? '<span class="st warn">difference</span>' : '<span class="st ok">✓ counted</span>') : notFound ? '<span class="st bad">not found</span>' : '<span class="st">expected</span>';
+        return assetCard(r.id, 'data-citem="' + r.id + '"', r.it.tag, r.it.desc, sub, right, pill, r.problem || notFound ? 'warn' : '');
+      }).join('') + (shown.length > S.show ? '<div class="more">' + button('data-do="more"', 'Show more') + '</div>' : '') + '</div>');
+      return;
+    }
     h += '<div class="table"><table><thead><tr><th>Asset ID</th><th>Description</th><th class="hide-m">List</th><th class="hide-m">Location</th><th class="r">Expected</th><th class="r">Found</th><th class="r">Diff</th><th class="hide-m">Notes</th><th class="hide-m">Counted by</th></tr></thead><tbody>' +
       shown.slice(0, S.show).map(function (r) {
         var l = r.line, notFound = c.status === 'closed' && !l;
@@ -609,13 +723,172 @@
       step('count-line', Object.assign({ count: cid, item: itemId }, b), b.clear ? 'Taken back: ' + it.tag : 'Counted: ' + it.tag).then(function () { if (then) then(); });
     });
   }
-  /** Scans one label after another; each opens the count of that asset. */
-  function scanToCount() {
-    var chosen = null;
-    ask({ title: 'Scan to count', html: cameraHtml() + '<p class="hint">Point the camera at the label. After each asset, the camera comes back for the next.</p>', ok: 'Done', cancel: null,
-      onOpen: function () { startScanner(document.querySelector('#dlgBody .camera'), function (id) { chosen = id; stopScanner(); Page.dialog.close(); }); } })
-      .then(function () { stopScanner(); if (chosen) countItem(chosen, scanToCount); else draw(); });
+  // ------------------------------------------------------------------ counting mode: the camera stays on, one tap an asset
+  // C.mode: on; C.cur: the asset shown; C.qty: its quantity being entered; C.preset: what its line starts with; C.msg: the last note.
+  function countingMode() { return S.tab === 'count' && !!C.mode; }
+  var LINE_KEYS = ['seen', 'cond', 'tagSt', 'serialOk', 'locOk', 'custOk', 'exc', 'act', 'loc', 'remarks'];
+  var sound = null;
+  /** The phone only plays a sound after a tap, so the sound is made ready when counting starts. */
+  function readySound() { try { sound = sound || new (window.AudioContext || window.webkitAudioContext)(); if (sound.resume) sound.resume(); } catch (e) { sound = null; } }
+  function beep() {
+    if (!sound) return;
+    try { var o = sound.createOscillator(), g = sound.createGain(); o.frequency.value = 1500; g.gain.value = 0.07; o.connect(g); g.connect(sound.destination); o.start(); o.stop(sound.currentTime + 0.09); } catch (e) { /* no sound */ }
   }
+  function startCounting() { readySound(); C.mode = true; C.cur = ''; C.msg = ''; S.tab = 'count'; draw(); window.scrollTo(0, 0); }
+  function stopCounting() { C.mode = false; C.cur = ''; stopScanner(); draw(); window.scrollTo(0, 0); }
+  /** Drawn once; after that only the numbers and the card change, so the camera keeps running. */
+  function drawCountingMode() {
+    var cid = currentCountId(), c = counts()[cid];
+    if (!c || c.status !== 'open' || !canEdit()) { C.mode = false; stopScanner(); drawCount(); return; }
+    if (!$('cm') || $('cm').dataset.count !== cid) {
+      page('<div id="cm" data-count="' + cid + '"><div class="cm-top">' + button('data-cm="done"', '← Done') + '<div class="cm-prog"><b id="cmProg"></b><div class="progress"><div id="cmBar"></div></div></div></div>' +
+        cameraHtml() + '<form class="manual" id="cmTyped"><input type="text" id="cmTag" placeholder="Or type the asset ID" autocomplete="off" autocapitalize="characters" aria-label="Asset ID"><button class="btn">Open</button></form>' +
+        '<div id="cmCard"></div><div class="cm-more">' + button('data-cm="new"', '+ Asset not in the register') + '</div>' +
+        '<details class="cm-left"><summary id="cmLeftSum"></summary><div id="cmLeft"></div></details></div>');
+      startScanner(document.querySelector('#cm .camera'), function (id) {
+        if (Page.dialog.open) return;
+        if (C.saved && C.saved.id === id && Date.now() - C.saved.at < 8000) return; // the label just counted is still in front of the camera
+        beep(); openCard(id);
+      });
+    }
+    var rows = A.countRows(D, cid, ST), inScope = rows.filter(function (r) { return !r.extra; }), left = inScope.filter(function (r) { return !r.line; });
+    var done = inScope.length - left.length, pct = inScope.length ? Math.round(done / inScope.length * 100) : 0;
+    $('cmProg').textContent = done + ' of ' + inScope.length + ' counted';
+    $('cmBar').style.width = pct + '%';
+    $('cmCard').innerHTML = cardHtml(c);
+    var by = {};
+    left.forEach(function (r) { var l = r.it.loc || r.it.regLoc || 'No location'; (by[l] = by[l] || []).push(r); });
+    $('cmLeftSum').textContent = left.length ? 'Still to count: ' + left.length + ' · by location' : 'Everything in this count is counted ✓';
+    $('cmLeft').innerHTML = Object.keys(by).sort().map(function (l) {
+      return '<h4>' + esc(l) + ' <small>' + by[l].length + '</small></h4>' + by[l].map(function (r) { return assetCard(r.id, 'data-cmitem="' + r.id + '"', r.it.tag, r.it.desc, '', fmt(r.expected), '', 'sm'); }).join('');
+    }).join('');
+  }
+  function expectedOf(id) { var e = ST[id] ? ST[id].current : null; return e === null || e < 0 ? 0 : e; }
+  /** The card of the asset just scanned: what is expected, − / +, one big button. */
+  function cardHtml(c) {
+    var id = C.cur, it = items()[id];
+    if (!it) return '<div class="cm-msg' + (C.msg && C.msg.charAt(0) === '✓' ? ' ok' : '') + '">' + (C.msg || 'Point the camera at a label. Each asset opens here.') + '</div>';
+    var l = (c.lines || {})[id], e = expectedOf(id);
+    if (C.qty === null) C.qty = String(l ? l.found : e);
+    return '<div class="cm-card"><div class="cm-h"><b class="tg">' + esc(it.tag) + '</b>' + ((c.scope || []).indexOf(id) < 0 ? '<span class="st warn">not in this count\'s lists</span>' : '') +
+      '<button type="button" class="x" data-cm="close" aria-label="Close">×</button></div><div class="cm-d">' + esc(it.desc) + '</div>' +
+      '<div class="cm-s">' + esc([listName(it.list), it.loc || it.regLoc].filter(Boolean).join(' · ')) + ' · expected <b>' + fmt(e) + '</b></div>' +
+      (l ? '<div class="cm-done">✓ Counted ' + fmt(l.found) + (l.exc && l.exc !== 'None' ? ' · ' + esc(l.exc) : '') + ' · ' + esc(l.by ? l.by.by : '') + '</div>' : '') +
+      '<div class="stepper"><button type="button" data-cm="minus" aria-label="One less">−</button><input type="text" inputmode="decimal" id="cmQty" value="' + esc(C.qty) + '" aria-label="Quantity found"><button type="button" data-cm="plus" aria-label="One more">+</button></div>' +
+      '<button type="button" class="btn ok big" id="cmOk" data-cm="ok">' + okLabel(e) + '</button>' +
+      '<div class="cm-row">' + button('data-cm="problem"', '⚠ Problem…', 'bad') + (l ? button('data-cm="takeback"', 'Take back') : '') + button('data-cm="all"', 'All fields') + '</div></div>';
+  }
+  function okLabel(e) {
+    var q = A.qtyOf(C.qty);
+    if (q === null || !(q >= 0)) return 'Enter the quantity found';
+    return q === e ? '✓ OK · ' + fmt(q) + ' found' : '✓ Save · ' + fmt(q) + ' found (' + (q > e ? '+' : '') + fmt(q - e) + ')';
+  }
+  function openCard(id, preset) {
+    var it = items()[id];
+    if (!it) return;
+    if (it.off) { C.cur = ''; C.msg = esc(it.tag) + ' is retired.'; drawCountingMode(); return; }
+    C.cur = id; C.qty = null; C.msg = ''; C.preset = preset || null;
+    drawCountingMode();
+    var card = document.querySelector('.cm-card');
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  /** The line to save: the asset's line so far (or "as registered"), with `change` on top. */
+  function lineOf(id, change) {
+    var c = counts()[currentCountId()], l = (c.lines || {})[id], base = l || Object.assign(A.okLine(items()[id], expectedOf(id)), C.preset || {}), line = {};
+    LINE_KEYS.forEach(function (k) { line[k] = base[k] === undefined ? '' : base[k]; });
+    line.found = l ? l.found : expectedOf(id);
+    return Object.assign(line, change || {});
+  }
+  function saveCard(change, note) {
+    var id = C.cur, it = items()[id], cid = currentCountId();
+    var x = A.cleanCountLine(lineOf(id, change));
+    if (x.problem) { tell('Not saved', x.problem); return; }
+    step('count-line', Object.assign({ count: cid, item: id }, lineOf(id, change)), note || 'Counted: ' + it.tag).then(function (r) {
+      if (!r) return;
+      var saved = counts()[cid].lines[id];
+      C.saved = { id: id, at: Date.now() }; C.cur = ''; C.qty = null; C.preset = null;
+      C.msg = '✓ <b>' + esc(it.tag) + '</b> saved' + (saved ? ': ' + fmt(saved.found) + ' found' + (saved.exc && saved.exc !== 'None' ? ' · ' + esc(saved.exc) : '') : '') + '. Scan the next label.';
+      draw();
+    });
+  }
+  /** The big button: the quantity in the box; a difference is marked as such, and taken off again when it is gone. */
+  function okCard() {
+    var id = C.cur, q = A.qtyOf(C.qty), e = expectedOf(id), before = lineOf(id);
+    if (q === null || !(q >= 0)) { var box = $('cmQty'); if (box) box.focus(); return; }
+    var change = { found: q };
+    if (q > 0 && before.seen === 'No') change.seen = 'Yes';
+    if (q === 0 && before.seen !== 'No' && e > 0) { change.seen = 'No'; change.exc = 'Not Found'; change.act = 'Investigate'; }
+    else if (q !== e && (before.exc === 'None' || !before.exc)) { change.exc = 'Quantity Difference'; change.act = 'Update Register'; }
+    else if (q === e && (before.exc === 'Quantity Difference' || before.exc === 'Not Found')) { change.exc = 'None'; change.act = 'None'; }
+    saveCard(change);
+  }
+  /** Problems: one tap for the usual ones; "Other" opens every field. */
+  function problemSheet() {
+    var id = C.cur, it = items()[id], chosen = null;
+    var row = function (k, label, sub) { return '<button type="button" class="sheet-row" data-p="' + k + '"><b>' + label + '</b><small>' + sub + '</small></button>'; };
+    var h = '<div class="sheet-list">' + row('nf', 'Not found here', 'Not seen: found 0, to investigate') + row('dmg', 'Damaged', 'It is here, but damaged') + row('qty', 'Different quantity', 'Set the number found') +
+      row('loc', 'Found in another place', 'Write where it is') + row('tag', 'Label missing or broken', 'It needs a new label') + row('all', 'Something else', 'Every field of the checklist') + '</div>';
+    $('dlgBody').onclick = function (e) { var b = e.target.closest('[data-p]'); if (b) { chosen = b.dataset.p; Page.dialog.close(); } };
+    ask({ title: 'Problem · ' + it.tag, html: h, cancel: 'Back' }).then(function () {
+      $('dlgBody').onclick = null;
+      if (!chosen) return;
+      if (chosen === 'qty') { var box = $('cmQty'); if (box) { box.focus(); box.select(); } Portal.toast('Set the number found, then Save', 3500); return; }
+      if (chosen === 'all') { countItem(id, function () { if ((counts()[currentCountId()].lines || {})[id]) { C.saved = { id: id, at: Date.now() }; C.cur = ''; C.msg = '✓ <b>' + esc(it.tag) + '</b> saved.'; } draw(); }, C.preset); return; }
+      quickProblem(chosen, it);
+    });
+  }
+  function quickProblem(k, it) {
+    var q = A.qtyOf(C.qty), qty = q >= 0 ? q : expectedOf(C.cur);
+    var titles = { nf: 'Not found: ' + it.tag, dmg: 'Damaged: ' + it.tag, loc: 'Found in another place: ' + it.tag, tag: 'Label problem: ' + it.tag };
+    var h = (k === 'loc' ? '<label class="field">Where is it?<input type="text" id="pLoc" maxlength="200" placeholder="Room, store, caravan…"></label>' : '') +
+      (k === 'tag' ? '<label class="field">The label is<select id="pTag"><option>Missing</option><option>Damaged</option></select></label>' : '') +
+      (k === 'dmg' || k === 'loc' ? '<label class="field">Quantity found<input type="text" inputmode="decimal" id="pQty" value="' + esc(qty) + '"></label>' : '') +
+      '<label class="field">Remarks (optional)<textarea id="pRem" maxlength="1000" placeholder="What you saw"></textarea></label>';
+    ask({ title: titles[k], html: h, ok: 'Save', value: function () {
+      var rem = $('pRem').value.trim(), n = $('pQty') ? A.qtyOf($('pQty').value) : qty;
+      if ($('pQty') && !(n >= 0)) return '!Write the quantity found.';
+      if (k === 'nf') return { found: 0, seen: 'No', exc: 'Not Found', act: 'Investigate', remarks: rem };
+      if (k === 'dmg') return { found: n, seen: 'Yes', cond: 'Damaged', exc: 'Damaged', act: 'Repair', remarks: rem };
+      if (k === 'loc') { var where = $('pLoc').value.trim(); return where ? { found: n, seen: 'Yes', loc: where, locOk: 'No', exc: 'Location Mismatch', act: 'Transfer Record', remarks: rem } : '!Write where it is.'; }
+      return { tagSt: $('pTag').value, exc: 'Tag Issue', act: 'Retag', found: qty, seen: 'Yes', remarks: rem };
+    } }).then(function (change) { if (change) saveCard(change, 'Saved: ' + it.tag + ' · ' + titles[k].split(':')[0]); });
+  }
+  $('page').addEventListener('click', function (e) {
+    if (!countingMode()) return;
+    var b = e.target.closest('[data-cm],[data-cmitem]');
+    if (!b) return;
+    e.stopImmediatePropagation();
+    if (b.dataset.cmitem) { openCard(b.dataset.cmitem); return; }
+    var a = b.dataset.cm, box = $('cmQty');
+    if (a === 'done') return stopCounting();
+    if (a === 'close') { C.cur = ''; C.msg = ''; return drawCountingMode(); }
+    if (a === 'minus' || a === 'plus') {
+      var n = A.qtyOf(C.qty); n = n >= 0 ? n : 0;
+      C.qty = String(Math.max(0, n + (a === 'plus' ? 1 : -1)));
+      if (box) box.value = C.qty;
+      $('cmOk').textContent = okLabel(expectedOf(C.cur));
+      return;
+    }
+    if (a === 'ok') return okCard();
+    if (a === 'problem') return problemSheet();
+    if (a === 'all') { var id = C.cur; return countItem(id, function () { if ((counts()[currentCountId()].lines || {})[id]) { C.saved = { id: id, at: Date.now() }; C.cur = ''; } draw(); }, C.preset); }
+    if (a === 'takeback') return step('count-line', { count: currentCountId(), item: C.cur, clear: true }, 'Taken back: ' + items()[C.cur].tag).then(function (r) { if (r) { C.qty = null; draw(); } });
+    if (a === 'new') return editItem('', S.list, { preset: { exc: 'Unrecorded Asset', act: 'Capitalize / Add to Register', seen: 'Yes' }, after: function (id) { openCard(id, { exc: 'Unrecorded Asset', act: 'Capitalize / Add to Register' }); } });
+  }, true);
+  $('page').addEventListener('input', function (e) {
+    if (e.target.id !== 'cmQty') return;
+    C.qty = e.target.value;
+    $('cmOk').textContent = okLabel(expectedOf(C.cur));
+  });
+  $('page').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'cmQty') { e.preventDefault(); e.target.blur(); okCard(); } });
+  $('page').addEventListener('submit', function (e) {
+    if (e.target.id !== 'cmTyped') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var v = $('cmTag').value, hit = A.findTag(D, A.tagFromCode(v));
+    if (!hit) { Portal.toast('No asset ' + A.tagFromCode(v) + ' in the register', 4000); $('cmTag').select(); return; }
+    $('cmTag').value = ''; $('cmTag').blur();
+    openCard(hit.id);
+  }, true);
   function closeCount() {
     var cid = currentCountId(), c = counts()[cid], plan = A.closePlan(D, cid, {});
     if (!plan.counted) { tell('Nothing counted yet', 'Count the assets first, or cancel the count.'); return; }
@@ -654,7 +927,7 @@
     var d = b.dataset.do;
     if (d === 'count-new') return newCount();
     if (d === 'count-list') { C.view = '__list'; return draw(); }
-    if (d === 'count-scan') return scanToCount();
+    if (d === 'count-scan') return startCounting();
     if (d === 'count-close') return closeCount();
     if (d === 'count-cancel') return cancelCount();
     if (d === 'count-pdf') return countFile('pdf');
@@ -772,6 +1045,7 @@
   // ------------------------------------------------------------------ what is clicked and typed
   $('page').addEventListener('click', function (e) {
     var t = e.target, b;
+    if ((b = t.closest('[data-countgo]'))) { C.view = ''; if (canEdit()) return startCounting(); return show('count'); }
     if ((b = t.closest('[data-tab-go]'))) return show(b.dataset.tabGo);
     if ((b = t.closest('[data-go]'))) return show('register', Object.assign({ list: '', q: '' }, JSON.parse(b.dataset.go)));
     if ((b = t.closest('[data-list]'))) return show('register', { list: b.dataset.list, status: '', q: '' });
@@ -780,6 +1054,12 @@
     if ((b = t.closest('[data-dockind]'))) { S.docKind = b.dataset.dockind; return draw(); }
     if ((b = t.closest('[data-note]'))) { var p = b.dataset.note.split('|'); return printNote(p[0], p.slice(1).join('|')); }
     if ((b = t.closest('[data-drop]'))) { S.move.lines.splice(Number(b.dataset.drop), 1); return draw(); }
+    if ((b = t.closest('[data-mstep]'))) return goStep(Number(b.dataset.mstep));
+    if ((b = t.closest('[data-lstep]'))) {
+      var ls = b.dataset.lstep.split('|'), ln = S.move.lines[Number(ls[0])], lq = A.qtyOf(ln.qty);
+      ln.qty = String(Math.max(1, (lq > 0 ? lq : 0) + Number(ls[1])));
+      return draw();
+    }
     if ((b = t.closest('[data-pick-box]'))) { var id = b.dataset.pickBox; if (b.checked) S.labels.picked[id] = 1; else delete S.labels.picked[id]; return draw(); }
     if (t.closest('input,select,textarea,label')) return;
     if ((b = t.closest('[data-editlist]'))) return editList(b.dataset.editlist);

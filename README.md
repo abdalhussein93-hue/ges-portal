@@ -106,6 +106,11 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
   cut-off date**; a movement dated on or before it is refused, and Qty Found of a counted asset is set only by a count.
   A closed count cannot be changed; an open one can be cancelled with a reason. Files: the Physical Verification Checklist
   (PDF, with signatures; an open count prints with Found empty, for counting on paper), the differences only, and Excel.
+* **On a phone** the page has its own layout: a bar at the bottom (Home, Scan, Count, Register, More), big buttons, cards
+  instead of tables, and text that does not make the phone zoom. **Counting mode** keeps the camera on: each label read
+  beeps and shows the asset with what is expected, − / + and one big "✓ OK"; a different number is marked "Quantity
+  Difference" by itself, and "⚠ Problem…" gives one-tap choices (not found, damaged, another place, label broken, every
+  field). "Still to count" is grouped by location. A transfer, receiving or damage goes in three steps: assets, details, check.
 * The browser cannot change this document directly (`src/services/assets.js`; rules shared with the page: `src/domain/assets.js`).
   The QR code is made with `public/apps/assets/vendor/qrcode.js` (qrcode-generator 1.4.4, MIT licence).
   Every change is kept with the old and new order, who made it and when. Daily Costing is not changed by it.
