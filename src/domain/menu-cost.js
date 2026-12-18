@@ -15,6 +15,11 @@
  *                    approved, ver, off?, draft {name, yield, lines, status, note?, by, byUser, at}, log}}
  *                                           yield: how many people these quantities are for
  *                                           lines: [{id, m, q, u}]  material, quantity, unit
+ *                    info? {method: [steps], allergens: [..], portion, check?: {g, m}}
+ *                                           how it is made; check: its main material is compared with
+ *                                           line g of the portion guide. Not part of the cost or approval.
+ *   guide?     {rows: [{id, name, min, max, unit: g|ml|pc, note}], notes: [..]}  portions per person
+ *                                           (DEFAULT_GUIDE until an Admin writes one)
  *   dishes     {d1: {r: ["r1"], by, at}}    menu dish -> its recipes (several are added up; none: no cost).
  *                                           A dish without an entry uses the recipe with the same name.
  *   shares     {labour: {d1: {p: 50}}}  how many of 100 people on that menu take the dish; without an entry: all
@@ -384,6 +389,111 @@
     return best && { item: best.item, size: best.size, sure: best.sure };
   }
 
+  // ------------------------------------------------------------------ recipe details and the portion guide
+  /** The allergens a recipe is marked with (those of this kitchen's menus). */
+  const ALLERGENS = Object.freeze(['gluten', 'milk', 'egg', 'fish', 'soy', 'mustard', 'nuts']);
+  const MAX_STEPS = 40, MAX_STEP = 500, MAX_PORTION = 120, MAX_GUIDE = 30, MAX_GUIDE_NOTES = 12, MAX_GUIDE_NOTE = 300, MAX_GUIDE_NAME = 80;
+  /** A unit of the guide, the unit of the material it is compared with, and how many of it one of that unit is. */
+  const GUIDE_UNITS = Object.freeze({ g: ['kg', 1000], ml: ['ltr', 1000], pc: ['pc', 1] });
+  /** A recipe is outside the guide when it is more than 5 % below its lowest or above its highest portion. */
+  const PORTION_SLACK = 0.05;
+  const GUIDE_ROW = /^g[0-9]{1,4}$/;
+  /** Shown until an Admin writes the guide: the portions per person of the Labour recipe book (December 2026). */
+  const DEFAULT_GUIDE = Object.freeze({
+    rows: [
+      { id: 'g1', name: 'Chicken on the bone, raw', min: 180, max: 200, unit: 'g', note: '' },
+      { id: 'g2', name: 'Fish fillet, raw', min: 180, max: 180, unit: 'g', note: '' },
+      { id: 'g3', name: 'Minced meat, raw', min: 110, max: 110, unit: 'g', note: '' },
+      { id: 'g4', name: 'Liver, raw', min: 130, max: 130, unit: 'g', note: '' },
+      { id: 'g5', name: 'Vegetable or pulse dish, cooked', min: 150, max: 200, unit: 'g', note: '' },
+      { id: 'g6', name: 'Dal or sambar, cooked', min: 150, max: 150, unit: 'ml', note: '' },
+      { id: 'g7', name: 'Plain rice, dry', min: 150, max: 150, unit: 'g', note: 'all types together' },
+      { id: 'g8', name: 'Chapati', min: 2, max: 2, unit: 'pc', note: '' },
+      { id: 'g9', name: 'Tea', min: 150, max: 150, unit: 'ml', note: '' },
+    ],
+    notes: [
+      'Weights: vegetables before peeling, meat cleaned, pulses dry.',
+      'For another number of people: quantity x people / 1000. For example 200 vegetarians = quantity x 0.2.',
+      'Garlic-ginger paste: half garlic and half ginger by weight.',
+      'Frying oil: "fill" is what goes in the fryer; only "used" (what the food takes) is in the recipe and its cost.',
+      'Try every recipe on 50 people first (quantity / 20) and correct it before approving it.',
+    ],
+  });
+  /** Text that prints correctly: English letters, digits and common signs. */
+  const PLAIN = /^[\x20-\x7E\u2013\u2014\u00D7\u00F7\u00B0]*$/;
+  function plainText(s, max) { return String(s == null ? '' : s).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max); }
+
+  function guideOf(doc) { return isObj(doc) && isObj(doc.guide) && Array.isArray(doc.guide.rows) ? doc.guide : DEFAULT_GUIDE; }
+  /** "180–200 g", "2 pieces", "150 g (all types together)" */
+  function guideText(row) {
+    const n = v => String(round(v)), amount = row.min === row.max ? n(row.min) : n(row.min) + '–' + n(row.max);
+    const unit = row.unit === 'pc' ? (row.max === 1 ? ' piece' : ' pieces') : ' ' + row.unit;
+    return amount + unit + (row.note ? ' (' + row.note + ')' : '');
+  }
+  /** Checks the guide an Admin wrote. @returns {{guide?: {rows, notes}, problem?: string}} */
+  function cleanGuide(input) {
+    const rows = isObj(input) && Array.isArray(input.rows) ? input.rows : null;
+    if (!rows || !rows.length) return { problem: 'Write at least one line of the portion guide.' };
+    if (rows.length > MAX_GUIDE) return { problem: 'The portion guide can have at most ' + MAX_GUIDE + ' lines.' };
+    const ids = new Set(), out = [];
+    let next = rows.reduce((m, r) => Math.max(m, isObj(r) && GUIDE_ROW.test(r.id) ? Number(r.id.slice(1)) : 0), 0) + 1;
+    for (const r of rows) {
+      const name = plainText(isObj(r) && r.name, MAX_GUIDE_NAME), note = plainText(isObj(r) && r.note, MAX_GUIDE_NAME);
+      if (!name) return { problem: 'Every line of the guide needs a name.' };
+      if (!PLAIN.test(name + note)) return { problem: '"' + name.slice(0, 40) + '": write it in English letters, so it prints correctly.' };
+      const min = Number(r.min), max = r.max === '' || r.max === null || r.max === undefined ? min : Number(r.max);
+      if (!(min > 0) || !(max >= min) || max > MAX_QTY) return { problem: name + ': write the portion as a number above 0 (and the highest one not below the lowest).' };
+      if (!GUIDE_UNITS[r.unit]) return { problem: name + ': the unit must be g, ml or pc.' };
+      let id = GUIDE_ROW.test(r.id) && !ids.has(r.id) ? r.id : null;
+      if (!id) { id = 'g' + next; next++; }
+      ids.add(id);
+      out.push({ id, name, min: round(min), max: round(max), unit: r.unit, note });
+    }
+    const notes = (isObj(input) && Array.isArray(input.notes) ? input.notes : []).map(n => plainText(n, MAX_GUIDE_NOTE)).filter(Boolean);
+    if (notes.length > MAX_GUIDE_NOTES) return { problem: 'The guide can have at most ' + MAX_GUIDE_NOTES + ' notes.' };
+    if (notes.some(n => !PLAIN.test(n))) return { problem: 'Write the notes in English letters, so they print correctly.' };
+    return { guide: { rows: out, notes } };
+  }
+  /**
+   * Checks the details of a recipe: how it is made, its allergens, its portion, and the material compared
+   * with the portion guide. They do not change any cost.
+   * @param {{method: string[], allergens: string[], portion: string, check: {g, m}|null}} input
+   * @param {{lines: object[]}} recipe  the recipe as it is used now (or its draft)
+   * @returns {{info?: object, problem?: string}}
+   */
+  function cleanInfo(input, recipe, materials, guide) {
+    if (!isObj(input)) return { problem: 'The details of the recipe are missing.' };
+    const steps = (Array.isArray(input.method) ? input.method : []).map(s => plainText(s, MAX_STEP + 1).replace(/^\d+\s*[.)]\s*/, '')).filter(Boolean);
+    if (steps.length > MAX_STEPS) return { problem: 'Write at most ' + MAX_STEPS + ' steps.' };
+    if (steps.some(s => s.length > MAX_STEP)) return { problem: 'A step can have at most ' + MAX_STEP + ' characters.' };
+    const portion = plainText(input.portion, MAX_PORTION + 1);
+    if (portion.length > MAX_PORTION) return { problem: 'The portion can have at most ' + MAX_PORTION + ' characters.' };
+    if (!PLAIN.test(steps.join(' ') + portion)) return { problem: 'Write the method and the portion in English letters, so they print correctly.' };
+    const given = Array.isArray(input.allergens) ? input.allergens : [];
+    if (given.some(a => ALLERGENS.indexOf(a) < 0)) return { problem: 'An allergen is not in the list.' };
+    const info = { method: steps, allergens: ALLERGENS.filter(a => given.indexOf(a) >= 0), portion };
+    if (isObj(input.check) && (input.check.g || input.check.m)) {
+      const row = (guide.rows || []).find(r => r.id === input.check.g), m = own(materials, input.check.m);
+      if (!row) return { problem: 'Choose a line of the portion guide.' };
+      if (!m || !(recipe.lines || []).some(l => l.m === input.check.m)) return { problem: 'Choose the main material from the materials of this recipe.' };
+      if (m.unit !== GUIDE_UNITS[row.unit][0]) return { problem: m.name + ' is counted in ' + m.unit + ', so it cannot be compared with a portion in ' + row.unit + '.' };
+      info.check = { g: row.id, m: input.check.m };
+    }
+    return { info };
+  }
+  /**
+   * How much of its main material a recipe gives one person, next to the portion guide.
+   * @returns {{per, unit, row, ok, low, high}|null} null: the recipe is not compared with the guide
+   */
+  function portionCheck(recipe, materials, guide) {
+    const check = recipe && isObj(recipe.info) && recipe.info.check, row = check && (guide.rows || []).find(r => r.id === check.g), m = check && own(materials, check.m);
+    if (!row || !m || !GUIDE_UNITS[row.unit] || m.unit !== GUIDE_UNITS[row.unit][0] || !positive(recipe.yield)) return null;
+    const total = (recipe.lines || []).filter(l => l.m === check.m).reduce((s, l) => s + l.q * unitSize(m, l.u), 0);
+    const per = round(Math.round(total * GUIDE_UNITS[row.unit][1] / recipe.yield * 10) / 10);
+    const low = per < row.min * (1 - PORTION_SLACK), high = per > row.max * (1 + PORTION_SLACK);
+    return { per, unit: row.unit, row, ok: !low && !high, low, high };
+  }
+
   // ------------------------------------------------------------------ the old Kitchen Costing Console
   /**
    * Reads a backup file of the desktop program ("Export backup").
@@ -432,5 +542,6 @@
   return {
     MAX_LINES, MAX_PARTS, MAX_YIELD, BUDGET_CAT, parsePack, sizeInName, unitName, unitsOf, unitSize, itemPrice, materialPrice, recipeCost, cleanRecipe, diffRecipe,
     recipeIndex, dishFinder, similarRecipes, calculator, targetOn, c2People, peopleOn, weekSummary, dishList, materialList, suggestItem, readOldProgram, tidy,
+    ALLERGENS, GUIDE_UNITS, DEFAULT_GUIDE, guideOf, guideText, cleanGuide, cleanInfo, portionCheck,
   };
 });

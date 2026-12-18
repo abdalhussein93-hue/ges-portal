@@ -75,6 +75,18 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
   SUGGESTED materials for 1000 people (general quantities from the dish name, `recipe-sheet.js`) for the Executive
   Chef to check and correct. The corrected file is read in the browser and shown before anything is saved; the
   Admin imports it approved, or waiting for approval. A recipe whose name is already here is never changed.
+* **Import > Replace recipes from a recipe book** (Admin): an Excel recipe book (`recipe-book.js`: sheets Recipes,
+  Details, Materials) with the method, allergens, portion and share of people of each recipe, and **no prices**. Before
+  anything is saved the page shows the new recipes, the old recipes they replace (same name: always; a name that looks
+  the same: when ticked) and where each material takes its price from (a material that is here, or a new one linked to
+  a Daily Costing item, suggested and editable). Confirm does it in one step: new recipes approved, old ones switched
+  off (never deleted), dish links moved to the new recipe, and Labour menu dishes without a share take the recipe's
+  share (80: meat and eggs). A book with any mistake, an old recipe with a draft, or a name already in use is refused
+  with nothing changed. Daily Costing and the Menu are only read.
+* **How it is made** on every recipe: method, allergens (gluten, milk, egg, fish, soy, mustard, nuts) and portion per
+  person. Chef or Admin; it changes no cost, so it needs no approval, and is kept in the history.
+* **Portion guide** (Recipes page, Admin changes it): portions per person. A recipe that names a guide line and its main
+  material is compared with it; more than 5 % off shows **Outside the portion guide** on Recipes and Recipe check (information only).
 
 ### Parcel Orders
 

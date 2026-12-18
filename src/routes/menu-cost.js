@@ -54,6 +54,9 @@ function register(router, { apps, menuCost }) {
   step('people', ADMIN, SMALL, (user, body) => menuCost.setPeople(user, body));
   step('import', ADMIN, IMPORT, (user, body) => menuCost.importOld(user, body));
   step('import-recipes', ADMIN, IMPORT, (user, body) => menuCost.importRecipes(user, body));
+  step('replace-recipes', ADMIN, IMPORT, (user, body) => menuCost.replaceRecipes(user, body));
+  step('info', EDIT, RECIPE, (user, body) => menuCost.saveInfo(user, body));
+  step('guide', ADMIN, RECIPE, (user, body) => menuCost.saveGuide(user, body));
 }
 
 module.exports = { register };

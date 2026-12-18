@@ -1,7 +1,8 @@
 'use strict';
 /**
  * Every step of Menu Costing: recipes (draft, send, approve or return), materials and their prices,
- * dishes and their recipes, the number of C2 people, and the import of the old desktop program.
+ * dishes and their recipes, the number of C2 people, the import of the old desktop program, recipe
+ * details (method, allergens, portion), the portion guide, and replacing recipes from a recipe book.
  *
  * Each step runs on the newest data, one at a time (DocumentService.applyChange), and is either saved
  * completely or not at all. A step on a recipe carries the `ver` the person was looking at; if the
@@ -502,6 +503,173 @@ class MenuCostService {
       return { ops, result: counts };
     });
     await this.record(user, 'menucost-import', { fileName: String(fileName || '').slice(0, 200), from: 'excel', approved: approve === true, recipes: result.recipes, materials: result.materials });
+    return result;
+  }
+
+  // ------------------------------------------------------------------ recipe details and the portion guide
+  /**
+   * Chef or Admin: how a recipe is made, its allergens and its portion. They change no cost, so they
+   * need no approval and the recipe's `ver` stays: a change is kept in its history and the audit.
+   */
+  async saveInfo(user, body) {
+    let name;
+    const result = await this.save(user, doc => {
+      const r = own(doc.recipes, body.id);
+      if (!r) throw new UserError('This recipe is not in the list any more.', 409);
+      name = r.name;
+      const { info, problem } = Cost.cleanInfo(body, r.draft || r, doc.materials, Cost.guideOf(doc));
+      if (problem) throw new UserError(problem);
+      if (JSON.stringify(info) === JSON.stringify(r.info || null)) return { ops: [], result: {} };
+      return { ops: [set(['recipes', body.id, 'info'], info), this.logOp(body.id, r, Object.assign({ what: 'info' }, this.stamp(user)))], result: {} };
+    });
+    await this.record(user, 'menucost-info', { recipe: name });
+    return result;
+  }
+
+  /** Admin: the portions per person that recipes are compared with. */
+  async saveGuide(user, body) {
+    const { guide, problem } = Cost.cleanGuide(body);
+    if (problem) throw new UserError(problem);
+    const result = await this.save(user, doc => {
+      if (JSON.stringify(Cost.guideOf(doc)) === JSON.stringify(guide)) return { ops: [], result: {} };
+      return { ops: [set(['guide'], Object.assign({}, guide, this.stamp(user)))], result: {} };
+    });
+    await this.record(user, 'menucost-guide', { lines: guide.rows.length, notes: guide.notes.length });
+    return result;
+  }
+
+  /**
+   * Admin: puts the recipes of a recipe book (recipe-book.js on the page) in place of old recipes, in one step.
+   *   recipes    [{name, yield, lines: [{name, q, u}], info: {method, allergens, portion, check: {g, name}|null}, share}]
+   *   materials  every material of the file: [{name, m}] one that is here already (its id), or
+   *              [{name, unit, item?, size?}] a new one, with the Daily Costing item that gives its price
+   *   off        [{id, by}] old recipes that stop being used, and the name of the new recipe that replaces each
+   * The new recipes are approved. Old recipes are switched off, never deleted, and a dish linked to one is
+   * linked to the recipe that replaces it. A dish of the Labour menu that uses a new recipe and has no share
+   * of its own gets the share of the recipe (80: those who eat meat and eggs). Daily Costing and the Menu are only read.
+   */
+  async replaceRecipes(user, { recipes, materials, off, fileName }) {
+    if (!Array.isArray(recipes) || !recipes.length || recipes.length > MAX_IMPORT_RECIPES) throw new UserError('No recipes were found in the file.');
+    if (!Array.isArray(materials) || !materials.length || materials.length > MAX_IMPORT_RECIPES) throw new UserError('The materials of the file are missing.');
+    const stopping = Array.isArray(off) ? off : [];
+    if (stopping.length > MAX_IMPORT_RECIPES) throw new UserError('Too many old recipes were chosen.');
+    const src = this.sources(), items = new Map(src.items.map(i => [i.id, i])), file = String(fileName || '').slice(0, 200);
+    const result = await this.save(user, doc => {
+      const stamp = this.stamp(user), ops = [], counts = { recipes: 0, off: 0, materials: 0, linked: 0, dishes: 0, shares: 0 };
+      const all = Object.assign({}, doc.materials || {}), guide = Cost.guideOf(doc);
+      const nextM = numbering(doc.materials, 'm'), nextR = numbering(doc.recipes, 'r');
+
+      // 1. every material of the file: one that is here, or a new one with its Daily Costing item
+      const ofFile = new Map();
+      for (const x of materials) {
+        const key = sameName(x && x.name);
+        if (!key || ofFile.has(key)) throw new UserError('A material of the file has no name or is there twice.');
+        if (x.m) {
+          if (!own(all, x.m)) throw new UserError(`${Cost.tidy(x.name)}: the material chosen for it is not in the list any more.`, 409);
+          ofFile.set(key, x.m);
+          continue;
+        }
+        const name = Cost.tidy(x.name).slice(0, 90), unit = Cost.unitName(x.unit).slice(0, 30);
+        if (!name || Menu.nameProblem(Menu.cleanName(name))) throw new UserError(`"${name}" is not a valid name for a material.`);
+        if (!unit) throw new UserError(`${name}: write its unit.`);
+        const here = Object.keys(all).find(id => sameName(all[id].name) === sameName(name));
+        if (here) throw new UserError(`${name} is already a material here: choose it instead of a new one.`, 409);
+        const m = { name, unit, units: [], added: stamp };
+        if (x.item) {
+          const item = items.get(x.item), size = Number(x.size);
+          if (!item) throw new UserError(`${name}: its item is not in Daily Costing any more.`, 409);
+          if (!(size > 0 && size <= MAX_SIZE)) throw new UserError(`${name}: enter how many ${unit} the price of "${item.desc}" buys.`);
+          m.link = Object.assign({ item: item.id, size }, stamp);
+          counts.linked++;
+        }
+        const id = nextM();
+        all[id] = m;
+        ofFile.set(key, id);
+        ops.push(set(['materials', id], m));
+        counts.materials++;
+      }
+
+      // 2. the old recipes that stop being used
+      const stops = new Map(); // old id -> bare name of the recipe that replaces it
+      for (const o of stopping) {
+        const r = own(doc.recipes, o && o.id);
+        if (!r) throw new UserError('An old recipe is not in the list any more. Choose the file again.', 409);
+        if (r.draft) throw new UserError(`${r.name} has a draft (${r.draft.status === 'submitted' ? 'waiting for approval' : 'not sent'}). Approve or delete it first.`, 409);
+        if (!r.off) stops.set(o.id, Menu.bareName(Menu.cleanName(o.by)));
+      }
+      const used = new Map();
+      for (const [id, r] of Object.entries(doc.recipes || {})) {
+        if (r.off || stops.has(id)) continue;
+        for (const n of [r.name, r.draft && r.draft.name]) if (n) used.set(Menu.bareName(n), r.name);
+      }
+
+      // 3. the new recipes, approved, with their details
+      const fresh = new Map(), names = new Map(), shareOf = new Map();
+      for (const x of recipes) {
+        const title = Menu.cleanName(x && x.name) || 'A recipe';
+        const lines = (Array.isArray(x.lines) ? x.lines : []).map((l, i) => {
+          const m = ofFile.get(sameName(l && l.name));
+          if (!m) throw new UserError(`${title}: "${Cost.tidy(l && l.name)}" is not in the materials of the file.`);
+          return { id: `i${i + 1}`, m, q: l.q, u: Cost.unitName(l.u) };
+        });
+        const { recipe, problem } = Cost.cleanRecipe({ name: x.name, yield: x.yield, lines }, all);
+        if (problem) throw new UserError(`${title}: ${problem}`);
+        const bare = Menu.bareName(recipe.name);
+        if (fresh.has(bare)) throw new UserError(`${recipe.name} is in the file twice.`);
+        if (used.has(bare)) throw new UserError(`There is already a recipe "${used.get(bare)}". Tick it to be replaced, or rename the new one.`, 409);
+        const given = isObj(x.info) ? x.info : {}, check = isObj(given.check) && given.check.name ? { g: given.check.g, m: ofFile.get(sameName(given.check.name)) } : null;
+        const { info, problem: bad } = Cost.cleanInfo(Object.assign({}, given, { check }), recipe, all, guide);
+        if (bad) throw new UserError(`${recipe.name}: ${bad}`);
+        const share = x.share === null || x.share === undefined || x.share === '' ? 100 : Number(x.share);
+        if (!Number.isInteger(share) || share < 1 || share > 100) throw new UserError(`${recipe.name}: the share must be a whole number from 1 to 100.`);
+        const id = nextR();
+        ops.push(set(['recipes', id], Object.assign({}, recipe, { info, approved: stamp, ver: 1, log: [Object.assign({ id: newId(), what: 'book', file }, stamp)] })));
+        fresh.set(bare, id);
+        names.set(id, recipe.name);
+        if (share < 100) shareOf.set(id, share);
+        counts.recipes++;
+      }
+      for (const [id, by] of stops) {
+        if (!fresh.has(by)) throw new UserError(`${doc.recipes[id].name}: the recipe that replaces it is not in the file.`);
+        const r = doc.recipes[id];
+        ops.push(set(['recipes', id, 'ver'], r.ver + 1), set(['recipes', id, 'off'], true),
+          this.logOp(id, r, Object.assign({ what: 'off', note: `Replaced by ${names.get(fresh.get(by))}${file ? ` (${file})` : ''}` }, stamp)));
+        counts.off++;
+      }
+
+      // 4. dishes linked to an old recipe use the new one
+      const links = new Map();
+      for (const [dish, link] of Object.entries(doc.dishes || {})) {
+        if (!isObj(link) || !Array.isArray(link.r) || !link.r.some(r => stops.has(r))) continue;
+        const r = [...new Set(link.r.map(x => (stops.has(x) ? fresh.get(stops.get(x)) : x)))];
+        links.set(dish, r);
+        ops.push(set(['dishes', dish], Object.assign({}, link, { r }, stamp)));
+        counts.dishes++;
+      }
+
+      // 5. shares on the Labour menu, for its dishes from this week on that have none
+      if (shareOf.size) {
+        const dishes = src.dishes, joined = new Map(), now = Menu.weekStart(this.today());
+        for (const id of Object.keys(dishes)) { const to = Menu.resolveDish(dishes, id); if (!joined.has(to)) joined.set(to, []); joined.get(to).push(dishes[id].name); }
+        const onMenu = new Set();
+        for (const w of Object.values(src.weeks)) {
+          if (!isObj(w) || w.menu !== 'labour' || w.start < now) continue;
+          for (const row of [].concat(w.rows || [], (w.draft && w.draft.rows) || [])) for (const c of row.d || []) if (c && c !== Menu.JOIN) onMenu.add(Menu.resolveDish(dishes, c));
+        }
+        const shares = Object.assign({}, doc.shares && doc.shares.labour);
+        for (const dish of onMenu) {
+          if (own(shares, dish)) continue;
+          const link = links.get(dish) || (own(doc.dishes, dish) && doc.dishes[dish].r);
+          const r = link ? (link.length === 1 ? link[0] : null) : (joined.get(dish) || []).map(n => fresh.get(Menu.bareName(n))).find(Boolean);
+          if (r && shareOf.has(r)) { shares[dish] = Object.assign({ p: shareOf.get(r) }, stamp); counts.shares++; }
+        }
+        if (counts.shares) ops.push(isObj(doc.shares) ? set(['shares', 'labour'], shares) : set(['shares'], { labour: shares }));
+      }
+      return { ops, result: counts };
+    });
+    const done = Object.assign({}, result);
+    delete done.rev;
+    await this.record(user, 'menucost-replace', Object.assign({ fileName: file }, done));
     return result;
   }
 }

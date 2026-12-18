@@ -22,7 +22,9 @@
     tab: 'cost', menu: readLocal('menucost.menu') || 'labour', start: null, draft: false,
     dishes: 'todo', dishMenu: '', recipe: null, edit: null, materials: 'used', search: {}, ticks: {},
     shares: {},               // percentages typed on the Dishes page and not saved yet: {menu: {dishId: text}}
-    file: null, working: false
+    file: null, working: false,
+    book: null,               // a recipe book being checked before it replaces recipes (Import page)
+    open: {}                  // which folding cards are open
   };
 
   // ------------------------------------------------------------------ small helpers
@@ -39,6 +41,8 @@
   function signed(n) { return (n < 0 ? '−' : '+') + money(Math.abs(n)); }
   function materials() { return (D && D.materials) || {}; }
   function recipes() { return (D && D.recipes) || {}; }
+  function guide() { return Cost.guideOf(D); }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function dishName(id) { return Menu.dishName(X.dishes, id); }
   function weekAt(menu, start) { return X.weeks[Menu.weekKey(menu, start)] || null; }
   function button(attr, label, cls, extra) { return '<button type="button" class="btn ' + (cls || '') + '" ' + attr + (extra || '') + '>' + label + '</button>'; }
@@ -304,12 +308,12 @@
         return '<tr><td><b>' + esc(d.name) + '</b>' + (r.v.lines ? '' : ' <span class="tag">New</span>') + (d.check ? ' <span class="tag draft">Recipe Check</span>' : '') + '</td><td><span class="tag ' + d.status + '">' + STATUS[d.status] + '</span>' + (d.note ? '<br><small class="over">“' + esc(d.note) + '”</small>' : '') + '</td><td>' + esc(d.by) + '<br><small>' + esc(when(d.at)) + '</small></td><td class="r">' + (r.v.lines ? money(C.recipe(r.v, day).cost) : '—') + '</td><td class="r">' + money(C.recipe(d, day).cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', d.status === 'submitted' && isAdmin() ? 'Review' : 'Open', d.status === 'submitted' && isAdmin() ? 'sm main' : 'sm') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     }
-    var rows = all.filter(function (r) { return r.v.lines; }).map(function (r) { return { id: r.id, name: r.v.name, v: r.v, c: C.recipe(r.v, day) }; }).sort(byName);
-    page(h + '<div class="card"><div class="bar"><h2>Recipes (' + rows.filter(function (r) { return !r.v.off; }).length + ')</h2><div class="push">' + searchBox('recipe', 'Search a recipe or a material') + button('data-do="new-recipe"', '＋ New recipe', 'main') + '</div></div>' +
+    var G = guide(), rows = all.filter(function (r) { return r.v.lines; }).map(function (r) { return { id: r.id, name: r.v.name, v: r.v, c: C.recipe(r.v, day), p: r.v.off ? null : Cost.portionCheck(r.v, materials(), G) }; }).sort(byName);
+    page(h + guideCard() + '<div class="card"><div class="bar"><h2>Recipes (' + rows.filter(function (r) { return !r.v.off; }).length + ')</h2><div class="push">' + searchBox('recipe', 'Search a recipe or a material') + button('data-do="new-recipe"', '＋ New recipe', 'main') + '</div></div>' +
       '<table class="list"><thead><tr><th>Recipe</th><th>For</th><th>Materials</th><th>On the menus</th><th class="r">Per person</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>');
     fill = function () {
       $('rows').innerHTML = rows.filter(function (r) { return found('recipe', r.name + ' ' + r.c.lines.map(function (l) { return l.name; }).join(' ')); }).map(function (r) {
-        return '<tr><td><b>' + esc(r.name) + '</b>' + (r.v.off ? ' <span class="tag returned">Not used any more</span>' : '') + '</td><td>' + plural(r.v.yield, 'person', 'people') + '</td><td>' + (r.c.lines.length || '<span class="tag submitted">Empty</span>') + (r.c.missing.length ? ' <small class="over">no price: ' + esc(r.c.missing.join(', ')) + '</small>' : '') + '</td><td>' + (used[r.id] ? plural(used[r.id], 'dish', 'dishes') : '—') + '</td><td class="r">' + money(r.c.cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', 'Open', 'sm') + '</td></tr>';
+        return '<tr><td><b>' + esc(r.name) + '</b>' + (r.v.off ? ' <span class="tag returned">Not used any more</span>' : '') + (r.p && !r.p.ok ? ' <span class="tag submitted">Outside the portion guide</span>' : '') + '</td><td>' + plural(r.v.yield, 'person', 'people') + '</td><td>' + (r.c.lines.length || '<span class="tag submitted">Empty</span>') + (r.c.missing.length ? ' <small class="over">no price: ' + esc(r.c.missing.join(', ')) + '</small>' : '') + '</td><td>' + (used[r.id] ? plural(used[r.id], 'dish', 'dishes') : '—') + '</td><td class="r">' + money(r.c.cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', 'Open', 'sm') + '</td></tr>';
       }).join('') || '<tr><td colspan="6">No recipe found.</td></tr>';
     };
     fill();
@@ -332,9 +336,79 @@
       '<div class="boxes"><div class="box"><span>Cost per person</span><b>' + money(c.cost) + '</b><small>AED, prices of today' + (d && old ? ' · now ' + money(old.cost) + ' (' + signed(c.cost - old.cost) + ')' : '') + '</small></div><div class="box"><span>This recipe is for</span><b>' + qty(v.yield) + '</b><small>people</small></div><div class="box"><span>The whole recipe</span><b>' + money(c.cost * v.yield, 0) + '</b><small>AED</small></div></div>' +
       (d && r.lines ? '<div class="card"><h2>Changes compared with the approved recipe</h2>' + changesTable(Cost.diffRecipe(r, d, materials())) + '</div>' : '') +
       (c.missing.length ? '<div class="state submitted"><b>No price yet:</b><span>' + esc(c.missing.join(', ')) + '. The real cost is higher.</span><div class="push">' + button('data-go="materials"', 'Materials & prices') + '</div></div>' : '') +
-      '<div class="card">' + (v.lines.length ? linesTable(c, c.cost * v.yield) : '<p class="warn">This recipe has no materials yet. Press Edit to write it.</p>') + '</div>' +
+      '<div class="card">' + (v.lines.length ? linesTable(c, c.cost * v.yield) : '<p class="warn">This recipe has no materials yet. Press Edit to write it.</p>') + '</div>' + infoCard(id) +
       (r.lines ? '<p class="hint">' + (dishes.length ? 'Used by: ' + esc(dishes.map(function (x) { return x.name; }).join(', ')) : 'No dish of the coming menus uses this recipe.') + '</p>' : ''));
   }
+  // ------------------------------------------------------------------ how a recipe is made, and the portion guide
+  /** Approved recipes whose main material is outside the portion guide. */
+  function outsideGuide() {
+    var G = guide();
+    return list(recipes()).filter(function (r) { return r.v.lines && !r.v.off; }).map(function (r) { return { id: r.id, name: r.v.name, p: Cost.portionCheck(r.v, materials(), G) }; }).filter(function (x) { return x.p && !x.p.ok; }).sort(byName);
+  }
+  function portionText(p, m) { return qty(p.per) + ' ' + esc(p.unit) + ' of ' + esc(m ? m.name : '?') + ' a person; the guide says ' + esc(Cost.guideText(p.row)); }
+  function guideCard() {
+    var G = guide(), out = outsideGuide();
+    return '<details class="card guide" data-keep="guide"' + (S.open.guide ? ' open' : '') + '><summary><b>Portion guide, per person</b>' + (out.length ? ' <span class="tag submitted">' + plural(out.length, 'recipe') + ' outside it</span>' : '') + '</summary>' +
+      '<table class="list"><thead><tr><th>Item</th><th>Portion</th></tr></thead><tbody>' + G.rows.map(function (r) { return '<tr><td>' + esc(r.name) + '</td><td>' + esc(Cost.guideText(r)) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      (G.notes.length ? '<ul class="notes">' + G.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' : '') +
+      (out.length ? '<p class="warn"><b>Outside the guide:</b> ' + out.map(function (x) { return esc(x.name) + ' (' + qty(x.p.per) + ' ' + esc(x.p.unit) + ')'; }).join(', ') + '</p>' : '') +
+      '<p class="hint">A recipe is compared with the guide when its details name a line of the guide and its main material. More than 5 % below or above is outside.' + (G === Cost.DEFAULT_GUIDE ? ' This is the guide of the Labour recipe book.' : ' Changed by ' + esc(G.by) + ', ' + esc(when(G.at)) + '.') + '</p>' +
+      (isAdmin() ? '<div class="bar">' + button('data-do="guide-edit"', '✎ Change the guide', 'sm') + '</div>' : '') + '</details>';
+  }
+  function infoCard(id) {
+    var r = recipes()[id], info = r.info, h = '<div class="card info"><div class="bar"><h2>How it is made</h2><div class="push">' + button('data-act="info"', '✎ Method, allergens, portion', 'sm') + '</div></div>';
+    if (!info) return h + '<p class="hint">No method, allergens or portion yet. They do not change the cost and need no approval.</p></div>';
+    var p = r.lines ? Cost.portionCheck(r, materials(), guide()) : null;
+    return h + '<div class="facts"><div><span>Portion per person</span><b>' + (info.portion ? esc(info.portion) : '—') + '</b>' +
+      (p ? '<small class="' + (p.ok ? 'good' : 'over') + '">' + (p.ok ? '✓ ' : 'Outside the portion guide: ') + portionText(p, materials()[info.check.m]) + '</small>' : '') + '</div>' +
+      '<div><span>Allergens</span><b>' + (info.allergens.length ? info.allergens.map(function (a) { return '<span class="tag al">' + cap(a) + '</span>'; }).join(' ') : 'None marked') + '</b></div></div>' +
+      (info.method.length ? '<ol class="method">' + info.method.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '<p class="hint">No method yet.</p>') + '</div>';
+  }
+  function editInfo(id) {
+    var r = recipes()[id], v = r.draft || r, info = r.info || { method: [], allergens: [], portion: '' }, check = info.check || {}, seen = {};
+    var mats = v.lines.filter(function (l) { if (seen[l.m] || !materials()[l.m]) return false; return (seen[l.m] = true); }).map(function (l) { return { id: l.m, name: materials()[l.m].name }; });
+    ask({
+      title: r.name + ': method, allergens, portion', wide: true, ok: 'Save',
+      html: '<p class="hint">These do not change the cost, so they are saved without an approval. Every change is kept in the history.</p>' +
+        '<p><label>Portion per person<input type="text" id="iPortion" maxlength="120" value="' + esc(info.portion) + '" placeholder="For example: 180 g chicken on the bone, raw"></label></p>' +
+        '<fieldset class="ticks"><legend>Allergens</legend>' + Cost.ALLERGENS.map(function (a) { return '<label><input type="checkbox" data-al="' + a + '"' + (info.allergens.indexOf(a) >= 0 ? ' checked' : '') + '> ' + cap(a) + '</label>'; }).join('') + '</fieldset>' +
+        '<div class="fields"><label>Compare with the portion guide<select id="iGuide"><option value="">Not compared</option>' + guide().rows.map(function (g) { return '<option value="' + g.id + '"' + (check.g === g.id ? ' selected' : '') + '>' + esc(g.name + ': ' + Cost.guideText(g)) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Its main material<select id="iMain"><option value=""></option>' + mats.map(function (m) { return '<option value="' + m.id + '"' + (check.m === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select></label></div>' +
+        '<p><label>Method: one step on each line<textarea id="iMethod" rows="10" maxlength="20000">' + esc(info.method.join('\n')) + '</textarea></label></p>',
+      value: function () {
+        var g = $('iGuide').value, m = $('iMain').value;
+        if (g && !m) return '!Choose its main material, or "Not compared".';
+        var body = { id: id, portion: $('iPortion').value, method: $('iMethod').value.split('\n'), check: g ? { g: g, m: m } : null,
+          allergens: Array.from(document.querySelectorAll('[data-al]:checked')).map(function (x) { return x.dataset.al; }) };
+        var c = Cost.cleanInfo(body, v, materials(), guide());
+        return c.problem ? '!' + c.problem : body;
+      },
+      onOpen: function () { $('iPortion').focus(); }
+    }).then(function (b) { if (b) step('info', b, 'Saved'); });
+  }
+  /** Admin: the guide as lines "name | lowest | highest | unit | note". A line keeps its place when its name stays. */
+  function editGuide() {
+    var G = guide(), line = function (r) { return [r.name, r.min, r.max === r.min ? '' : r.max, r.unit, r.note].join(' | ').replace(/( \| )+$/, ''); };
+    ask({
+      title: 'Portion guide', wide: true, ok: 'Save',
+      html: '<p>One line for each item: <b>name | lowest | highest | unit | note</b>. The unit is g, ml or pc; the highest and the note can be left empty.</p>' +
+        '<textarea id="gRows" rows="11">' + esc(G.rows.map(line).join('\n')) + '</textarea><p><label>Notes, one on each line<textarea id="gNotes" rows="6">' + esc(G.notes.join('\n')) + '</textarea></label></p>' +
+        '<p class="hint">Recipes are compared with a line by its place in the guide: renaming a line keeps it, deleting it stops the comparison of its recipes.</p>',
+      value: function () {
+        var lines = $('gRows').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean), names = {};
+        lines.forEach(function (s) { names[s.split('|')[0].trim().toUpperCase()] = 1; });
+        var rows = lines.map(function (s, i) {
+          var p = s.split('|').map(function (x) { return x.trim(); }), byName = G.rows.filter(function (r) { return r.name.toUpperCase() === p[0].toUpperCase(); })[0];
+          var old = byName || (G.rows[i] && !names[G.rows[i].name.toUpperCase()] ? G.rows[i] : null);
+          return { id: old ? old.id : '', name: p[0], min: p[1], max: p[2] || p[1], unit: (p[3] || '').toLowerCase(), note: p[4] || '' };
+        });
+        var c = Cost.cleanGuide({ rows: rows, notes: $('gNotes').value.split('\n') });
+        return c.problem ? '!' + c.problem : c.guide;
+      }
+    }).then(function (g) { if (g) step('guide', g, 'The portion guide is saved'); });
+  }
+  document.addEventListener('toggle', function (ev) { var k = ev.target.dataset && ev.target.dataset.keep; if (k) S.open[k] = ev.target.open; }, true);
+
   function target(id) { return { id: id, ver: recipes()[id].ver }; }
   function approve(id) {
     var r = recipes()[id], d = r.draft, c = C.recipe(d, today()), old = r.lines ? C.recipe(r, today()).cost : null;
@@ -346,9 +420,11 @@
       return (d.status === 'submitted' ? Promise.resolve(r) : step('send', target(id))).then(function (x) { return x && step('decide', { id: id, ver: x.ver, approve: true }, d.name + ' is approved'); });
     });
   }
-  var WHAT = { sent: 'Sent for approval', recalled: 'Taken back', returned: 'Returned', approved: 'Approved', imported: 'Brought in from the old program', excel: 'Brought in from Excel and approved', off: 'Stopped', on: 'Used again', calibrated: 'Changed by the Recipe Check, waiting for approval' };
+  var WHAT = { sent: 'Sent for approval', recalled: 'Taken back', returned: 'Returned', approved: 'Approved', imported: 'Brought in from the old program', excel: 'Brought in from Excel and approved', off: 'Stopped', on: 'Used again', calibrated: 'Changed by the Recipe Check, waiting for approval',
+    book: 'Brought in from a recipe book and approved', info: 'Method, allergens or portion changed' };
   var RECIPE = {
     edit: function (id) { startEdit(id); },
+    info: editInfo,
     approve: approve,
     send: function (id) { step('send', target(id), 'Sent for approval'); },
     recall: function (id) { step('recall', target(id), 'You can change this recipe again'); },
@@ -688,14 +764,144 @@
     });
   }
 
+  // ------------------------------------------------------------------ replacing recipes from a recipe book (Admin): recipe-book.js
+  function sameName(s) { return Cost.tidy(s).toUpperCase(); }
+  /** Can the lines of the book that use this material be counted in the unit of material `m`? */
+  function fits(m, unit) { return !!Cost.unitSize(m, unit); }
+  function readBook(file) {
+    if (!file) return;
+    Promise.all([Page.loadExcel(), file.arrayBuffer()]).then(function (x) { var book = new x[0].Workbook(); return book.xlsx.load(x[1]); }).then(function (book) {
+      var r = GESRecipeBook.read(book, guide());
+      S.book = { name: file.name, recipes: r.recipes, problems: r.problems, mats: r.problems.length ? [] : planMaterials(r.materials), off: r.problems.length ? {} : planOff(r.recipes) };
+      draw();
+    }, function () { S.book = null; draw(); tell('This file cannot be read', 'Choose the recipe book (.xlsx).'); });
+  }
+  /** Each material of the book: the same material here, one that looks the same, or a new one priced by a Daily Costing item. */
+  function planMaterials(list0) {
+    var mine = list(materials()), day = today();
+    return list0.map(function (x) {
+      var ok = mine.filter(function (m) { return fits(m.v, x.unit); });
+      var exact = ok.filter(function (m) { return sameName(m.v.name) === sameName(x.name); })[0];
+      var near = ok.filter(function (m) { return m !== exact && Menu.closeNames(Menu.cleanName(m.v.name), Menu.cleanName(x.name)); }).sort(function (a, b) { return !!b.v.link - !!a.v.link; });
+      var idea = Cost.suggestItem({ name: x.name, unit: x.unit }, X.items, day);
+      return { name: x.name, unit: x.unit, about: x.about, near: near.map(function (m) { return m.id; }), clash: !exact && mine.some(function (m) { return sameName(m.v.name) === sameName(x.name); }),
+        choice: exact ? exact.id : near.length ? near[0].id : 'new', item: idea ? idea.item.id : '', size: idea && idea.size ? String(idea.size) : '' };
+    });
+  }
+  /** Old recipes the book replaces: the same name always; a name that looks the same when the Admin ticks it. {oldId: {by, must, on}} */
+  function planOff(list0) {
+    var out = {}, rs = recipes();
+    list0.forEach(function (x) {
+      var bare = Menu.bareName(x.name);
+      Object.keys(rs).forEach(function (id) {
+        var r = rs[id];
+        if (r.off || out[id]) return;
+        var must = [r.name, r.draft && r.draft.name].some(function (n) { return n && Menu.bareName(n) === bare; });
+        if (must || (r.lines && Cost.similarRecipes(rs, x.name).indexOf(id) >= 0)) out[id] = { by: x.name, must: must, on: must };
+      });
+    });
+    return out;
+  }
+  /** The price of one unit of a book material as it is planned. */
+  function bookPrice(b, day) {
+    if (b.choice !== 'new') { var m = materials()[b.choice]; return m ? C.price(m, day).price : 0; }
+    var i = b.item && C.items.get(b.item), size = Number(b.size);
+    return i && size > 0 ? Cost.itemPrice(i, day) / size : 0;
+  }
+  function bookCost(x, prices, units) {
+    var missing = 0, cost = x.lines.reduce(function (s, l) { var p = prices[sameName(l.name)]; if (!p) missing++; return s + l.q * Cost.unitSize({ unit: units[sameName(l.name)], units: [] }, l.u) * (p || 0); }, 0);
+    return { cost: cost / x.yield, missing: missing };
+  }
+  function bookCards() {
+    var B = S.book, h = '<div class="card"><h2>Replace recipes from a recipe book</h2><p>A recipe book is an Excel file of recipes with their method, allergens and portion. It has no prices: every material takes its price from Daily Costing. ' +
+      'Before anything changes you see each new recipe, the old recipes that stop being used, and where each material takes its price from. Old recipes are never deleted: they are switched off, and can be used again.</p>' +
+      '<label class="file btn main"><input type="file" id="bookFile" accept=".xlsx"><span>Choose the recipe book…</span></label></div>';
+    if (!B) return h;
+    var head = '<div class="bar"><h2>' + esc(B.name) + '</h2><div class="push">' + button('data-do="book-cancel"', B.problems.length ? 'Close' : 'Cancel');
+    if (B.problems.length) return h + '<div class="card">' + head + '</div></div><p class="warn"><b>This book cannot be used (' + plural(B.problems.length, 'problem') + '). Nothing was changed.</b><br>' + B.problems.slice(0, 40).map(function (p) { return esc((p.sheet ? p.sheet + (p.row ? ', row ' + p.row : '') + ': ' : '') + p.text); }).join('<br>') + '</p></div>';
+    var day = today(), prices = {}, units = {}, all = list(materials()).sort(function (a, b) { return byName(a.v, b.v); });
+    B.mats.forEach(function (b) { prices[sameName(b.name)] = bookPrice(b, day); units[sameName(b.name)] = b.choice === 'new' ? b.unit : (materials()[b.choice] || {}).unit; });
+    var offs = Object.keys(B.off).filter(function (id) { return B.off[id].on; }), busy = offs.filter(function (id) { return recipes()[id] && recipes()[id].draft; });
+    var fresh = B.mats.filter(function (b) { return b.choice === 'new'; }), noPrice = B.mats.filter(function (b) { return !prices[sameName(b.name)]; });
+    var bad = B.mats.filter(function (b) { return b.choice === 'new' ? b.clash : !fits(materials()[b.choice] || { unit: '' }, b.unit); });
+    var shares = B.recipes.filter(function (x) { return x.share < 100; }).length;
+    h += '<div class="card">' + head + button('data-do="book-replace"', '✓ Replace ' + plural(B.recipes.length, 'recipe'), 'ok', busy.length || bad.length ? ' disabled' : '') + '</div></div>' +
+      '<div class="boxes">' + [['New recipes', B.recipes.length, 'approved with this step'], ['Old recipes switched off', offs.length, 'kept, never deleted'], ['Materials', B.mats.length, (B.mats.length - fresh.length) + ' here already, ' + fresh.length + ' new'], ['Without a price', noPrice.length, noPrice.length ? 'link them later on Materials & prices' : 'all priced by Daily Costing']]
+        .map(function (x, i) { return '<div class="box' + (i === 3 && x[1] ? ' bad' : '') + '"><span>' + x[0] + '</span><b>' + x[1] + '</b><small>' + x[2] + '</small></div>'; }).join('') + '</div>' +
+      (shares ? '<p class="hint">' + plural(shares, 'recipe has', 'recipes have') + ' a share of people (80: meat and eggs, 20: vegetarian). Dishes of the Labour menu that use them, and have no share yet, get that share.</p>' : '') +
+      (busy.length ? '<p class="warn">These old recipes have a draft. Approve or delete the draft first: ' + esc(busy.map(function (id) { return recipes()[id].name; }).join(', ')) + '.</p>' : '') +
+      (bad.length ? '<p class="warn">Choose another material for: ' + esc(bad.map(function (b) { return b.name; }).join(', ')) + '.</p>' : '') +
+      '<h3>Old recipes</h3>' + (Object.keys(B.off).length ? '<table class="list"><thead><tr><th></th><th>Old recipe</th><th>Replaced by</th><th class="r">Per person now</th></tr></thead><tbody>' + Object.keys(B.off).map(function (id) {
+        var o = B.off[id], r = recipes()[id];
+        return '<tr><td><input type="checkbox" data-boff="' + id + '"' + (o.on ? ' checked' : '') + (o.must ? ' disabled' : '') + ' aria-label="Switch off ' + esc(r.name) + '"></td><td><b>' + esc(r.name) + '</b>' + (r.draft ? ' <span class="tag submitted">has a draft</span>' : '') + (o.must ? '' : '<br><small>a name that looks the same: tick it to replace it</small>') + '</td><td>' + esc(o.by) + '</td><td class="r">' + (r.lines ? money(C.recipe(r, day).cost) : '—') + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<p>No recipe here has the name of a recipe of the book.</p>') +
+      '<h3>Materials and their prices</h3><div class="wide"><table class="list"><thead><tr><th>Material of the book</th><th>Use in Menu Costing</th><th>Price from Daily Costing</th><th class="r">Price</th></tr></thead><tbody>' + B.mats.map(function (b, i) {
+        var opts = '<option value="new"' + (b.choice === 'new' ? ' selected' : '') + '>New material: ' + esc(b.name) + ' (' + esc(b.unit) + ')</option>' +
+          (b.near.length ? '<optgroup label="Looks the same">' + b.near.map(function (id) { return '<option value="' + id + '"' + (b.choice === id ? ' selected' : '') + '>' + esc(materials()[id].name) + '</option>'; }).join('') + '</optgroup>' : '') +
+          '<optgroup label="All materials here">' + all.filter(function (m) { return fits(m.v, b.unit); }).map(function (m) { return '<option value="' + m.id + '"' + (b.choice === m.id && b.near.indexOf(m.id) < 0 ? ' selected' : '') + '>' + esc(m.v.name) + '</option>'; }).join('') + '</optgroup>';
+        var p = prices[sameName(b.name)], from;
+        if (b.choice !== 'new') { var m = materials()[b.choice], li = m && m.link && C.items.get(m.link.item); from = li ? esc(itemText(li)) + '<br><small>buys ' + qty(m.link.size) + ' ' + esc(m.unit) + '</small>' : '<span class="tag submitted">Not linked</span>'; }
+        else {
+          var it = b.item && C.items.get(b.item);
+          from = '<input type="text" list="names" data-bitem="' + i + '" aria-label="Daily Costing item for ' + esc(b.name) + '" placeholder="Not linked: type to choose" value="' + esc(it ? itemText(it) : '') + '">' +
+            ' <span class="buys">buys <input type="text" inputmode="decimal" data-bsize="' + i + '" aria-label="How many ' + esc(b.unit) + '" value="' + esc(b.size) + '"> ' + esc(b.unit) + '</span>' + (b.clash ? '<br><small class="over">A material with this name is here already, in another unit: choose one.</small>' : '');
+        }
+        return '<tr><td><b>' + esc(b.name) + '</b> <small>(' + esc(b.unit) + ')</small>' + (b.about ? '<br><small>' + esc(b.about) + '</small>' : '') + '</td><td><select data-bmat="' + i + '" aria-label="Material for ' + esc(b.name) + '">' + opts + '</select></td><td>' + from + '</td><td class="r">' + (p ? price(p) + ' / ' + esc(b.unit) : '<span class="tag submitted">No price</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<h3>Recipes of the book</h3><div class="changes" style="max-height:420px"><table class="list"><thead><tr><th>Recipe</th><th class="r">For</th><th class="r">Materials</th><th>Allergens</th><th class="r">Share</th><th class="r">Per person</th></tr></thead><tbody>' + B.recipes.map(function (x) {
+        var c = bookCost(x, prices, units);
+        return '<tr><td><b>' + esc(x.name) + '</b>' + (x.info.portion ? '<br><small>' + esc(x.info.portion) + '</small>' : '') + '</td><td class="r">' + x.yield + '</td><td class="r">' + x.lines.length + '</td><td>' + esc(x.info.allergens.join(', ')) + '</td><td class="r">' + (x.share < 100 ? x.share + '%' : '') + '</td><td class="r">' + money(c.cost) + (c.missing ? ' <small class="over">' + plural(c.missing, 'material') + ' without a price</small>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    return h;
+  }
+  function itemIndex() { var index = {}; X.items.forEach(function (i) { var t = itemText(i); index[index[t] ? t + ' #' + i.id : t] = i; }); return index; }
+  function bindBook() {
+    var input = $('bookFile');
+    if (input) input.onchange = function () { readBook(this.files[0]); };
+    if (S.book && S.book.mats.length) $('names').innerHTML = Object.keys(itemIndex()).sort().map(function (t) { return '<option value="' + esc(t) + '"></option>'; }).join('');
+  }
+  $('page').addEventListener('change', function (ev) {
+    var t = ev.target, B = S.book, d = t.dataset;
+    if (!B || !(d.bmat || d.bitem || d.bsize || d.boff)) return;
+    if (d.boff) B.off[d.boff].on = t.checked;
+    else if (d.bmat) B.mats[Number(d.bmat)].choice = t.value;
+    else if (d.bitem) { var b = B.mats[Number(d.bitem)], i = itemIndex()[t.value], p = i && Cost.parsePack(i.pack); b.item = i ? i.id : ''; if (i) b.size = p && p.unit === b.unit ? String(p.size) : ''; }
+    else B.mats[Number(d.bsize)].size = t.value.trim();
+    draw();
+  });
+  function replaceFromBook() {
+    var B = S.book, offs = Object.keys(B.off).filter(function (id) { return B.off[id].on; });
+    var wrong = B.mats.filter(function (b) { return b.choice === 'new' && b.item && !(Number(b.size) > 0); });
+    if (wrong.length) { tell('Write how much the price buys', 'For: ' + wrong.map(function (b) { return b.name + ' (' + b.unit + ')'; }).join(', ')); return; }
+    var payload = {
+      fileName: B.name, off: offs.map(function (id) { return { id: id, by: B.off[id].by }; }),
+      materials: B.mats.map(function (b) { return b.choice !== 'new' ? { name: b.name, m: b.choice } : Object.assign({ name: b.name, unit: b.unit }, b.item ? { item: b.item, size: Number(b.size) } : {}); }),
+      recipes: B.recipes.map(function (x) { return { name: x.name, yield: x.yield, lines: x.lines, info: x.info, share: x.share }; })
+    };
+    ask({
+      title: 'Replace ' + plural(B.recipes.length, 'recipe') + '?', ok: '✓ Replace', wide: true,
+      html: '<p>' + plural(B.recipes.length, 'new recipe is', 'new recipes are') + ' approved and the menu costs use them straight away. ' + plural(offs.length, 'old recipe is', 'old recipes are') + ' switched off: never deleted, each can be used again from its page. Dishes linked to an old recipe are linked to the new one.</p>' +
+        '<p>' + plural(payload.materials.filter(function (m) { return !m.m; }).length, 'new material') + '. Daily Costing is only read: nothing in it changes.</p>'
+    }).then(function (yes) {
+      if (!yes) return;
+      step('replace-recipes', payload).then(function (r) {
+        if (!r) return;
+        S.book = null;
+        tell('Recipes replaced', plural(r.recipes, 'recipe') + ' approved, ' + plural(r.off, 'old recipe') + ' switched off, ' + plural(r.materials, 'new material') + ' (' + r.linked + ' priced by Daily Costing), ' + plural(r.dishes, 'dish link') + ' moved, ' + plural(r.shares, 'share') + ' set on the Labour menu.')
+          .then(function () { show('recipes'); });
+      });
+    });
+  }
+
   // ------------------------------------------------------------------ the old desktop program (Admin)
   function drawImport() {
     var f = S.file, here = list(recipes()).length;
-    page(recipeSheetCards() + '<div class="card"><h2>Bring in the Kitchen Costing Console</h2><p>In the old program on your PC press <b>Export backup</b>, then choose that file here (kitchen-costing-….json). Its recipes are approved by you with this import. What is already here is never changed. Its menus are not needed: they come from the Menu system.</p>' +
+    page(bookCards() + recipeSheetCards() + '<div class="card"><h2>Bring in the Kitchen Costing Console</h2><p>In the old program on your PC press <b>Export backup</b>, then choose that file here (kitchen-costing-….json). Its recipes are approved by you with this import. What is already here is never changed. Its menus are not needed: they come from the Menu system.</p>' +
       '<label class="file btn main"><input type="file" id="file" accept=".json"><span>Choose the backup file…</span></label></div>' +
       (f ? '<div class="card"><div class="bar"><h2>' + esc(f.name) + '</h2><div class="push">' + button('data-do="import-cancel"', 'Cancel') + button('data-do="import"', 'Import', 'ok') + '</div></div><p>' + plural(f.old.recipes.length, 'recipe') + ' and ' + plural(f.old.materials.length, 'material') + ' with their prices.' + (here ? ' Recipes that are already here are left as they are.' : '') + '</p>' +
         (f.old.notes.length ? '<p class="warn"><b>Please check these after the import:</b><br>' + f.old.notes.map(esc).join('<br>') + '</p>' : '') + '</div>' : ''));
     $('sheetFile').onchange = function () { readRecipeSheet(this.files[0]); };
+    bindBook();
     $('file').onchange = function () {
       var file = this.files[0];
       if (!file) return;
@@ -735,7 +941,8 @@
     'check-make': makeDrafts, 'approve-checked': approveChecked,
     import: runImport, 'import-cancel': function () { S.file = null; draw(); },
     'sheet-download': downloadRecipeSheet, 'sheet-cancel': function () { S.sheet = null; draw(); },
-    'sheet-approve': function () { importRecipeSheet(true); }, 'sheet-wait': function () { importRecipeSheet(false); }
+    'sheet-approve': function () { importRecipeSheet(true); }, 'sheet-wait': function () { importRecipeSheet(false); },
+    'book-cancel': function () { S.book = null; draw(); }, 'book-replace': replaceFromBook, 'guide-edit': editGuide
   };
   // ------------------------------------------------------------------ Recipe Check (src/domain/recipe-check.js)
   var SOURCE = { camp: 'Camp Management', budget: 'Budget of Daily Costing' };
@@ -768,6 +975,13 @@
       '<div class="src"><span>People per day from</span><div class="pills" role="group" aria-label="People per day from">' + Object.keys(SOURCE).map(function (k) { return '<button type="button" data-ksrc="' + k + '" aria-pressed="' + (K.source === k) + '"' + (K.source === k ? ' class="on"' : '') + '>' + SOURCE[k] + '</button>'; }).join('') + '</div></div>' +
       '<div class="push">' + button('data-do="check-run"', K.busy ? 'Checking…' : 'Check', 'main', K.busy ? ' disabled' : '') + '</div></div>' +
       '<p class="hint">For every day the Chef confirmed in Daily Costing: the dishes of the menu × the recipe per person × the people, next to what was really used. The difference shows which recipes have too much or too little.</p></div>';
+    var out = outsideGuide();
+    if (out.length) {
+      h += '<div class="card"><div class="bar"><h2>Outside the portion guide (' + out.length + ')</h2><div class="push">' + button('data-go="recipes"', 'Portion guide') + '</div></div><p>The main material of these recipes, for one person, is more than 5 % away from the portion guide. This does not change anything by itself.</p>' +
+        '<table class="list"><thead><tr><th>Recipe</th><th>Per person</th><th></th></tr></thead><tbody>' + out.map(function (x) {
+          return '<tr><td><b>' + esc(x.name) + '</b></td><td><span class="' + (x.p.high ? 'over' : 'under') + '">' + portionText(x.p, materials()[recipes()[x.id].info.check.m]) + '</span></td><td class="r">' + button('data-open="' + x.id + '"', 'Open', 'sm') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
     if (K.failed) h += '<div class="state returned"><b>Not checked</b><span>' + esc(K.failed) + '</span></div>';
     if (!R) { page(h + (K.busy || K.failed ? '' : '<div class="empty-page"><b>Choose the days and press Check</b>Nothing is changed by a check.</div>')); if (!R && !K.busy && !K.failed && !K.asked) { K.asked = true; loadCheck(); } return; }
     if (K.stamp !== recipeStamp()) h += '<div class="state submitted"><b>Recipes or links changed since this check.</b><span>Press Check to see the new figures before making drafts.</span><div class="push">' + button('data-do="check-run"', 'Check again', 'main') + '</div></div>';
