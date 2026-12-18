@@ -24,6 +24,7 @@
     shares: {},               // percentages typed on the Dishes page and not saved yet: {menu: {dishId: text}}
     file: null, working: false,
     book: null,               // a recipe book being checked before it replaces recipes (Import page)
+    del: { recipes: {}, materials: {}, dishes: {} }, // ticked to be deleted (Admin)
     open: {}                  // which folding cards are open
   };
 
@@ -248,17 +249,17 @@
       h += '<div class="card"><div class="bar"><h2>Probably the same dish (' + near.length + ')</h2><div class="push">' + button('data-do="link-dishes"', 'Use the ticked recipes', 'main') + '</div></div><p>The name in the menu and the name of the recipe are nearly the same. Tick the right ones.</p><table class="list"><thead><tr><th></th><th>Dish in the menu</th><th>Recipe</th><th class="r">Per person</th></tr></thead><tbody>' +
         near.map(function (x) { return '<tr><td><input type="checkbox" data-near="' + esc(x.d.id) + '" data-recipe="' + esc(x.r) + '" aria-label="' + esc(x.d.name) + '"></td><td><b>' + esc(x.d.name) + '</b></td><td>' + esc(recipes()[x.r].name) + '</td><td class="r">' + money(C.recipe(recipes()[x.r], today()).cost) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
-    h += '<div class="card"><div class="bar"><div class="pills" role="group" aria-label="Show"><button type="button" data-dishes="todo"' + (S.dishes === 'todo' ? ' class="on"' : '') + '>Not complete (' + open.length + ')</button><button type="button" data-dishes="all"' + (S.dishes === 'all' ? ' class="on"' : '') + '>All dishes (' + rows.length + ')</button></div><div class="pills" role="group" aria-label="Menu">' + [{ id: '', name: 'All menus' }].concat(Menu.MENUS).map(function (m) { return '<button type="button" data-dish-menu="' + m.id + '"' + (S.dishMenu === m.id ? ' class="on"' : '') + '>' + esc(m.name) + '</button>'; }).join('') + '</div><div class="push">' + searchBox('dish', 'Search a dish') + (edits ? button('data-do="save-shares"', 'Save percentages', 'main') : '') + '</div></div>' +
-      '<p>Dishes of this week and the coming weeks. A dish takes the recipe with the same name; an Admin can choose another one.' + (S.dishMenu ? ' <b>Taken by</b>: how many of 100 people on the ' + esc(Menu.menuOf(S.dishMenu).name) + ' menu take it. For example, 4 kinds of rice where everyone takes one: 25 each.' : ' Choose a menu to see and change how many people take each dish.') + '</p><table class="list"><thead><tr><th>Dish</th><th>Menus</th><th>Times</th><th>Recipe</th><th class="r">Per person</th>' + (S.dishMenu ? '<th class="r">Taken by</th>' : '') + '<th></th></tr></thead><tbody id="rows"></tbody></table></div>';
+    h += '<div class="card"><div class="bar"><div class="pills" role="group" aria-label="Show"><button type="button" data-dishes="todo"' + (S.dishes === 'todo' ? ' class="on"' : '') + '>Not complete (' + open.length + ')</button><button type="button" data-dishes="all"' + (S.dishes === 'all' ? ' class="on"' : '') + '>All dishes (' + rows.length + ')</button></div><div class="pills" role="group" aria-label="Menu">' + [{ id: '', name: 'All menus' }].concat(Menu.MENUS).map(function (m) { return '<button type="button" data-dish-menu="' + m.id + '"' + (S.dishMenu === m.id ? ' class="on"' : '') + '>' + esc(m.name) + '</button>'; }).join('') + '</div><div class="push">' + searchBox('dish', 'Search a dish') + delButton('dishes') + (edits ? button('data-do="save-shares"', 'Save percentages', 'main') : '') + '</div></div>' +
+      '<p>Dishes of this week and the coming weeks. A dish takes the recipe with the same name; an Admin can choose another one.' + (S.dishMenu ? ' <b>Taken by</b>: how many of 100 people on the ' + esc(Menu.menuOf(S.dishMenu).name) + ' menu take it. For example, 4 kinds of rice where everyone takes one: 25 each.' : ' Choose a menu to see and change how many people take each dish.') + (isAdmin() ? ' A tick deletes the choices made for the dish (its recipes and percentages): it then takes the recipe with its name again.' : '') + '</p><table class="list"><thead><tr>' + delHead() + '<th>Dish</th><th>Menus</th><th>Times</th><th>Recipe</th><th class="r">Per person</th>' + (S.dishMenu ? '<th class="r">Taken by</th>' : '') + '<th></th></tr></thead><tbody id="rows"></tbody></table></div>';
     page(h);
     fill = function () {
       var shown = (S.dishes === 'all' ? rows : open).filter(function (d) { return found('dish', d.name + ' ' + recipeNames(d.recipes)); });
       $('rows').innerHTML = shown.map(function (d) {
         var how = d.how === 'none' ? '<span class="tag submitted">No recipe</span>' : !d.recipes.length ? '<span class="tag">No cost of its own</span>' : esc(recipeNames(d.recipes)) + (d.how === 'link' ? ' <span class="tag draft">chosen</span>' : '') +
           (d.empty ? ' <span class="tag submitted">Empty recipe</span>' : '') + (d.missing.length ? '<br><small class="over">No price: ' + esc(d.missing.join(', ')) + '</small>' : '');
-        return '<tr><td><b>' + esc(d.name) + '</b></td><td>' + Menu.MENUS.filter(function (m) { return d.on[m.id]; }).map(function (m) { return m.name; }).join(', ') + '</td><td>' + d.n + '</td><td>' + how + '</td><td class="r">' + (d.how === 'none' ? '—' : money(d.cost)) + '</td>' + shareCell(d) + '<td class="r">' +
+        return '<tr>' + delCell('dishes', d.id, d.name, dishChoice(d.id)) + '<td><b>' + esc(d.name) + '</b></td><td>' + Menu.MENUS.filter(function (m) { return d.on[m.id]; }).map(function (m) { return m.name; }).join(', ') + '</td><td>' + d.n + '</td><td>' + how + '</td><td class="r">' + (d.how === 'none' ? '—' : money(d.cost)) + '</td>' + shareCell(d) + '<td class="r">' +
           (d.recipes.length ? button('data-open="' + d.recipes[0] + '"', 'Recipe', 'sm') : d.how === 'none' ? button('data-make="' + esc(d.name) + '"', 'Make a recipe', 'sm') : '') + (isAdmin() ? ' ' + button('data-choose="' + esc(d.id) + '"', 'Choose…', 'sm') : '') + '</td></tr>';
-      }).join('') || '<tr><td colspan="7">' + (S.search.dish ? 'No dish with this name.' : 'Every dish has a full cost.') + '</td></tr>';
+      }).join('') || '<tr><td colspan="8">' + (S.search.dish ? 'No dish with this name.' : 'Every dish has a full cost.') + '</td></tr>';
       if (edits) showUnsaved();
     };
     fill();
@@ -309,12 +310,12 @@
       }).join('') + '</tbody></table></div>';
     }
     var G = guide(), rows = all.filter(function (r) { return r.v.lines; }).map(function (r) { return { id: r.id, name: r.v.name, v: r.v, c: C.recipe(r.v, day), p: r.v.off ? null : Cost.portionCheck(r.v, materials(), G) }; }).sort(byName);
-    page(h + guideCard() + '<div class="card"><div class="bar"><h2>Recipes (' + rows.filter(function (r) { return !r.v.off; }).length + ')</h2><div class="push">' + searchBox('recipe', 'Search a recipe or a material') + button('data-do="new-recipe"', '＋ New recipe', 'main') + '</div></div>' +
-      '<table class="list"><thead><tr><th>Recipe</th><th>For</th><th>Materials</th><th>On the menus</th><th class="r">Per person</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>');
+    page(h + guideCard() + '<div class="card"><div class="bar"><h2>Recipes (' + rows.filter(function (r) { return !r.v.off; }).length + ')</h2><div class="push">' + searchBox('recipe', 'Search a recipe or a material') + delButton('recipes') + button('data-do="new-recipe"', '＋ New recipe', 'main') + '</div></div>' +
+      '<table class="list"><thead><tr>' + delHead() + '<th>Recipe</th><th>For</th><th>Materials</th><th>On the menus</th><th class="r">Per person</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>');
     fill = function () {
       $('rows').innerHTML = rows.filter(function (r) { return found('recipe', r.name + ' ' + r.c.lines.map(function (l) { return l.name; }).join(' ')); }).map(function (r) {
-        return '<tr><td><b>' + esc(r.name) + '</b>' + (r.v.off ? ' <span class="tag returned">Not used any more</span>' : '') + (r.p && !r.p.ok ? ' <span class="tag submitted">Outside the portion guide</span>' : '') + '</td><td>' + plural(r.v.yield, 'person', 'people') + '</td><td>' + (r.c.lines.length || '<span class="tag submitted">Empty</span>') + (r.c.missing.length ? ' <small class="over">no price: ' + esc(r.c.missing.join(', ')) + '</small>' : '') + '</td><td>' + (used[r.id] ? plural(used[r.id], 'dish', 'dishes') : '—') + '</td><td class="r">' + money(r.c.cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', 'Open', 'sm') + '</td></tr>';
-      }).join('') || '<tr><td colspan="6">No recipe found.</td></tr>';
+        return '<tr>' + delCell('recipes', r.id, r.name) + '<td><b>' + esc(r.name) + '</b>' + (r.v.off ? ' <span class="tag returned">Not used any more</span>' : '') + (r.p && !r.p.ok ? ' <span class="tag submitted">Outside the portion guide</span>' : '') + '</td><td>' + plural(r.v.yield, 'person', 'people') + '</td><td>' + (r.c.lines.length || '<span class="tag submitted">Empty</span>') + (r.c.missing.length ? ' <small class="over">no price: ' + esc(r.c.missing.join(', ')) + '</small>' : '') + '</td><td>' + (used[r.id] ? plural(used[r.id], 'dish', 'dishes') : '—') + '</td><td class="r">' + money(r.c.cost) + '</td><td class="r">' + button('data-open="' + r.id + '"', 'Open', 'sm') + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">No recipe found.</td></tr>';
     };
     fill();
   }
@@ -564,16 +565,16 @@
     var all = allMaterials();
     var todoList = all.filter(function (m) { return m.used && m.price.from !== 'daily'; }), usedList = all.filter(function (m) { return m.used; });
     var pill = function (id, label, n) { return '<button type="button" data-materials="' + id + '"' + (S.materials === id ? ' class="on"' : '') + '>' + label + ' (' + n + ')</button>'; };
-    page(h + '<div class="card"><div class="bar"><div class="pills" role="group" aria-label="Show">' + pill('used', 'In recipes', usedList.length) + pill('todo', 'Not from Daily Costing', todoList.length) + pill('all', 'All', all.length) + '</div><div class="push">' + searchBox('material', 'Search a material') + button('data-do="new-material"', '＋ New material') + '</div></div>' +
-      '<div class="wide"><table class="list"><thead><tr><th>Material</th><th>In recipes</th><th class="r">Price today</th><th>From</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>');
+    page(h + '<div class="card"><div class="bar"><div class="pills" role="group" aria-label="Show">' + pill('used', 'In recipes', usedList.length) + pill('todo', 'Not from Daily Costing', todoList.length) + pill('all', 'All', all.length) + '</div><div class="push">' + searchBox('material', 'Search a material') + delButton('materials') + button('data-do="new-material"', '＋ New material') + '</div></div>' +
+      '<div class="wide"><table class="list"><thead><tr>' + delHead() + '<th>Material</th><th>In recipes</th><th class="r">Price today</th><th>From</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>');
     document.querySelectorAll('[data-suggest]').forEach(suggestPrice);
     fill = function () {
       $('rows').innerHTML = (S.materials === 'all' ? all : S.materials === 'todo' ? todoList : usedList).filter(function (m) { var i = m.v.link && C.items.get(m.v.link.item); return found('material', m.name + ' ' + (i ? i.desc : '')); }).map(function (m) {
         var i = m.v.link && C.items.get(m.v.link.item);
         var from = m.price.from === 'daily' ? esc(itemText(i)) + '<br><small>' + price(Cost.itemPrice(i, day)) + ' AED buys ' + qty(m.v.link.size) + ' ' + esc(m.v.unit) + '</small>' : m.price.from === 'own' ? '<span class="tag">Typed price</span>' : '<span class="tag submitted">No price</span>';
-        return '<tr><td><b>' + esc(m.name) + '</b>' + (m.v.units && m.v.units.length ? '<br><small>' + m.v.units.map(function (u) { return '1 ' + esc(u.name) + ' = ' + qty(u.size) + ' ' + esc(m.v.unit); }).join(', ') + '</small>' : '') + '</td><td>' + (m.used || '—') + '</td><td class="r">' + (m.price.from === 'none' ? '—' : price(m.price.price) + ' / ' + esc(m.v.unit)) + '</td><td>' + from + (m.price.lost ? '<br><small class="over">Its item in Daily Costing is gone or has no price</small>' : '') + '</td><td class="r">' +
+        return '<tr>' + delCell('materials', m.id, m.name) + '<td><b>' + esc(m.name) + '</b>' + (m.v.units && m.v.units.length ? '<br><small>' + m.v.units.map(function (u) { return '1 ' + esc(u.name) + ' = ' + qty(u.size) + ' ' + esc(m.v.unit); }).join(', ') + '</small>' : '') + '</td><td>' + (m.used || '—') + '</td><td class="r">' + (m.price.from === 'none' ? '—' : price(m.price.price) + ' / ' + esc(m.v.unit)) + '</td><td>' + from + (m.price.lost ? '<br><small class="over">Its item in Daily Costing is gone or has no price</small>' : '') + '</td><td class="r">' +
           (isAdmin() ? button('data-link="' + m.id + '"', m.v.link ? 'Change the link' : 'Link…', 'sm') + ' ' + button('data-material="' + m.id + '"', 'Edit', 'sm') : '') + '</td></tr>';
-      }).join('') || '<tr><td colspan="5">No material found.</td></tr>';
+      }).join('') || '<tr><td colspan="6">No material found.</td></tr>';
     };
     fill();
   }
@@ -893,13 +894,80 @@
     });
   }
 
+  // ------------------------------------------------------------------ deleting (Admin): ticked lines, or everything to start again
+  var DEL = { recipes: ['recipe', 'recipes'], materials: ['material', 'materials'], dishes: ['dish choice', 'dish choices'] };
+  /** A dish has something to delete when an Admin chose its recipes or how many people take it. */
+  function dishChoice(id) { return !!((D.dishes && D.dishes[id]) || Object.keys(D.shares || {}).some(function (m) { return D.shares[m] && D.shares[m][id]; })); }
+  function delTicked(kind) { return Object.keys(S.del[kind]).filter(function (id) { return S.del[kind][id]; }); }
+  function delCell(kind, id, name, can) { return isAdmin() ? '<td class="tick">' + (can === false ? '' : '<input type="checkbox" data-del="' + kind + '" data-id="' + esc(id) + '"' + (S.del[kind][id] ? ' checked' : '') + ' aria-label="Tick ' + esc(name) + ' to delete">') + '</td>' : ''; }
+  function delHead() { return isAdmin() ? '<th class="tick"></th>' : ''; }
+  function delButton(kind) { var n = delTicked(kind).length; return isAdmin() ? button('data-del-go="' + kind + '"', '🗑 Delete ticked' + (n ? ' (' + n + ')' : ''), 'danger', n ? '' : ' disabled') : ''; }
+  function delTotals() {
+    var shares = 0; Object.keys(D.shares || {}).forEach(function (m) { shares += Object.keys(D.shares[m] || {}).length; });
+    return { recipes: list(recipes()).length, materials: list(materials()).length, dishes: Object.keys(D.dishes || {}).length, shares: shares };
+  }
+  function startAgainCard() {
+    var t = delTotals();
+    return '<div class="card danger-zone"><h2>Start again: delete everything</h2><p>Deletes what you tick from Menu Costing, so you can bring the recipes in again from a recipe book. ' +
+      '<b>A full copy of Menu Costing is stored first</b> (Backups page of the portal), and every delete is in the activity log. Dish names come from the Menu and stay; Daily Costing, its items and prices, and the Menu are not touched.</p>' +
+      '<div class="ticks-row">' + [['recipes', 'All recipes', t.recipes], ['dishes', 'All dish choices: which recipes a dish uses, and how many people take it', t.dishes + t.shares], ['materials', 'All materials and their prices (their links to Daily Costing)', t.materials]].map(function (x) {
+        return '<label><input type="checkbox" data-wipe="' + x[0] + '"' + (x[2] ? '' : ' disabled') + '> ' + x[1] + ' <b>(' + x[2] + ')</b></label>';
+      }).join('') + '</div><div class="bar">' + button('data-do="wipe"', '🗑 Delete the ticked lists…', 'danger') + '</div>' +
+      '<p class="hint">To delete only some, tick them on the Recipes, Materials &amp; prices or Dishes page.</p></div>';
+  }
+  /** Asks for DELETE, then deletes. body: {recipes, materials, dishes} each 'all' or ids; lines: what it will delete, in words. */
+  function deleteNow(body, lines) {
+    ask({
+      title: 'Delete for good?', ok: '🗑 Delete', danger: true, wide: true,
+      html: '<p>This deletes:</p><ul>' + lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul>' +
+        '<p>It cannot be undone on this page. A full copy of Menu Costing is stored first, and can be brought back from the Backups page of the portal.</p>' +
+        '<p><label>Type <b>DELETE</b> to confirm<input type="text" id="delWord" autocomplete="off"></label></p>',
+      value: function () { return $('delWord').value.trim() === 'DELETE' ? Object.assign({ confirm: 'DELETE' }, body) : '!Type DELETE, in capital letters.'; },
+      onOpen: function () { $('delWord').focus(); }
+    }).then(function (b) {
+      if (!b) return;
+      step('delete', b).then(function (r) {
+        if (!r) return;
+        S.del = { recipes: {}, materials: {}, dishes: {} };
+        if (S.recipe && !recipes()[S.recipe]) S.recipe = null;
+        draw();
+        tell('Deleted', plural(r.recipes, 'recipe') + ', ' + plural(r.materials, 'material') + ', ' + plural(r.dishes, 'dish choice') + ' and ' + plural(r.shares, 'percentage') + ' deleted' +
+          (r.unlinked ? '; ' + plural(r.unlinked, 'dish', 'dishes') + ' lost a recipe they used' : '') + '. The copy made before is backup number ' + r.backup + '.');
+      });
+    });
+  }
+  function deleteTicked(kind) {
+    var ids = delTicked(kind), body = {};
+    if (!ids.length) return;
+    body[kind] = ids;
+    var names = ids.map(function (id) { return kind === 'recipes' ? recipes()[id].name : kind === 'materials' ? materials()[id].name : dishName(id); });
+    deleteNow(body, [plural(ids.length, DEL[kind][0], DEL[kind][1]) + ': ' + esc(names.slice(0, 30).join(', ')) + (names.length > 30 ? ' and ' + (names.length - 30) + ' more' : '')]);
+  }
+  function wipe() {
+    var t = delTotals(), body = {}, lines = [];
+    document.querySelectorAll('[data-wipe]:checked').forEach(function (x) { body[x.dataset.wipe] = 'all'; });
+    if (!Object.keys(body).length) { tell('Nothing ticked', 'Tick what to delete first.'); return; }
+    if (body.recipes) lines.push('all ' + plural(t.recipes, 'recipe') + ', approved, stopped and drafts');
+    if (body.dishes) lines.push('all ' + plural(t.dishes, 'dish choice') + ' and ' + plural(t.shares, 'percentage') + ' of people');
+    if (body.materials) lines.push('all ' + plural(t.materials, 'material') + ' with their prices');
+    deleteNow(body, lines);
+  }
+  $('page').addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t.dataset || !t.dataset.del) return;
+    S.del[t.dataset.del][t.dataset.id] = t.checked;
+    var b = document.querySelector('[data-del-go="' + t.dataset.del + '"]'), n = delTicked(t.dataset.del).length;
+    if (b) { b.disabled = !n; b.textContent = '🗑 Delete ticked' + (n ? ' (' + n + ')' : ''); }
+  });
+  $('page').addEventListener('click', function (ev) { var b = ev.target.closest('[data-del-go]'); if (b) deleteTicked(b.dataset.delGo); });
+
   // ------------------------------------------------------------------ the old desktop program (Admin)
   function drawImport() {
     var f = S.file, here = list(recipes()).length;
     page(bookCards() + recipeSheetCards() + '<div class="card"><h2>Bring in the Kitchen Costing Console</h2><p>In the old program on your PC press <b>Export backup</b>, then choose that file here (kitchen-costing-….json). Its recipes are approved by you with this import. What is already here is never changed. Its menus are not needed: they come from the Menu system.</p>' +
       '<label class="file btn main"><input type="file" id="file" accept=".json"><span>Choose the backup file…</span></label></div>' +
       (f ? '<div class="card"><div class="bar"><h2>' + esc(f.name) + '</h2><div class="push">' + button('data-do="import-cancel"', 'Cancel') + button('data-do="import"', 'Import', 'ok') + '</div></div><p>' + plural(f.old.recipes.length, 'recipe') + ' and ' + plural(f.old.materials.length, 'material') + ' with their prices.' + (here ? ' Recipes that are already here are left as they are.' : '') + '</p>' +
-        (f.old.notes.length ? '<p class="warn"><b>Please check these after the import:</b><br>' + f.old.notes.map(esc).join('<br>') + '</p>' : '') + '</div>' : ''));
+        (f.old.notes.length ? '<p class="warn"><b>Please check these after the import:</b><br>' + f.old.notes.map(esc).join('<br>') + '</p>' : '') + '</div>' : '') + startAgainCard());
     $('sheetFile').onchange = function () { readRecipeSheet(this.files[0]); };
     bindBook();
     $('file').onchange = function () {
@@ -942,7 +1010,7 @@
     import: runImport, 'import-cancel': function () { S.file = null; draw(); },
     'sheet-download': downloadRecipeSheet, 'sheet-cancel': function () { S.sheet = null; draw(); },
     'sheet-approve': function () { importRecipeSheet(true); }, 'sheet-wait': function () { importRecipeSheet(false); },
-    'book-cancel': function () { S.book = null; draw(); }, 'book-replace': replaceFromBook, 'guide-edit': editGuide
+    'book-cancel': function () { S.book = null; draw(); }, 'book-replace': replaceFromBook, 'guide-edit': editGuide, wipe: wipe
   };
   // ------------------------------------------------------------------ Recipe Check (src/domain/recipe-check.js)
   var SOURCE = { camp: 'Camp Management', budget: 'Budget of Daily Costing' };

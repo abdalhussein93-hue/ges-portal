@@ -672,6 +672,83 @@ class MenuCostService {
     await this.record(user, 'menucost-replace', Object.assign({ fileName: file }, done));
     return result;
   }
+
+  // ------------------------------------------------------------------ deleting, to start again
+  /**
+   * Admin: deletes recipes, materials (with their price and link) and the choices made for dishes (which
+   * recipes a dish uses, and how many people take it). Each is 'all' or a list of ids.
+   *   {recipes, materials, dishes, confirm}   confirm must be "DELETE"
+   * A full copy of Menu Costing is stored first (Backups page). Dish names belong to the Menu and stay;
+   * Daily Costing and the Menu are only read. A material still used by a recipe that stays is not deleted.
+   */
+  async remove(user, body) {
+    if (!isObj(body) || String(body.confirm || '').trim() !== 'DELETE') throw new UserError('Type DELETE to confirm.');
+    const pick = (v, what) => {
+      if (v === 'all') return 'all';
+      if (v === undefined || v === null) return [];
+      if (!Array.isArray(v) || v.length > MAX_IMPORT_RECIPES * 4 || v.some(x => typeof x !== 'string')) throw new UserError(`The ${what} to delete are not valid.`);
+      return [...new Set(v)];
+    };
+    const want = { recipes: pick(body.recipes, 'recipes'), materials: pick(body.materials, 'materials'), dishes: pick(body.dishes, 'dishes') };
+    const names = { recipes: [], materials: [] };
+    const plan = doc => {
+      const recipes = doc.recipes || {}, materials = doc.materials || {}, links = doc.dishes || {}, shares = isObj(doc.shares) ? doc.shares : {};
+      const ids = (kind, list) => {
+        if (want[kind] === 'all') return Object.keys(list);
+        for (const id of want[kind]) if (!own(list, id)) throw new UserError(`Something you ticked is not in the list any more. Open the page again.`, 409);
+        return want[kind];
+      };
+      const rIds = ids('recipes', recipes), mIds = ids('materials', materials), gone = new Set(rIds);
+      const dishIds = want.dishes === 'all' ? [...new Set(Object.keys(links).concat(...Object.values(shares).filter(isObj).map(Object.keys)))] : want.dishes;
+      const ops = [], counts = { recipes: rIds.length, materials: mIds.length, dishes: 0, shares: 0, unlinked: 0 };
+      // a material that a recipe still uses stays, so no recipe loses a line without being told
+      const goneM = new Set(mIds);
+      for (const [id, r] of Object.entries(recipes)) {
+        if (gone.has(id)) continue;
+        const l = [].concat(r.lines || [], (r.draft && r.draft.lines) || []).find(x => goneM.has(x.m));
+        if (l) throw new UserError(`${materials[l.m].name} is used by the recipe ${r.name}. Delete that recipe too, or take the material out of it first.`, 409);
+      }
+      if (want.recipes === 'all') { if (rIds.length) ops.push(set(['recipes'], {})); } else rIds.forEach(id => ops.push(del(['recipes', id])));
+      if (want.materials === 'all') { if (mIds.length) ops.push(set(['materials'], {})); } else mIds.forEach(id => ops.push(del(['materials', id])));
+      // the choices for dishes
+      const dropped = new Set(dishIds);
+      if (want.dishes === 'all') {
+        counts.dishes = Object.keys(links).length;
+        counts.shares = Object.values(shares).filter(isObj).reduce((n, s) => n + Object.keys(s).length, 0);
+        if (counts.dishes) ops.push(set(['dishes'], {}));
+        if (Object.keys(shares).length) ops.push(set(['shares'], {}));
+      } else {
+        for (const id of dishIds) {
+          if (own(links, id)) { ops.push(del(['dishes', id])); counts.dishes++; }
+          for (const [menu, s] of Object.entries(shares)) if (isObj(s) && own(s, id)) { ops.push(del(['shares', menu, id])); counts.shares++; }
+        }
+      }
+      // a dish that keeps its choice but loses a recipe: without the deleted ones, or found by its name again
+      if (gone.size) {
+        for (const [dish, link] of Object.entries(links)) {
+          if (dropped.has(dish) || !isObj(link) || !Array.isArray(link.r) || !link.r.some(r => gone.has(r))) continue;
+          const r = link.r.filter(x => !gone.has(x));
+          ops.push(r.length ? set(['dishes', dish], Object.assign({}, link, { r }, this.stamp(user))) : del(['dishes', dish]));
+          counts.unlinked++;
+        }
+      }
+      if (!ops.length) throw new UserError('Tick what to delete first.');
+      names.recipes = rIds.map(id => recipes[id].name);
+      names.materials = mIds.map(id => materials[id].name);
+      return { ops, counts };
+    };
+    const now = this.documents.get(KEY).doc;
+    plan(isObj(now) ? now : {}); // refuse before a copy is made
+    const what = ['recipes', 'materials', 'dishes'].filter(k => want[k] === 'all' || want[k].length).join(', ');
+    const copy = await this.documents.snapshotNow(KEY, user.username, `Before delete in Menu Costing: ${what}`);
+    const result = await this.save(user, doc => { const p = plan(doc); return { ops: p.ops, result: Object.assign({ backup: copy.id }, p.counts) }; });
+    const list = n => (n.length > 60 ? n.slice(0, 60).join(', ') + ` and ${n.length - 60} more` : n.join(', '));
+    const done = Object.assign({}, result);
+    delete done.rev;
+    await this.record(user, 'menucost-delete', Object.assign(done, { all: ['recipes', 'materials', 'dishes'].filter(k => want[k] === 'all').join(', ') || 'no',
+      recipeNames: list(names.recipes), materialNames: list(names.materials) }));
+    return result;
+  }
 }
 
 /** Numbers for the portal admin's home page. `day`: today in camp time. */

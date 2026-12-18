@@ -83,6 +83,11 @@ One live web portal for the Global Emirates Services apps. Sign in once, pick an
   off (never deleted), dish links moved to the new recipe, and Labour menu dishes without a share take the recipe's
   share (80: meat and eggs). A book with any mistake, an old recipe with a draft, or a name already in use is refused
   with nothing changed. Daily Costing and the Menu are only read.
+* **Deleting** (Admin): tick recipes, materials (with their price and Daily Costing link) or dish choices (the recipes
+  chosen for a dish and its percentages) on their pages and press *Delete ticked*, or delete whole lists with
+  **Import > Start again**. DELETE must be typed. A full copy of Menu Costing is stored first (Backups page), and the
+  delete is in the activity log. A material still used by a recipe that stays is not deleted; a dish that used a deleted
+  recipe keeps its other recipes or is found by name again. Dish names (Menu), Daily Costing and its prices are not touched.
 * **How it is made** on every recipe: method, allergens (gluten, milk, egg, fish, soy, mustard, nuts) and portion per
   person. Chef or Admin; it changes no cost, so it needs no approval, and is kept in the history.
 * **Portion guide** (Recipes page, Admin changes it): portions per person. A recipe that names a guide line and its main

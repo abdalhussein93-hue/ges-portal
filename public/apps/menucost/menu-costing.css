@@ -1,6 +1,8 @@
 /* Menu Costing: what it has more than the Menu page (see /shared/menu-look.css) */
 :root{--navy:#115e59;--blue:#2f8f86;--pale:#e2efed}
 h1{font-size:19px;color:var(--navy)}
+/* every page stays in sight: the tabs go on a second line when the window is narrow */
+.tabs{flex-wrap:wrap;overflow:visible;min-width:0}
 .tabs .n.quiet{background:rgba(255,255,255,.25);color:#fff}
 .tabs button.on .n.quiet{background:var(--pale);color:var(--navy)}
 
@@ -94,6 +96,18 @@ ul.notes{margin:8px 0;padding-left:20px;color:var(--muted);line-height:1.5}
 #dlgBody .ticks input{width:16px;height:16px;vertical-align:-3px}
 #dlgBody select,#dlgBody textarea,#dlgBody input[type=text]{display:block;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;font-family:inherit}
 #dlgBody textarea{line-height:1.45;resize:vertical}
+
+/* Deleting (Admin) */
+.btn.danger{color:var(--red);border-color:#fca5a5;background:#fff}
+.btn.danger:hover:not(:disabled){background:var(--red-bg)}
+.btn.danger:disabled{color:var(--muted);border-color:var(--line)}
+.list .tick{width:30px}
+.list .tick input{width:18px;height:18px}
+.danger-zone{border-left:4px solid #ef4444}
+.danger-zone h2{color:var(--red)}
+.ticks-row{display:flex;flex-direction:column;gap:8px;margin:10px 0 12px}
+.ticks-row label{font-weight:500;cursor:pointer}
+.ticks-row input{width:17px;height:17px;vertical-align:-3px;margin-right:6px}
 
 /* Excel / PDF */
 .topbar #download{margin-left:auto;color:var(--text)}

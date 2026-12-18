@@ -57,6 +57,7 @@ function register(router, { apps, menuCost }) {
   step('replace-recipes', ADMIN, IMPORT, (user, body) => menuCost.replaceRecipes(user, body));
   step('info', EDIT, RECIPE, (user, body) => menuCost.saveInfo(user, body));
   step('guide', ADMIN, RECIPE, (user, body) => menuCost.saveGuide(user, body));
+  step('delete', ADMIN, LINKS, (user, body) => menuCost.remove(user, body));
 }
 
 module.exports = { register };
