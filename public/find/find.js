@@ -36,10 +36,16 @@
   }).then(function (d) {
     $('campName').textContent = d.camp.name;
     document.title = 'Find a room · ' + d.camp.name;
-    map.setPicture('/api/find/' + encodeURIComponent(camp) + '/map?v=' + d.map.ver, d.map.w, d.map.h);
+    var base = '/api/find/' + encodeURIComponent(camp);
+    // the phone copies, once an Admin made them: a phone never opens the whole (very large) picture
+    var parts = d.map.parts ? { levels: window.GESRooms.mapLevels(d.map.w, d.map.h), tile: window.GESRooms.TILE,
+      url: function (name) { return base + '/part/' + name + '?v=' + d.map.ver; } } : null;
+    map.setHome(d.home);
+    map.setPicture(base + '/map?v=' + d.map.ver, d.map.w, d.map.h, parts);
     search.setData(d);
     $('q').disabled = false;
     if (ask.get('r')) search.find(ask.get('r'));
+    else if (search.here()) map.showAround(search.here(), 0.3); // a scanned poster: start where the person stands
   }).catch(function (e) {
     map.setEmptyText(e && e.message ? e.message : 'There is no connection to the server. Please try again.');
   });

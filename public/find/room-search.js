@@ -6,7 +6,7 @@
  *     onShow(place | null): a place is shown (or none); onMiss(): a tap beside every box (default: close the card)
  *   search.setData({places: [{id, b, block, r, n, x, y, w, h}], marks: [{id, name, x, y, w, h}],
  *                   paths: [{id, pts}], mPerWidth, map: {w, h}})
- *   search.show(placeId)     search.tapAt(x, y)     search.find(text)     search.setFrom(markId)
+ *   search.show(placeId)     search.tapAt(x, y)     search.find(text)     search.setFrom(markId)     search.here()
  * "From" is where the person stands (the place of the poster they scanned, or one they pick): the way to the
  * room starts there and follows the walkways.
  */
@@ -32,7 +32,7 @@
       mPerWidth = (d && d.mPerWidth) || 0;
       var size = d && d.map;
       mapW = size && size.w || 1; mapH = size && size.h || 1;
-      net =size && size.w && d.paths && d.paths.length ? R.buildNetwork(d.paths, size.w, size.h) : null;
+      net = size && size.w && d.paths && d.paths.length ? R.buildNetwork(d.paths, size.w, size.h) : null;
       if (o.showPaths) o.map.setLines((d.paths || []).map(function (p) { return { id: p.id, pts: p.pts, kind: 'path' }; }));
       o.map.setBoxes(boxes());
       if (from && !mark(from)) from = null;
@@ -154,6 +154,8 @@
     return {
       setData: setData, show: show, clear: clear, tapAt: tapAt, setFrom: setFrom,
       from: function () { return from; },
+      /** Where the person stands ([x, y] of the picture), or null. */
+      here: function () { var m = from && mark(from); return m ? centre(m) : null; },
       /** Shows the room typed (e.g. from the address), if it is on the map. */
       find: function (text) { o.input.value = text; var hits = list(text); if (hits.length) show(hits[0].id); return hits.length > 0; }
     };

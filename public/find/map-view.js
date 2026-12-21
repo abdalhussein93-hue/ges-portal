@@ -3,7 +3,13 @@
  * with boxes drawn on it. Used by the Room Finder page (/rooms/) and the open search (/find/<camp>/).
  *
  *   var map = GESMapView.create(element, {onTap: function (x, y) {}, onDraw: function (box) {}})
- *   map.setPicture(url, width, height)      map.setBoxes([{id, x, y, w, h, kind, label}])
+ *   map.setPicture(url, width, height, parts)   parts (optional): {levels: GESRooms.mapLevels(w, h), tile, url(name)}:
+ *                                           a small copy is shown first and only the tiles in sight are loaded,
+ *                                           as sharp as the screen needs (a phone never opens the whole picture)
+ *   map.setHome({x, y, w, h} | null)        the part the map opens on (and ⤢ goes back to)
+ *   map.view()                              the part of the picture in sight now, {x, y, w, h}
+ *   map.showAround([x, y], part)            zooms to a point, showing `part` of the picture's width
+ *   map.setBoxes([{id, x, y, w, h, kind, label}])
  *   map.focus(box, label)                   map.clearFocus()       map.fit()
  *   map.setLines([{id, pts: [[x, y]], kind}])   walkways ('path', 'path picked', 'draft')
  *   map.setRoute({head, main, tail} | null)     the way to a room, drawn over everything
@@ -37,6 +43,7 @@
     var img = el('img', 'mv-img', layer);
     img.alt = 'Camp layout';
     img.draggable = false;
+    var tilesBox = el('div', 'mv-tiles', layer);
     var over = svg('svg', { class: 'mv-over', preserveAspectRatio: 'none' }, layer);
     var gBoxes = svg('g', {}, over);
     var draft = svg('rect', { class: 'mv-draft' }, over);
@@ -56,7 +63,8 @@
     tools.innerHTML = '<button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit" aria-label="Show the whole map">⤢</button>';
     var empty = el('div', 'mv-empty', root);
 
-    var W = 0, H = 0, s = 1, tx = 0, ty = 0, fitScale = 1, mode = 'pan';
+    var W = 0, H = 0, s = 1, tx = 0, ty = 0, fitScale = 1, mode = 'pan', home = null;
+    var parts = null, tiles = {}, tileTimer = 0;
     var boxes = [], focused = null, anim = 0;
 
     function size() { return { w: root.clientWidth || 1, h: root.clientHeight || 1 }; }
@@ -64,6 +72,7 @@
     function render() {
       layer.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
       placeLines();
+      if (parts && !tileTimer) tileTimer = setTimeout(function () { tileTimer = 0; placeTiles(); }, 160);
       if (focused) {
         var px = tx + (focused.x + focused.w / 2) * W * s, py = ty + focused.y * H * s;
         pin.style.transform = 'translate(' + px + 'px,' + py + 'px)';
@@ -89,14 +98,49 @@
       keepInside();
       render();
     }
+    /** Shows the part the map opens on (set by an Admin), or the whole picture. */
     function fit() {
       if (!W) return;
       var v = size();
       fitScale = Math.min(v.w / W, v.h / H) * 0.98;
-      s = fitScale;
-      tx = (v.w - W * s) / 2; ty = (v.h - H * s) / 2;
+      var b = home || { x: 0, y: 0, w: 1, h: 1 };
+      var whole = Math.min(v.w / (b.w * W), v.h / (b.h * H)), fill = Math.max(v.w / (b.w * W), v.h / (b.h * H));
+      // a wide camp on a tall phone would be a thin strip: there it opens between "all of it" and "filling the screen"
+      var crosswise = (v.w > v.h) !== (b.w * W > b.h * H);
+      s = clamp((crosswise ? Math.sqrt(whole * fill) : whole) * 0.98, fitScale, MAX_SCALE);
+      tx = v.w / 2 - (b.x + b.w / 2) * W * s; ty = v.h / 2 - (b.y + b.h / 2) * H * s;
       render();
     }
+
+    // ------------------------------------------------------------------ tiles: only what is in sight, as sharp as needed
+    function placeTiles() {
+      if (!parts || !W) return;
+      var levels = parts.levels, T = parts.tile, dpr = Math.min(window.devicePixelRatio || 1, 2), need = s * W * dpr;
+      var li = levels.length - 1;
+      for (var i = 0; i < levels.length; i++) if (levels[i].w >= need * 0.85) { li = i; break; }
+      var want = {};
+      if (li > 0) {
+        var L = levels[li], fx = L.w / W, fy = L.h / H, v = size();
+        var x0 = Math.max(0, -tx / s), x1 = Math.min(W, (v.w - tx) / s), y0 = Math.max(0, -ty / s), y1 = Math.min(H, (v.h - ty) / s);
+        if (x1 > x0 && y1 > y0) {
+          var c0 = Math.floor(x0 * fx / T), c1 = Math.min(L.cols - 1, Math.floor(x1 * fx / T)), r0 = Math.floor(y0 * fy / T), r1 = Math.min(L.rows - 1, Math.floor(y1 * fy / T));
+          for (var r = r0; r <= r1; r++) for (var c = c0; c <= c1; c++) want[li + '-' + c + '-' + r] = { c: c, r: r, L: L, fx: fx, fy: fy };
+        }
+      }
+      Object.keys(tiles).forEach(function (n) { if (!want[n]) { tilesBox.removeChild(tiles[n]); delete tiles[n]; } });
+      Object.keys(want).forEach(function (n) {
+        if (tiles[n]) return;
+        var t = want[n], pw = Math.min(T, t.L.w - t.c * T), ph = Math.min(T, t.L.h - t.r * T);
+        var im = document.createElement('img');
+        im.className = 'mv-tile'; im.alt = ''; im.draggable = false; im.decoding = 'async';
+        // a hair larger than its place, so no thin gaps show between tiles
+        im.style.cssText = 'left:' + (t.c * T / t.fx) + 'px;top:' + (t.r * T / t.fy) + 'px;width:' + (pw / t.fx + 0.6) + 'px;height:' + (ph / t.fy + 0.6) + 'px';
+        im.src = parts.url(n);
+        tilesBox.appendChild(im);
+        tiles[n] = im;
+      });
+    }
+    function clearTiles() { clearTimeout(tileTimer); tileTimer = 0; tiles = {}; tilesBox.innerHTML = ''; }
     /** Moves smoothly to a scale and a point of the picture (in parts) shown at the middle of the part not covered. */
     function flyTo(ns, fx, fy) {
       cancelAnimationFrame(anim);
@@ -276,8 +320,11 @@
     }
 
     return {
-      setPicture: function (url, w, h) {
+      setPicture: function (url, w, h, p) {
+        clearTiles();
+        parts = p && p.levels && p.levels.length ? p : null;
         if (!url) { W = H = 0; img.removeAttribute('src'); layer.hidden = true; screen.style.display = 'none'; empty.hidden = false; return; }
+        if (parts) url = parts.url('0-0-0'); // the small copy; tiles come on top when zoomed in
         W = w; H = h; layer.hidden = false; screen.style.display = ''; empty.hidden = true;
         layer.style.width = w + 'px'; layer.style.height = h + 'px';
         over.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
@@ -289,6 +336,19 @@
         drawAll(); fit();
       },
       setEmptyText: function (t) { empty.textContent = t; },
+      setHome: function (b) { home = b && b.w > 0 && b.h > 0 ? b : null; },
+      /** The part of the picture in sight now ({x, y, w, h}), or null. */
+      view: function () {
+        if (!W) return null;
+        var v = size(), x0 = Math.max(0, -tx / s / W), y0 = Math.max(0, -ty / s / H);
+        var x1 = Math.min(1, (v.w - tx) / s / W), y1 = Math.min(1, (v.h - ty) / s / H);
+        return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+      },
+      showAround: function (pt, part) {
+        if (!W || !pt) return;
+        var v = uncovered(), ns = clamp(v.w / (Math.max(0.02, part || 0.3) * W), fitScale, MAX_SCALE);
+        flyTo(ns, pt[0], pt[1]);
+      },
       setBoxes: function (list) { boxes = list || []; if (W) drawBoxes(); },
       setLines: function (list) { lines = list || []; if (W) drawLines(); },
       setRoute: function (r) { routeNow = r || null; if (W) drawRoute(); if (routeNow) flash(); },

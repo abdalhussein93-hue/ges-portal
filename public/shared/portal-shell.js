@@ -81,6 +81,7 @@
     'rooms-map': ['put a new layout picture in Room Finder', 'data'], 'rooms-place': ['drew or moved a room on the Room Finder map', 'data'], 'rooms-unplace': ['removed a room from the Room Finder map', 'data'],
     'rooms-mark': ['drew or changed a landmark on the Room Finder map', 'data'], 'rooms-unmark': ['removed a landmark from the Room Finder map', 'data'], 'rooms-open': ['opened or closed the Room Finder search to everyone', 'data'],
     'rooms-path': ['drew a walkway on the Room Finder map', 'data'], 'rooms-unpath': ['removed a walkway from the Room Finder map', 'data'], 'rooms-scale': ['set the scale of the Room Finder map', 'data'],
+    'rooms-parts': ['made the phone copies of the Room Finder map', 'data'], 'rooms-home': ['set where the Room Finder map opens', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 

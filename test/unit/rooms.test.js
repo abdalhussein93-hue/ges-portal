@@ -161,3 +161,20 @@ test('walking distance and time', () => {
   assert.equal(R.walkText(0.001, 800), '5 m · 1 min walk');
   assert.equal(R.walkText(0.3, 0), '', 'no scale: no metres');
 });
+
+test('phone copies: levels of a large picture, and its tiles', () => {
+  const L = R.mapLevels(6000, 4241);
+  assert.deepEqual(L.map(l => [l.w, l.h, l.cols, l.rows]), [[1500, 1060, 1, 1], [3000, 2121, 3, 3], [6000, 4241, 6, 5]]);
+  assert.deepEqual(R.mapLevels(800, 600).map(l => [l.w, l.h]), [[800, 600]], 'a small picture is one level');
+  const parts = R.mapParts(6000, 4241);
+  assert.equal(parts.length, 1 + 9 + 30);
+  assert.deepEqual(R.mapPart(6000, 4241, '2-5-4'), { name: '2-5-4', level: 2, col: 5, row: 4, w: 880, h: 145 });
+  assert.equal(R.mapPart(6000, 4241, '2-6-0'), null);
+  assert.equal(R.mapPart(6000, 4241, 'x/0-0-0'), null);
+});
+
+test('where the map opens', () => {
+  assert.equal(R.homeOf({}), null);
+  assert.equal(R.homeOf({ settings: { home: { x: 0.1, y: 0.1, w: 0.01, h: 0.5 } } }), null, 'too small');
+  assert.deepEqual(R.homeOf({ settings: { home: { x: 0.1, y: 0.2, w: 0.6, h: 0.5 } } }), { x: 0.1, y: 0.2, w: 0.6, h: 0.5 });
+});

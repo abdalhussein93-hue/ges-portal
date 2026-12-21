@@ -3,13 +3,17 @@
  *
  * Document of one camp (key: Camps.docKey('rooms', campId)):
  *   { version: 1,
- *     map:      {w, h, ver, fileName, at, by} | null    the layout picture (the file itself is in app_files, name "map")
+ *     map:      {w, h, ver, fileName, at, by, parts} | null    the layout picture (the file itself is in app_files,
+ *                                                       name "map"); parts: true when its phone copies are made
+ *                                                       (smaller copies and tiles, see mapLevels)
  *     places:   {p1: {b, r, x, y, w, h, at, by}}        a room of Camp Management (block b, room r) drawn on the map
  *     marks:    {k1: {name, x, y, w, h, at, by}}        a landmark ("Main gate", "Sr. Dining Hall") drawn on the map
  *     paths:    {w1: {pts: [[x, y], ...], at, by}}      a walkway: the route to a room follows these lines
  *     settings: {open: true|false,                      open: anyone may search the map at /find without signing in
  *                                                       (closed until an Admin opens it)
- *                mPerWidth: 850} }                      metres across the whole picture (for distances), if set
+ *                mPerWidth: 850,                        metres across the whole picture (for distances), if set
+ *                home: {x, y, w, h}} }                  the part of the picture the map opens on (the camp, not
+ *                                                       the empty paper around it), if set
  * x, y, w, h are parts of the picture (0 to 1), so a sharper picture of the same layout keeps every box in place.
  * The rooms and their numbers come from Camp Management; the map never holds the names of the people in them.
  */
@@ -299,6 +303,53 @@
     return { head: [back(A), back(s.pt)], main: main.map(back), tail: [back(e.pt), back(B)], length: len / w, direct: false };
   }
 
+  // ------------------------------------------------------------------ phone copies of the picture
+  /*
+   * A large picture (e.g. 6000 x 4241) is too heavy for a phone. So it is kept in levels: level 0 is one small copy
+   * (at most BASE_SIDE pixels), each next level is twice as sharp, up to the picture itself. Levels after 0 are cut
+   * into tiles of TILE pixels, and a phone only loads the tiles it shows, at the sharpness it needs.
+   * Part names: "0-0-0" (level 0), "<level>-<column>-<row>".
+   */
+  var TILE = 1024, BASE_SIDE = 1600, MAX_PART_BYTES = 4 * 1024 * 1024;
+
+  /** The levels of a picture of w x h: [{w, h, cols, rows}], smallest first. */
+  function mapLevels(w, h) {
+    var out = [], k = 0;
+    while (k < 6) {
+      var lw = Math.max(1, Math.round(w / Math.pow(2, k))), lh = Math.max(1, Math.round(h / Math.pow(2, k)));
+      out.unshift({ w: lw, h: lh, cols: Math.ceil(lw / TILE), rows: Math.ceil(lh / TILE) });
+      if (Math.max(lw, lh) <= BASE_SIDE) break;
+      k++;
+    }
+    out[0].cols = 1; out[0].rows = 1; // level 0 is one picture
+    return out;
+  }
+  /** Every part of a picture: [{name, level, col, row, w, h}] (w, h: its size in pixels). */
+  function mapParts(w, h) {
+    var out = [];
+    mapLevels(w, h).forEach(function (L, level) {
+      for (var r = 0; r < L.rows; r++) {
+        for (var c = 0; c < L.cols; c++) {
+          var pw = level ? Math.min(TILE, L.w - c * TILE) : L.w, ph = level ? Math.min(TILE, L.h - r * TILE) : L.h;
+          out.push({ name: level + '-' + c + '-' + r, level: level, col: c, row: r, w: pw, h: ph });
+        }
+      }
+    });
+    return out;
+  }
+  /** The part of that name of a picture of w x h, or null. */
+  function mapPart(w, h, name) {
+    if (!/^\d{1,2}-\d{1,3}-\d{1,3}$/.test(String(name))) return null;
+    var all = mapParts(w, h);
+    for (var i = 0; i < all.length; i++) if (all[i].name === name) return all[i];
+    return null;
+  }
+  /** Where the map opens: the part set by an Admin, or the whole picture. */
+  function homeOf(doc) {
+    var h = doc && isObj(doc.settings) ? cleanBox(doc.settings.home) : null;
+    return h && h.w >= 0.05 && h.h >= 0.05 ? h : null;
+  }
+
   /** "240 m · 3 min walk" for a length in parts of the picture's width, or '' without a scale. */
   function walkText(length, mPerWidth) {
     if (!(mPerWidth > 0)) return '';
@@ -310,6 +361,7 @@
     MIN_BOX: MIN_BOX, MAX_MAP_BYTES: MAX_MAP_BYTES, MAX_MAP_SIDE: MAX_MAP_SIDE, DEFAULT_CAMP_NAME: DEFAULT_CAMP_NAME, MAX_PATH_POINTS: MAX_PATH_POINTS,
     key: key, cleanBox: cleanBox, nameProblem: nameProblem, campRooms: campRooms, natural: natural,
     search: search, nearestMark: nearestMark, imageInfo: imageInfo, isOpen: isOpen, scaleOf: scaleOf, cleanScale: cleanScale,
-    cleanPath: cleanPath, buildNetwork: buildNetwork, route: route, walkText: walkText
+    cleanPath: cleanPath, buildNetwork: buildNetwork, route: route, walkText: walkText,
+    TILE: TILE, MAX_PART_BYTES: MAX_PART_BYTES, mapLevels: mapLevels, mapParts: mapParts, mapPart: mapPart, homeOf: homeOf
   };
 });

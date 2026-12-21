@@ -12,7 +12,7 @@ const Camps = require('../domain/camps');
 const { cleanOps } = require('../domain/operations');
 const { UserError } = require('../domain/apps/common');
 
-const APP = 'rooms', MAP = 'map', MAP_BEFORE = 'map-before';
+const APP = 'rooms', MAP = 'map', MAP_BEFORE = 'map-before', PART = 'part:'; // a phone copy: "part:<ver>:<name>"
 const MAX_PLACES = 20000, MAX_MARKS = 500, MAX_PATHS = 3000;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -110,6 +110,8 @@ class RoomsService {
       return { ops: [set(['map'], Object.assign({ w: info.w, h: info.h, type: info.type, ver, fileName: name, bytes: content.length }, this.stamp(user)))], result: { ver, w: info.w, h: info.h } };
     });
     await this.record(user, campId, 'rooms-map', { fileName: name, bytes: content.length, w: info.w, h: info.h }, ip);
+    // the phone copies of the pictures before are copies only (the picture itself is kept): they can go
+    await this.files.removeStartingWith(key, PART);
     return result;
   }
 
@@ -119,6 +121,65 @@ class RoomsService {
     if (!doc.map) return null;
     const file = await this.files.get(this.key(campId), MAP);
     return file ? { content: file.content, type: doc.map.type || file.savedLabel || 'application/octet-stream', ver: doc.map.ver } : null;
+  }
+
+  /** The picture of this version, or a 409 when a newer one was put meanwhile. */
+  currentMap(campId, ver) {
+    const doc = this.doc(campId);
+    if (!doc.map) throw new UserError('Put the layout picture first.', 409);
+    if (Number(ver) !== doc.map.ver) throw new UserError('The layout picture was changed meanwhile. Reload the page and make the phone copies again.', 409);
+    return doc.map;
+  }
+
+  /** One phone copy of the picture (made in the Admin's browser, see Rooms.mapParts). */
+  async putPart(user, campId, ver, name, content) {
+    const map = this.currentMap(campId, ver);
+    const part = Rooms.mapPart(map.w, map.h, name);
+    if (!part) throw new UserError('This is not a part of the layout picture.');
+    if (!content || !content.length) throw new UserError('The part is empty.');
+    if (content.length > Rooms.MAX_PART_BYTES) throw new UserError('This part of the picture is too large.', 413);
+    const info = Rooms.imageInfo(content);
+    if (!info || Math.abs(info.w - part.w) > 1 || Math.abs(info.h - part.h) > 1) throw new UserError(`Part ${name} must be a ${part.w} x ${part.h} picture.`);
+    await this.files.put({ appId: this.key(campId), name: `${PART}${ver}:${name}`, fileName: name, savedLabel: info.type, content, username: user.username });
+    return { name };
+  }
+
+  /** All parts are there: the map uses them from now on. */
+  async finishParts(user, campId, input, ip) {
+    const map = this.currentMap(campId, input.ver);
+    const have = new Set(await this.files.names(this.key(campId), `${PART}${map.ver}:`));
+    const missing = Rooms.mapParts(map.w, map.h).filter(p => !have.has(`${PART}${map.ver}:${p.name}`));
+    if (missing.length) throw new UserError(`${missing.length} parts of the picture are missing. Make the phone copies again.`, 409);
+    const result = await this.save(user, campId, doc => {
+      if (!doc.map || doc.map.ver !== map.ver) throw new UserError('The layout picture was changed meanwhile.', 409);
+      return { ops: doc.map.parts === true ? [] : [set(['map', 'parts'], true)], result: { parts: have.size } };
+    });
+    await this.record(user, campId, 'rooms-parts', { ver: map.ver, parts: have.size }, ip);
+    return result;
+  }
+
+  /** A phone copy, while it belongs to the picture shown: {content, type, ver} or null. */
+  async partFile(campId, name) {
+    const doc = this.doc(campId);
+    if (!doc.map || doc.map.parts !== true || !Rooms.mapPart(doc.map.w, doc.map.h, name)) return null;
+    const file = await this.files.get(this.key(campId), `${PART}${doc.map.ver}:${name}`);
+    return file ? { content: file.content, type: file.savedLabel || 'application/octet-stream', ver: doc.map.ver } : null;
+  }
+
+  /** Where the map opens ({x, y, w, h} of the picture), or null for the whole picture. */
+  async setHome(user, campId, input, ip) {
+    let home = null;
+    if (input.home) {
+      home = Rooms.cleanBox(input.home);
+      if (!home || home.w < 0.05 || home.h < 0.05) throw new UserError('Show a larger part of the map first.');
+    }
+    const result = await this.save(user, campId, doc => {
+      if (!doc.map) throw new UserError('Put the layout picture first.', 409);
+      if (!home) return { ops: isObj(doc.settings) && doc.settings.home ? [del(['settings', 'home'])] : [], result: { home: null } };
+      return { ops: [isObj(doc.settings) ? set(['settings', 'home'], home) : set(['settings'], { home })], result: { home } };
+    });
+    await this.record(user, campId, 'rooms-home', { home }, ip);
+    return result;
   }
 
   // ------------------------------------------------------------------ rooms on the map
@@ -262,7 +323,8 @@ class RoomsService {
     const marks = Object.entries(doc.marks || {}).map(([id, m]) => ({ id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h }));
     const paths = Object.entries(doc.paths || {}).map(([id, p]) => ({ id, pts: p.pts }));
     const c = this.camp(campId);
-    return { camp: { id: c.id, name: c.name }, open: Rooms.isOpen(doc), map: doc.map ? { w: doc.map.w, h: doc.map.h, ver: doc.map.ver } : null, places, marks, paths, mPerWidth: Rooms.scaleOf(doc) };
+    return { camp: { id: c.id, name: c.name }, open: Rooms.isOpen(doc), map: doc.map ? { w: doc.map.w, h: doc.map.h, ver: doc.map.ver, parts: doc.map.parts === true } : null,
+      places, marks, paths, mPerWidth: Rooms.scaleOf(doc), home: Rooms.homeOf(doc) };
   }
 
   /** For /find: the view, only while the Admin keeps the search open. */

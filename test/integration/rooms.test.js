@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { testDatabaseUrl, wipeDatabase, startPortal, ADMIN_PASSWORD } = require('./harness');
 const { campDoc } = require('../fixtures/data');
+const Rooms = require('../../src/domain/rooms');
 
 const url = testDatabaseUrl();
 
@@ -152,7 +153,8 @@ test('room finder', async t => {
     await ok('open', admin, { open: true });
     const f = await P.request('GET', '/api/find/gv');
     assert.equal(f.status, 200, f.text);
-    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'mPerWidth', 'map', 'marks', 'paths', 'places']);
+    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'home', 'mPerWidth', 'map', 'marks', 'paths', 'places']);
+    assert.equal(f.json.home, null);
     assert.deepEqual(Object.keys(f.json.places[0]).sort(), ['b', 'block', 'h', 'id', 'n', 'r', 'w', 'x', 'y']);
     assert.deepEqual(Object.keys(f.json.paths[0]).sort(), ['id', 'pts']);
     assert.equal(f.json.mPerWidth, 812.35);
@@ -170,8 +172,64 @@ test('room finder', async t => {
     assert.equal((await P.request('GET', '/api/find/gv')).status, 404, 'closed again');
   });
 
+  await t.test('phone copies of a large picture, and where the map opens', async () => {
+    assert.equal((await putMap(admin, png(3400, 2000, 3), 'test layout 3.png')).status, 200);
+    const ver = doc().map.ver;
+    const putPart = (cookie, name, content, v = ver) => P.request('PUT', `/api/rooms/part?camp=gv&v=${v}&name=${encodeURIComponent(name)}`, { cookie, raw: content, headers: { 'Content-Type': 'image/png' } });
+    // 850 x 500 in one piece, 1700 x 1000 in 2 tiles, the picture itself in 8 tiles of 1024
+    const parts = Rooms.mapParts(3400, 2000);
+    assert.equal(parts.length, 11);
+    assert.equal((await putPart(editor, '0-0-0', png(850, 500))).status, 403, 'only an Admin');
+    assert.equal((await putPart(admin, '0-0-0', png(850, 500), ver - 1)).status, 409, 'an older picture');
+    assert.equal((await putPart(admin, '9-0-0', png(850, 500))).status, 400, 'no such part');
+    assert.equal((await putPart(admin, 'x/0-0-0', png(850, 500))).status, 400);
+    const wrong = await putPart(admin, '0-0-0', png(800, 500));
+    assert.equal(wrong.status, 400);
+    assert.match(wrong.json.error, /850 x 500/);
+    assert.equal((await putPart(admin, '0-0-0', png(850, 500))).status, 200);
+    await refused(409, 'parts', admin, { ver }, /10 parts of the picture are missing/);
+    for (const p of parts) {
+      const r = await putPart(admin, p.name, png(p.w, p.h, 7));
+      assert.equal(r.status, 200, `${p.name}: ${r.text}`);
+    }
+    assert.deepEqual(parts.filter(p => p.level === 2).map(p => [p.name, p.w, p.h]).slice(-1), [['2-3-1', 328, 976]], 'the last tile is the rest');
+    await refused(403, 'parts', editor, { ver }, /role/);
+    await ok('parts', admin, { ver });
+    assert.equal(doc().map.parts, true);
+    const v = await P.request('GET', '/api/rooms/view?camp=gv', { cookie: viewer });
+    assert.equal(v.json.map.parts, true);
+    const tile = await P.request('GET', `/api/rooms/part?camp=gv&v=${ver}&name=2-3-1`, { cookie: viewer });
+    assert.equal(tile.status, 200);
+    assert.match(tile.headers.get('cache-control'), /immutable/);
+    assert.equal(Buffer.compare(tile.buffer, png(328, 976, 7)), 0);
+    assert.equal((await P.request('GET', `/api/rooms/part?camp=gv&v=${ver}&name=2-3-1`, { cookie: other })).status, 403);
+
+    await refused(403, 'home', editor, { home: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 } }, /role/);
+    await refused(400, 'home', admin, { home: { x: 0.1, y: 0.1, w: 0.01, h: 0.5 } }, /larger part/);
+    await ok('home', admin, { home: { x: 0.1, y: 0.2, w: 0.6, h: 0.5 } });
+    assert.deepEqual(doc().settings.home, { x: 0.1, y: 0.2, w: 0.6, h: 0.5 });
+
+    await ok('open', admin, { open: true });
+    const f = await P.request('GET', '/api/find/gv');
+    assert.deepEqual(f.json.home, { x: 0.1, y: 0.2, w: 0.6, h: 0.5 });
+    assert.equal(f.json.map.parts, true);
+    assert.equal((await P.request('GET', `/api/find/gv/part/0-0-0?v=${ver}`)).status, 200);
+    assert.equal((await P.request('GET', `/api/find/gv/part/7-0-0?v=${ver}`)).status, 404);
+    await ok('open', admin, { open: false });
+    assert.equal((await P.request('GET', `/api/find/gv/part/0-0-0?v=${ver}`)).status, 404, 'closed');
+    await ok('home', admin, { home: null });
+    assert.equal(doc().settings.home, undefined);
+
+    // a new picture: its copies are made again; the copies of the one before go (the picture before is kept)
+    assert.equal((await putMap(admin, png(3400, 2000, 4), 'test layout 4.png')).status, 200);
+    assert.notEqual(doc().map.parts, true);
+    assert.deepEqual(await P.container.files.names('rooms', 'part:'), []);
+    assert.equal((await P.request('GET', `/api/rooms/part?camp=gv&v=${ver + 1}&name=0-0-0`, { cookie: viewer })).status, 404);
+    assert.ok(await P.container.files.get('rooms', 'map-before'), 'the picture before is still kept');
+  });
+
   await t.test('every step is in the activity log', async () => {
     const actions = (await P.container.audit.recent(200)).filter(a => String(a.action).startsWith('rooms-')).map(a => a.action);
-    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-path', 'rooms-unpath', 'rooms-scale', 'rooms-open']) assert.ok(actions.includes(a), a);
+    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-path', 'rooms-unpath', 'rooms-scale', 'rooms-open', 'rooms-parts', 'rooms-home']) assert.ok(actions.includes(a), a);
   });
 });

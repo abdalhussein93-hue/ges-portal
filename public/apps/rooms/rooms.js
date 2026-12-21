@@ -95,7 +95,12 @@
     document.body.dataset.tab = S.tab;
 
     var m = mapInfo(), url = m ? Portal.withCamp('/api/rooms/map') + '&v=' + m.ver : '';
-    if (url !== shownPicture) { shownPicture = url; map.setPicture(url, m ? m.w : 0, m ? m.h : 0); }
+    map.setHome(R.homeOf(D));
+    if (url + (m && m.parts ? '#parts' : '') !== shownPicture) {
+      shownPicture = url + (m && m.parts ? '#parts' : '');
+      map.setPicture(url, m ? m.w : 0, m ? m.h : 0, m && m.parts ? { levels: R.mapLevels(m.w, m.h), tile: R.TILE,
+        url: function (name) { return Portal.withCamp('/api/rooms/part') + '&v=' + m.ver + '&name=' + encodeURIComponent(name); } } : null);
+    }
     if (!m) map.setEmptyText(isAdmin() ? 'There is no layout picture yet. Put one on the Setup page.' : 'There is no layout picture yet. An Admin of Room Finder puts it first.');
 
     var list = joined();
@@ -349,9 +354,16 @@
         'Closed: only people signed in to the portal can search the map.') + '</p>' +
       (open ? '<div class="rf-link"><input readonly id="openLink" value="' + esc(link) + '" aria-label="Address of the open search"><button type="button" class="btn sm" id="copyLink">Copy</button></div>' : '') +
       '<button type="button" class="btn ' + (open ? 'bad' : 'main') + '" id="openBtn">' + (open ? 'Close the open search' : 'Open the search to everyone') + '</button></div>' +
-      (m ? scaleCard() + postersCard(open) : '') +
+      (m ? phoneCard() + homeCard() + scaleCard() + postersCard(open) : '') +
       '<div class="card"><h2>Progress</h2><p>' + list.length + ' of ' + rooms.length + ' rooms, ' + marks().length + ' places and ' + paths().length + ' walkways are on the map.</p></div>';
     if ($('scaleBtn')) $('scaleBtn').onclick = function () { S.scale = S.scale ? null : { pts: [] }; draw(); };
+    if ($('partsBtn')) $('partsBtn').onclick = function () { makeParts(); };
+    if ($('homeBtn')) $('homeBtn').onclick = function () {
+      var v = map.view();
+      if (!v || v.w < 0.05 || v.h < 0.05) { tell('Show a larger part', 'Zoom out a little, so the map shows the whole camp, then try again.'); return; }
+      act('home', { home: v }, 'The map opens here now');
+    };
+    if ($('homeAll')) $('homeAll').onclick = function () { act('home', { home: null }, 'The map opens on the whole picture now'); };
     $('setupPanel').querySelectorAll('[data-poster]').forEach(function (b) {
       b.onclick = function () {
         var k = b.dataset.poster, mk = k ? marksOf()[k] : null;
@@ -370,6 +382,69 @@
       $('openLink').select();
       (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { Portal.toast('Address copied'); }, function () { document.execCommand('copy'); Portal.toast('Address copied'); });
     };
+  }
+
+  /** Phone copies: smaller copies and tiles of the picture, so a phone never opens the whole picture. */
+  function phoneCard() {
+    var m = mapInfo(), done = m.parts === true, n = R.mapParts(m.w, m.h).length;
+    return '<div class="card"><h2>Phone copies</h2><p>' + (done ? 'Made: phones open a light copy of the map and load only the part in sight, as sharp as needed.' :
+      '<b>Not made yet:</b> phones open the whole picture (' + m.w + ' × ' + m.h + '), which is slow and heavy for them.') +
+      ' This makes ' + n + ' smaller pictures from the layout, in this browser. The layout picture itself does not change.</p>' +
+      '<button type="button" class="btn ' + (done ? '' : 'main') + '" id="partsBtn">' + (done ? 'Make them again' : 'Make the phone copies') + '</button></div>';
+  }
+  /** Where the map opens: the camp, not the empty paper around it. */
+  function homeCard() {
+    var h = R.homeOf(D);
+    return '<div class="card"><h2>Where the map opens</h2><p>' + (h ? 'Set: the map opens on a part of the picture.' : 'The map opens on the whole picture.') +
+      ' Move and zoom the map so it shows the camp only (not the white paper and the title), then press the button.</p>' +
+      '<div class="rf-row"><button type="button" class="btn main" id="homeBtn">Open the map here</button>' +
+      (h ? '<button type="button" class="btn" id="homeAll">Whole picture</button>' : '') + '</div></div>';
+  }
+  /**
+   * Makes the phone copies in this browser (it can open the picture; a server would need a picture library) and puts
+   * them on the server one by one; at the end the map uses them. If it stops half-way, nothing changes for anyone.
+   */
+  function makeParts() {
+    var m = mapInfo();
+    if (!m || S.working) return;
+    S.working = true;
+    var all = R.mapParts(m.w, m.h), levels = R.mapLevels(m.w, m.h), T = R.TILE, img = new Image(), i = 0;
+    var stop = function (e) { S.working = false; tell('The phone copies were not made', e && e.message ? e.message : 'There is no connection to the server. Please try again.'); };
+    Portal.toast('Opening the layout picture…', 10000);
+    img.onerror = function () { stop(new Error('The layout picture could not be opened in this browser.')); };
+    img.onload = function () {
+      var next = function () {
+        if (i >= all.length) {
+          S.working = false;
+          act('parts', { ver: m.ver }, 'The phone copies are made');
+          return;
+        }
+        var p = all[i++], L = levels[p.level], kx = m.w / L.w, ky = m.h / L.h;
+        var sx = p.level ? p.col * T : 0, sy = p.level ? p.row * T : 0;
+        var c = document.createElement('canvas'); c.width = p.w; c.height = p.h;
+        var g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, p.w, p.h);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, sx * kx, sy * ky, p.w * kx, p.h * ky, 0, 0, p.w, p.h);
+        if (i % 4 === 1) Portal.toast('Making the phone copies… ' + i + ' of ' + all.length, 10000);
+        toPicture(c).then(function (blob) {
+          return fetch(Portal.withCamp('/api/rooms/part') + '&v=' + m.ver + '&name=' + encodeURIComponent(p.name),
+            { method: 'PUT', credentials: 'same-origin', body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream' } })
+            .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { if (!r.ok) throw new Error((d && d.error) || 'Server error ' + r.status); }); });
+        }).then(next, stop);
+      };
+      next();
+    };
+    img.src = Portal.withCamp('/api/rooms/map') + '&v=' + m.ver;
+  }
+  /** A canvas as WebP (or JPEG where the browser cannot make WebP). */
+  function toPicture(c) {
+    return new Promise(function (resolve, reject) {
+      c.toBlob(function (b) {
+        if (b && b.type === 'image/webp') return resolve(b);
+        c.toBlob(function (j) { if (j) resolve(j); else reject(new Error('This browser could not make the copies. Try Chrome or Edge on a computer.')); }, 'image/jpeg', 0.88);
+      }, 'image/webp', 0.88);
+    });
   }
 
   /** The scale: tap the two ends of something you know the length of, then write its length. */
@@ -424,7 +499,7 @@
         return fetch(Portal.withCamp('/api/rooms/map') + '&fileName=' + encodeURIComponent(file.name), { method: 'PUT', credentials: 'same-origin', body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream' } })
           .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { if (!r.ok) throw new Error((d && d.error) || 'Server error ' + r.status); return d; }); });
       }).then(function (d) {
-        return server.seen(d.rev).then(function () { S.working = false; Portal.toast('The layout picture is saved'); draw(); });
+        return server.seen(d.rev).then(function () { S.working = false; Portal.toast('The layout picture is saved'); draw(); makeParts(); });
       }).catch(function (e) {
         S.working = false;
         tell('The picture was not saved', e && e.message ? e.message : 'There is no connection to the server. Please try again.');
