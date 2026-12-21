@@ -7,6 +7,7 @@ body{background:#eef2f6;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Ar
 .fd-map .mv-tools{top:50%;right:10px;transform:translateY(-50%)}
 /* "Show where I am" (GPS), under + − ⤢; blue while the phone's place is followed */
 .fd-locate{position:fixed;right:10px;top:calc(50% + 78px);z-index:3;width:40px;height:40px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#2563eb;cursor:pointer;box-shadow:0 2px 8px rgba(2,6,23,.12);display:grid;place-items:center;padding:0}
+.fd-locate[hidden]{display:none}
 .fd-locate svg{width:22px;height:22px}
 .fd-locate.on{background:#2563eb;border-color:#2563eb;color:#fff}
 .fd-locate.busy svg{animation:fd-spin 1.2s linear infinite}
