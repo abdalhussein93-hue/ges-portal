@@ -9,7 +9,8 @@
  *   map.setHome({x, y, w, h} | null)        the part the map opens on (and ⤢ goes back to)
  *   map.view()                              the part of the picture in sight now, {x, y, w, h}
  *   map.showAround([x, y], part)            zooms to a point, showing `part` of the picture's width
- *   map.setBoxes([{id, x, y, w, h, kind, label}])
+ *   map.setBoxes([{id, x, y, w, h, kind, label}])    kind: 'room', 'mark' (a place), 'spot' (a QR spot: not drawn)
+ *   map.setShowAll(bool)                    false: only places and the room shown are drawn (option showAll too)
  *   map.focus(box, label)                   map.clearFocus()       map.fit()
  *   map.setLines([{id, pts: [[x, y]], kind}])   walkways ('path', 'path picked', 'draft')
  *   map.setRoute({head, main, tail} | null)     the way to a room, drawn over everything
@@ -64,12 +65,16 @@
     var empty = el('div', 'mv-empty', root);
 
     var W = 0, H = 0, s = 1, tx = 0, ty = 0, fitScale = 1, mode = 'pan', home = null;
-    var parts = null, tiles = {}, tileTimer = 0;
+    var parts = null, tiles = {}, tileTimer = 0, showAll = o.showAll !== false;
     var boxes = [], focused = null, anim = 0;
 
     function size() { return { w: root.clientWidth || 1, h: root.clientHeight || 1 }; }
     function minScale() { return fitScale * 0.7; }
-    function render() {
+    // fingers and the mouse send moves faster than the screen shows them: the map is painted once a frame
+    var painting = 0;
+    function render() { if (!painting) painting = requestAnimationFrame(paint); }
+    function paint() {
+      painting = 0;
       layer.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
       placeLines();
       if (parts && !tileTimer) tileTimer = setTimeout(function () { tileTimer = 0; placeTiles(); }, 160);
@@ -207,12 +212,23 @@
       flashTimer = setTimeout(stopFlash, 3200);
     }
     function stopFlash() { clearTimeout(flashTimer); root.classList.remove('mv-flashing'); }
+    /**
+     * The boxes on the picture. With showAll off (the search) only the places and the room shown are drawn: the room
+     * numbers are on the picture already, and hundreds of boxes make moving the map slow on a phone. A tap still
+     * finds every room (the search checks the boxes itself). QR spots ('spot') are drawn only with showAll.
+     */
     function drawBoxes() {
       clear(gBoxes);
       boxes.forEach(function (b) {
+        var kind = String(b.kind || 'room').split(' ')[0];
+        if (!showAll && kind !== 'mark' && !(focused && focused.id === b.id && kind !== 'spot')) return;
         var g = svg('g', { class: 'mv-box ' + (b.kind || 'room') + (focused && focused.id === b.id ? ' on' : ''), 'data-id': b.id }, gBoxes);
         svg('rect', { x: b.x * W, y: b.y * H, width: b.w * W, height: b.h * H }, g);
-        if (b.label) {
+        if (b.label && kind === 'spot') {
+          // a spot is only a point: its name stands above it
+          var fs = Math.max(14, W * 0.009), ts = svg('text', { x: (b.x + b.w / 2) * W, y: b.y * H - fs * 0.8, 'font-size': fs }, g);
+          ts.textContent = b.label;
+        } else if (b.label) {
           var t = svg('text', { x: (b.x + b.w / 2) * W, y: (b.y + b.h / 2) * H, 'font-size': Math.max(4, Math.min(b.h * H * 0.55, b.w * W * 0.9 / Math.max(2, b.label.length) * 1.7)) }, g);
           t.textContent = b.label;
         }
@@ -350,8 +366,11 @@
         flyTo(ns, pt[0], pt[1]);
       },
       setBoxes: function (list) { boxes = list || []; if (W) drawBoxes(); },
+      /** Draw every box (drawing pages) or only the places and the room shown (the search, fast on phones). */
+      setShowAll: function (on) { on = on !== false; if (on !== showAll) { showAll = on; if (W) drawBoxes(); } },
       setLines: function (list) { lines = list || []; if (W) drawLines(); },
-      setRoute: function (r) { routeNow = r || null; if (W) drawRoute(); if (routeNow) flash(); },
+      /** The way to a room; quiet: only moved a little (the phone walked), so it does not flash. */
+      setRoute: function (r, quiet) { routeNow = r || null; if (W) drawRoute(); if (routeNow && !quiet) flash(); },
       setHere: function (pt, label) {
         hereAt = pt || null;
         here.hidden = !hereAt;

@@ -146,13 +146,19 @@ test('the way to a room follows the walkways', () => {
   assert.deepEqual(short.main, [[0.3, 0.5], [0.4, 0.5]]);
 });
 
-test('with no walkways, or none that join, the way goes straight', () => {
+test('with no walkways the way goes straight; a piece that is not joined never stops the way', () => {
   const none = R.route(R.buildNetwork([], 1000, 500), [0, 0], [0.3, 0.8]);
   assert.equal(none.direct, true);
   assert.deepEqual(none.main, [[0, 0], [0.3, 0.8]]);
   assert.ok(Math.abs(none.length - 0.5) < 1e-9, 'in parts of the width: 300 x 400 pixels is 500 of 1000');
   const apart = R.buildNetwork([{ pts: [[0.1, 0.1], [0.2, 0.1]] }, { pts: [[0.1, 0.9], [0.2, 0.9]] }], 1000, 1000);
-  assert.equal(R.route(apart, [0.15, 0.12], [0.15, 0.88]).direct, true);
+  assert.equal(apart.parts, 2);
+  assert.equal(R.route(apart, [0.15, 0.12], [0.15, 0.88]).direct, false, 'one of the two pieces is used');
+  // a long road, and a short piece near the room that does not join it: the way stays on the road
+  const road = R.buildNetwork([{ pts: [[0.1, 0.5], [0.9, 0.5]] }, { pts: [[0.80, 0.80], [0.84, 0.80]] }], 1000, 1000);
+  const way = R.route(road, [0.1, 0.52], [0.82, 0.78]);
+  assert.equal(way.direct, false);
+  assert.deepEqual(way.tail, [[0.82, 0.5], [0.82, 0.78]], 'from the road to the room, not via the piece');
 });
 
 test('walking distance and time', () => {
@@ -177,4 +183,38 @@ test('where the map opens', () => {
   assert.equal(R.homeOf({}), null);
   assert.equal(R.homeOf({ settings: { home: { x: 0.1, y: 0.1, w: 0.01, h: 0.5 } } }), null, 'too small');
   assert.deepEqual(R.homeOf({ settings: { home: { x: 0.1, y: 0.2, w: 0.6, h: 0.5 } } }), { x: 0.1, y: 0.2, w: 0.6, h: 0.5 });
+});
+
+test('a QR spot is a small box around a point, inside the picture', () => {
+  assert.deepEqual(R.spotBox([0.5, 0.5]), { x: 0.498, y: 0.498, w: 0.004, h: 0.004 });
+  assert.deepEqual(R.spotBox([0, 1]), { x: 0, y: 0.996, w: 0.004, h: 0.004 });
+  assert.equal(R.spotBox([1.2, 0.5]), null);
+  assert.equal(R.spotBox(['a', 0.5]), null);
+  assert.equal(R.spotBox({ x: 0.5, y: 0.5 }), null);
+  assert.equal(R.isSpot({ kind: 'spot' }), true);
+  assert.equal(R.isSpot({}), false);
+});
+
+test('GPS: a turned and sized map still finds the phone, and a bad point shows', () => {
+  // invented: a 2000 x 1000 picture, 2 pixels a metre, turned 30 degrees, its corner at 10 N 20 E
+  const W = 2000, H = 1000, k = 2, t = Math.PI / 6, lat0 = 10, lng0 = 20;
+  const m2deg = (e, s) => ({ lat: lat0 - s / 110540, lng: lng0 + e / (Math.cos(lat0 * Math.PI / 180) * 111320) });
+  const at = (x, y) => {
+    // pixel = k * turn(metres): back from the pixel to metres east and south
+    const px = x * W / k, py = y * H / k, e = px * Math.cos(t) + py * Math.sin(t), s = -px * Math.sin(t) + py * Math.cos(t);
+    return Object.assign({ x, y }, m2deg(e, s));
+  };
+  const two = R.geoFit([at(0.1, 0.1), at(0.9, 0.8)], W, H);
+  assert.equal(two.error, 0);
+  const p = at(0.4, 0.6), q = R.geoPoint(two, p.lat, p.lng);
+  assert.ok(Math.abs(q[0] - 0.4) < 1e-4 && Math.abs(q[1] - 0.6) < 1e-4, `${q}`);
+  const three = R.geoFit([at(0.1, 0.1), at(0.9, 0.8), at(0.9, 0.1)], W, H);
+  assert.ok(three.error < 0.1, `${three.error}`);
+  // a third point tapped 20 m off: the error shows it
+  const off = Object.assign(at(0.9, 0.1), { x: 0.9 - 40 / W });
+  assert.ok(R.geoFit([at(0.1, 0.1), at(0.9, 0.8), off], W, H).error > 5);
+  assert.equal(R.geoFit([at(0.1, 0.1)], W, H), null, 'one point is not enough');
+  assert.equal(R.geoFit([at(0.1, 0.1), at(0.11, 0.1)], W, H), null, 'too close together');
+  assert.equal(R.cleanGeoPoint({ x: 0.1, y: 0.1, lat: 91, lng: 0 }), null);
+  assert.deepEqual(R.geoOf({ settings: { geo: { pts: [{ x: 0.1, y: 0.2, lat: 1, lng: 2 }, { x: 'a' }] } } }), [{ x: 0.1, y: 0.2, lat: 1, lng: 2 }]);
 });

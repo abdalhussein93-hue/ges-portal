@@ -70,7 +70,12 @@
     });
     return out;
   }
-  function marks() { return Object.keys(marksOf()).map(function (id) { var m = marksOf()[id]; return { id: id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h }; }); }
+  function marks() {
+    return Object.keys(marksOf()).map(function (id) { var m = marksOf()[id]; return { id: id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h, kind: m.kind }; })
+      .sort(function (a, b) { return R.natural(a.name, b.name); });
+  }
+  /** A place as a box on the map: a building, or a QR spot (a point). */
+  function markBox(m, extra) { return { id: m.id, x: m.x, y: m.y, w: m.w, h: m.h, kind: (R.isSpot(m) ? 'spot' : 'mark') + (extra || ''), label: m.name }; }
   function paths() { var ps = (D && D.paths) || {}; return Object.keys(ps).map(function (id) { return { id: id, pts: ps[id].pts }; }); }
   function scale() { return R.scaleOf(D); }
   /** A distance on the picture in pixels (x and y are parts of the picture). */
@@ -104,6 +109,7 @@
     if (!m) map.setEmptyText(isAdmin() ? 'There is no layout picture yet. Put one on the Setup page.' : 'There is no layout picture yet. An Admin of Room Finder puts it first.');
 
     var list = joined();
+    map.setShowAll(S.tab !== 'find'); // Find: only the places and the room shown, fast on phones
     if (S.tab === 'find') {
       map.setMode('pan');
       map.setLines([]);
@@ -116,14 +122,14 @@
     if (S.tab === 'draw') { drawPanel(list); return; }
     map.setMode('pan');
     map.setBoxes(list.map(function (p) { return { id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, kind: 'room', label: p.n }; })
-      .concat(marks().map(function (k) { return { id: k.id, x: k.x, y: k.y, w: k.w, h: k.h, kind: 'mark', label: k.name }; })));
+      .concat(marks().map(function (k) { return markBox(k); })));
     map.setLines(paths().map(function (p) { return { id: p.id, pts: p.pts, kind: 'path' }; })
       .concat(S.scale && S.scale.pts.length ? [{ id: 'scale', pts: S.scale.pts.length === 1 ? [S.scale.pts[0], S.scale.pts[0]] : S.scale.pts, kind: 'draft' }] : []));
     drawSetup(list);
   }
   $('tabs').onclick = function (e) {
     var b = e.target.closest('[data-tab]'); if (!b) return;
-    S.tab = b.dataset.tab; S.pick = null; S.scale = null; search.clear();
+    S.tab = b.dataset.tab; S.pick = null; S.scale = null; S.geo = null; search.clear();
     if (S.tab === 'draw') loadRooms().then(draw); else draw();
   };
 
@@ -138,7 +144,14 @@
   function wantsBox() {
     if (!S.pick || S.hand || !mapInfo()) return false;
     if (S.pick.type === 'room') return S.pick.redraw || !placeOf(S.pick.b, S.pick.r);
+    if (wantsSpot()) return false;
     return S.pick.type === 'newmark' || !!S.pick.redraw;
+  }
+  /** While a QR spot waits for its point, a tap puts it (the map still moves). */
+  function wantsSpot() {
+    if (!S.pick || !mapInfo()) return false;
+    if (S.pick.type === 'newmark') return S.pick.kind === 'spot';
+    return S.pick.type === 'mark' && !!S.pick.redraw && R.isSpot(marksOf()[S.pick.id]);
   }
 
   function drawPanel(list) {
@@ -177,11 +190,15 @@
         '<button type="button" class="btn sm" data-do="stop">Close</button></div></div>';
     } else if (S.pick && (S.pick.type === 'mark' || S.pick.type === 'newmark')) {
       var mk = S.pick.type === 'mark' ? marksOf()[S.pick.id] : null;
+      var spot = mk ? R.isSpot(mk) : S.pick.kind === 'spot', tapping = wantsSpot();
       if (S.pick.type === 'mark' && !mk) S.pick = null;
-      else h = '<div class="rf-pick mark"><small>Place</small><b>' + esc(mk ? mk.name : S.pick.name) + '</b>' +
+      else h = '<div class="rf-pick mark' + (spot ? ' spot' : '') + '"><small>' + (spot ? 'QR spot' : 'Place') + '</small><b>' + esc(mk ? mk.name : S.pick.name) + '</b>' +
         (drawing ? '<p>Drag on the map over this place to draw its box.</p>' : '') +
-        '<div class="rf-acts">' + (mk && !S.pick.redraw ? '<button type="button" class="btn sm" data-do="mredraw">Draw again</button><button type="button" class="btn sm" data-do="mrename">Rename</button><button type="button" class="btn sm bad" data-do="unmark">Remove</button>' : '') +
-        '<button type="button" class="btn sm" data-do="stop">' + (drawing ? 'Cancel' : 'Close') + '</button></div></div>';
+        (tapping ? '<p>Tap the map where the poster will hang.</p>' : '') +
+        (spot && mk && !S.pick.redraw ? '<p>A poster hangs here: the way to a room starts at this point. People do not find it in the search.</p>' : '') +
+        '<div class="rf-acts">' + (mk && !S.pick.redraw ? '<button type="button" class="btn sm" data-do="mredraw">' + (spot ? 'Move it' : 'Draw again') + '</button><button type="button" class="btn sm" data-do="mrename">Rename</button>' +
+          (spot ? '<button type="button" class="btn sm" data-do="mposter">Poster ↗</button>' : '') + '<button type="button" class="btn sm bad" data-do="unmark">Remove</button>' : '') +
+        '<button type="button" class="btn sm" data-do="stop">' + (drawing || tapping ? 'Cancel' : 'Close') + '</button></div></div>';
     }
     if (!h) h = '<p class="hint">' + (mapInfo() ? 'Pick a room in the list (or tap a box on the map), then drag on the map over it.' : '') + '</p>';
     $('pick').innerHTML = h;
@@ -195,7 +212,7 @@
     }).join('') || '<p class="hint">No rooms.</p>';
     var ms = marks();
     $('markList').innerHTML = ms.map(function (m) {
-      return '<button type="button" class="rf-item done' + (S.pick && S.pick.id === m.id ? ' cur' : '') + '" data-mark="' + esc(m.id) + '"><b>' + esc(m.name) + '</b><span>✓ on the map</span></button>';
+      return '<button type="button" class="rf-item done' + (S.pick && S.pick.id === m.id ? ' cur' : '') + '" data-mark="' + esc(m.id) + '"><b>' + esc(m.name) + '</b><span>' + (R.isSpot(m) ? '▣ QR spot' : '✓ place') + '</span></button>';
     }).join('') + (mapInfo() ? '<button type="button" class="btn sm" data-do="newmark">+ Add a place</button>' : '');
     var ws = paths();
     $('pathList').innerHTML = mapInfo() ? '<p class="hint">' + (ws.length ? ws.length + ' walkway' + (ws.length === 1 ? '' : 's') + ' on the map. Tap one on the map to change it.' : 'No walkways yet: the way to a room is then a straight line.') + '</p>' +
@@ -210,7 +227,7 @@
     // the boxes: the picked one stands out
     var pickedId = room ? placeOf(room.b, room.r) : S.pick && S.pick.id;
     map.setBoxes(list.map(function (p) { return { id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, kind: 'room' + (p.id === pickedId ? ' picked' : ''), label: p.n }; })
-      .concat(ms.map(function (m) { return { id: m.id, x: m.x, y: m.y, w: m.w, h: m.h, kind: 'mark' + (m.id === pickedId ? ' picked' : ''), label: m.name }; })));
+      .concat(ms.map(function (m) { return markBox(m, m.id === pickedId ? ' picked' : ''); })));
   }
 
   function pickRoom(b, r, redraw) {
@@ -244,7 +261,10 @@
         if (yes) act('unplace', { id: placeOf(room.b, room.r) }, room.n + ' is off the map').then(function () { S.pick = null; map.clearFocus(); draw(); });
       });
     } else if (d === 'newmark') {
-      askName('Add a place', '').then(function (name) { if (name) { S.pick = { type: 'newmark', name: name }; S.hand = false; map.clearFocus(); draw(); } });
+      askPlace().then(function (v) { if (v) { S.pick = { type: 'newmark', name: v.name, kind: v.kind }; S.hand = false; map.clearFocus(); draw(); } });
+    } else if (d === 'mposter') {
+      var mp = marksOf()[S.pick.id];
+      if (mp) openPoster(S.pick.id, mp.name);
     } else if (d === 'newpath') { S.pick = { type: 'newpath', pts: [] }; map.clearFocus(); draw(); }
     else if (d === 'predraw') { S.pick = { type: 'newpath', id: S.pick.id, pts: [] }; draw(); }
     else if (d === 'pundo') { S.pick.pts.pop(); draw(); }
@@ -269,6 +289,27 @@
   });
   $('block').onchange = function () { S.block = this.value; S.pick = null; map.clearFocus(); draw(); };
   $('filter').oninput = function () { S.filter = this.value; draw(); };
+
+  /** A new place: its kind (a building people look for, or a QR spot for a poster) and its name. */
+  function askPlace() {
+    return ask({
+      title: 'Add a place', ok: 'Next',
+      html: '<fieldset class="rf-kinds"><legend>What is it?</legend>' +
+        '<label><input type="radio" name="markKind" value="place" checked><span><b>A place people look for</b><small>Gym, mosque, clinic, dining hall… Found in the search; you draw its box.</small></span></label>' +
+        '<label><input type="radio" name="markKind" value="spot"><span><b>A QR spot</b><small>Where a poster hangs. Not in the search; the way starts there. You tap one point.</small></span></label></fieldset>' +
+        '<label class="rf-field">Name <input id="markName" maxlength="60" placeholder="e.g. Gym, Block A entrance"></label>',
+      onOpen: function () { $('markName').focus(); },
+      value: function () {
+        var v = $('markName').value.trim(), bad = R.nameProblem(v);
+        if (bad) return '!' + bad;
+        var k = document.querySelector('input[name="markKind"]:checked');
+        return { name: v, kind: k && k.value === 'spot' ? 'spot' : 'place' };
+      }
+    });
+  }
+  function openPoster(id, name) {
+    window.open('poster.html?camp=' + encodeURIComponent(camp.id) + (id ? '&from=' + encodeURIComponent(id) + '&at=' + encodeURIComponent(name || '') : ''), '_blank', 'noopener');
+  }
 
   function askName(title, value) {
     return ask({
@@ -318,7 +359,14 @@
   /** A tap on the map: on Find it shows the room; on Draw it picks it or adds a point to a walkway; on Setup it measures. */
   function tapped(x, y) {
     if (S.tab === 'find') { search.tapAt(x, y); return; }
-    if (S.tab === 'setup') { if (S.scale) scaleTap([x, y]); return; }
+    if (S.tab === 'setup') { if (S.scale) scaleTap([x, y]); else if (S.geo && !S.geo.pt) geoTap([x, y]); return; }
+    if (wantsSpot()) {
+      var pk = S.pick;
+      act('mark', pk.type === 'newmark' ? { name: pk.name, kind: 'spot', at: [x, y] } : { id: pk.id, at: [x, y] }, 'Saved').then(function (r) {
+        if (r) { S.pick = { type: 'mark', id: r.id }; draw(); }
+      });
+      return;
+    }
     if (S.pick && S.pick.type === 'newpath') {
       if (S.pick.pts.length >= R.MAX_PATH_POINTS) { Portal.toast('A walkway can have at most ' + R.MAX_PATH_POINTS + ' points. Save it and draw the next one.'); return; }
       S.pick.pts.push(snap([x, y]));
@@ -354,9 +402,18 @@
         'Closed: only people signed in to the portal can search the map.') + '</p>' +
       (open ? '<div class="rf-link"><input readonly id="openLink" value="' + esc(link) + '" aria-label="Address of the open search"><button type="button" class="btn sm" id="copyLink">Copy</button></div>' : '') +
       '<button type="button" class="btn ' + (open ? 'bad' : 'main') + '" id="openBtn">' + (open ? 'Close the open search' : 'Open the search to everyone') + '</button></div>' +
-      (m ? phoneCard() + homeCard() + scaleCard() + postersCard(open) : '') +
+      (m ? phoneCard() + homeCard() + scaleCard() + geoCard() + postersCard(open) : '') +
       '<div class="card"><h2>Progress</h2><p>' + list.length + ' of ' + rooms.length + ' rooms, ' + marks().length + ' places and ' + paths().length + ' walkways are on the map.</p></div>';
-    if ($('scaleBtn')) $('scaleBtn').onclick = function () { S.scale = S.scale ? null : { pts: [] }; draw(); };
+    if ($('scaleBtn')) $('scaleBtn').onclick = function () { S.scale = S.scale ? null : { pts: [] }; S.geo = null; draw(); };
+    if ($('geoAdd')) $('geoAdd').onclick = function () { S.geo = S.geo ? null : { pt: null }; S.scale = null; draw(); };
+    $('setupPanel').querySelectorAll('[data-geo-del]').forEach(function (b) {
+      b.onclick = function () {
+        var pts = R.geoOf(D), i = Number(b.dataset.geoDel);
+        ask({ title: 'Remove point ' + (i + 1) + '?', html: '<p>' + (pts.length - 1 >= 2 ? 'Phones then place themselves from the other points.' : 'With fewer than 2 points, phones cannot show where they are.') + '</p>', ok: 'Remove', danger: true }).then(function (yes) {
+          if (yes) act('geo', { pts: pts.filter(function (p, k) { return k !== i; }) }, 'Removed');
+        });
+      };
+    });
     if ($('partsBtn')) $('partsBtn').onclick = function () { makeParts(); };
     if ($('homeBtn')) $('homeBtn').onclick = function () {
       var v = map.view();
@@ -367,7 +424,7 @@
     $('setupPanel').querySelectorAll('[data-poster]').forEach(function (b) {
       b.onclick = function () {
         var k = b.dataset.poster, mk = k ? marksOf()[k] : null;
-        window.open('poster.html?camp=' + encodeURIComponent(camp.id) + (k ? '&from=' + encodeURIComponent(k) + '&at=' + encodeURIComponent(mk ? mk.name : '') : ''), '_blank', 'noopener');
+        openPoster(k, mk ? mk.name : '');
       };
     });
     $('mapFile').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) putPicture(f); };
@@ -472,14 +529,66 @@
       if (metres) act('scale', { mPerWidth: metres / (px / mapInfo().w) }, 'The scale is saved');
     });
   }
+  /**
+   * Location on the map (GPS): at 2 or 3 places far apart (corners of the camp, the gate), tap the place on the map,
+   * then give its GPS place: stand there with a phone, or copy it from Google Maps. Phones then show where they are.
+   */
+  function geoCard() {
+    var pts = R.geoOf(D), m = mapInfo(), fit = R.geoFit(pts, m.w, m.h), on = !!S.geo;
+    return '<div class="card"><h2>Location on the map (GPS)</h2><p>' +
+      (fit ? '<b>Set</b> with ' + pts.length + ' points' + (pts.length > 2 ? ' (they agree within about ' + fit.error + ' m)' : '') + ': on the open search, phones can show where they are, live, and the way starts there.' :
+        'Not set: phones cannot show where they are on the map.') +
+      ' Give 2 or 3 points far apart (corners of the camp, the gate): tap the place on the map, then give its GPS place. A third point makes it more exact.</p>' +
+      (pts.length ? '<div class="rf-list">' + pts.map(function (p, i) {
+        return '<div class="rf-item"><b>Point ' + (i + 1) + '</b><span>' + p.lat.toFixed(6) + ', ' + p.lng.toFixed(6) + ' <button type="button" class="btn sm bad" data-geo-del="' + i + '">Remove</button></span></div>';
+      }).join('') + '</div>' : '') +
+      (on ? '<p class="rf-warn">' + (S.geo.pt ? 'Now give its GPS place.' : 'Tap the place on the map (zoom in to be exact).') + '</p>' : '') +
+      (pts.length < R.MAX_GEO_POINTS ? '<button type="button" class="btn ' + (on ? '' : 'main') + '" id="geoAdd">' + (on ? 'Cancel' : '+ Add a point') + '</button>' : '') + '</div>';
+  }
+  function geoTap(pt) {
+    S.geo.pt = pt;
+    draw();
+    map.setHere(pt, 'Point ' + (R.geoOf(D).length + 1));
+    var phone = window.isSecureContext && navigator.geolocation;
+    ask({
+      title: 'GPS place of this point', ok: 'Save',
+      html: '<p>Stand at this place with your phone and press <b>I am standing here</b>, or in Google Maps press and hold the same place and copy the numbers (e.g. 25.0712, 55.3070).</p>' +
+        (phone ? '<button type="button" class="btn main" id="geoHere" style="margin-bottom:10px">📍 I am standing here</button><p class="hint" id="geoHereInfo"></p>' : '') +
+        '<label class="rf-field">Latitude, longitude <input id="geoLL" inputmode="decimal" autocomplete="off" placeholder="e.g. 25.0712, 55.3070"></label>',
+      onOpen: function () {
+        if (!phone) { $('geoLL').focus(); return; }
+        $('geoHere').onclick = function () {
+          $('geoHereInfo').textContent = 'Finding where you are…';
+          navigator.geolocation.getCurrentPosition(function (pos) {
+            var c = pos.coords;
+            $('geoLL').value = c.latitude.toFixed(7) + ', ' + c.longitude.toFixed(7);
+            $('geoHereInfo').textContent = 'Found (±' + Math.round(c.accuracy) + ' m).' + (c.accuracy > 20 ? ' Not very exact: wait a little in the open and press again.' : '');
+          }, function (err) {
+            $('geoHereInfo').textContent = err && err.code === 1 ? 'Allow location for this page, then press again.' : 'Your place could not be found. Try in the open.';
+          }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+        };
+      },
+      value: function () {
+        var v = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec($('geoLL').value);
+        var p = v && R.cleanGeoPoint({ x: pt[0], y: pt[1], lat: Number(v[1]), lng: Number(v[2]) });
+        return p || '!Write the latitude and longitude, e.g. 25.0712, 55.3070.';
+      }
+    }).then(function (p) {
+      S.geo = null;
+      map.setHere(null);
+      draw();
+      if (p) act('geo', { pts: R.geoOf(D).concat([p]) }, 'The point is saved');
+    });
+  }
+
   /** Posters with a QR code: one for each place, so the way starts where the poster hangs. */
   function postersCard(open) {
     var ms = marks();
     return '<div class="card"><h2>Posters</h2><p>A poster with a QR code to print. Choose where it will hang, so the way to a room starts there.' +
       (open ? '' : ' <b>The open search is closed:</b> open it before hanging posters.') + '</p><div class="rf-list">' +
-      ms.map(function (k) { return '<button type="button" class="rf-item" data-poster="' + esc(k.id) + '"><b>' + esc(k.name) + '</b><span>Poster ↗</span></button>'; }).join('') +
+      ms.map(function (k) { return '<button type="button" class="rf-item" data-poster="' + esc(k.id) + '"><b>' + esc(k.name) + '</b><span>' + (R.isSpot(k) ? 'QR spot · ' : '') + 'Poster ↗</span></button>'; }).join('') +
       '<button type="button" class="rf-item" data-poster=""><b>No place</b><span>Poster ↗</span></button></div>' +
-      (ms.length ? '' : '<p class="hint">Draw places (Draw page) to make a poster for each of them.</p>') + '</div>';
+      '<p class="hint">' + (ms.length ? 'To hang a poster somewhere new, add a QR spot on the Draw page (+ Add a place).' : 'Add places or QR spots (Draw page, + Add a place) to make a poster for each of them.') + '</p></div>';
   }
 
   /** Makes a very large picture smaller in the browser, then puts it on the server. */

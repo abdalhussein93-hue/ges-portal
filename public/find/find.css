@@ -5,6 +5,12 @@ body{background:#eef2f6;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Ar
 .fd-map{position:fixed;inset:0;border-radius:0}
 /* + and - stay on the right, half way down: clear of the search box and the card */
 .fd-map .mv-tools{top:50%;right:10px;transform:translateY(-50%)}
+/* "Show where I am" (GPS), under + − ⤢; blue while the phone's place is followed */
+.fd-locate{position:fixed;right:10px;top:calc(50% + 78px);z-index:3;width:40px;height:40px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#2563eb;cursor:pointer;box-shadow:0 2px 8px rgba(2,6,23,.12);display:grid;place-items:center;padding:0}
+.fd-locate svg{width:22px;height:22px}
+.fd-locate.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.fd-locate.busy svg{animation:fd-spin 1.2s linear infinite}
+@keyframes fd-spin{to{transform:rotate(360deg)}}
 .fd-top{position:fixed;left:0;right:0;top:0;z-index:10;padding:10px 12px 12px;padding-top:max(10px,env(safe-area-inset-top));background:linear-gradient(#fff 70%,rgba(255,255,255,0));display:flex;flex-direction:column;gap:8px}
 .fd-brand{display:flex;align-items:center;gap:8px;font-size:15px;padding:0 4px}
 .fd-brand b{font-weight:700}
@@ -27,4 +33,5 @@ body.carded .fd-top{padding-bottom:8px;background:linear-gradient(rgba(255,255,2
   .fd-card{left:16px;right:auto;bottom:16px;width:420px}
   .fd-card::before{display:none}
 }
-@media (prefers-reduced-motion: reduce){.fd-card{animation:none}}
+@media (prefers-reduced-motion: reduce){.fd-card,.fd-locate.busy svg{animation:none}}
+.fd-toast{position:fixed;left:50%;top:calc(50% - 20px);transform:translateX(-50%);z-index:20;background:#0f172a;color:#fff;font-size:14px;padding:10px 14px;border-radius:10px;max-width:86vw;text-align:center;box-shadow:0 8px 24px rgba(2,6,23,.3)}

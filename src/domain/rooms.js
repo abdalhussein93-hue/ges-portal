@@ -7,13 +7,16 @@
  *                                                       name "map"); parts: true when its phone copies are made
  *                                                       (smaller copies and tiles, see mapLevels)
  *     places:   {p1: {b, r, x, y, w, h, at, by}}        a room of Camp Management (block b, room r) drawn on the map
- *     marks:    {k1: {name, x, y, w, h, at, by}}        a landmark ("Main gate", "Sr. Dining Hall") drawn on the map
+ *     marks:    {k1: {name, x, y, w, h, kind?, at, by}} a place ("Main gate", "Gym") drawn on the map; kind "spot":
+ *                                                       a QR spot, only a point where a poster hangs (see isSpot)
  *     paths:    {w1: {pts: [[x, y], ...], at, by}}      a walkway: the route to a room follows these lines
  *     settings: {open: true|false,                      open: anyone may search the map at /find without signing in
  *                                                       (closed until an Admin opens it)
  *                mPerWidth: 850,                        metres across the whole picture (for distances), if set
- *                home: {x, y, w, h}} }                  the part of the picture the map opens on (the camp, not
+ *                home: {x, y, w, h},                    the part of the picture the map opens on (the camp, not
  *                                                       the empty paper around it), if set
+ *                geo: {pts: [{x, y, lat, lng}]}} }      points of the picture with their GPS place, so a phone
+ *                                                       can show where it is (see geoFit), if set
  * x, y, w, h are parts of the picture (0 to 1), so a sharper picture of the same layout keeps every box in place.
  * The rooms and their numbers come from Camp Management; the map never holds the names of the people in them.
  */
@@ -97,6 +100,22 @@
     });
     scored.sort(function (a, b) { return a.s - b.s || natural(a.p.n, b.p.n); });
     return scored.slice(0, max || 12).map(function (x) { return x.p; });
+  }
+
+  /*
+   * Places (marks) are of two kinds: a building or place people look for ("Gym", "Mosque"; kind left out), drawn as a
+   * box and found by the search; or a QR spot (kind "spot"): only a point where a poster hangs ("Block A entrance"),
+   * not drawn and not searched, but a scanned poster there starts the way at it.
+   */
+  var SPOT_SIZE = 0.004;
+  function isSpot(m) { return !!(m && m.kind === 'spot'); }
+  /** The small box kept for a QR spot at point pt ([x, y] of the picture), or null. */
+  function spotBox(pt) {
+    if (!Array.isArray(pt) || pt.length !== 2) return null;
+    var x = Number(pt[0]), y = Number(pt[1]);
+    if (!isFinite(x) || !isFinite(y) || x < 0 || y < 0 || x > 1 || y > 1) return null;
+    var hx = Math.min(Math.max(x - SPOT_SIZE / 2, 0), 1 - SPOT_SIZE), hy = Math.min(Math.max(y - SPOT_SIZE / 2, 0), 1 - SPOT_SIZE);
+    return cleanBox({ x: hx, y: hy, w: SPOT_SIZE, h: SPOT_SIZE });
   }
 
   /** The landmark closest to a box (by their centres), or null. */
@@ -239,21 +258,36 @@
       on.sort(function (p, q) { return p.t - q.t; });
       for (var m = 1; m < on.length; m++) link(on[m - 1].id, on[m].id);
     });
-    return { nodes: nodes, edges: edges, w: w, h: h };
+    // the parts of the network that are joined: part[i] is the same number for nodes that can reach each other
+    var part = nodes.map(function () { return -1; }), parts = 0;
+    for (var st = 0; st < nodes.length; st++) {
+      if (part[st] !== -1) continue;
+      var stack = [st]; part[st] = parts;
+      while (stack.length) { var u = stack.pop(); edges[u].forEach(function (e) { if (part[e[0]] === -1) { part[e[0]] = parts; stack.push(e[0]); } }); }
+      parts++;
+    }
+    return { nodes: nodes, edges: edges, w: w, h: h, part: part, parts: parts };
   }
 
-  /** The nearest point of the network to p (pixels): {a, b, pt, d} or null. */
-  function nearestOnNetwork(net, p) {
-    var best = null;
+  /**
+   * The nearest points of the network to A and to B (pixels) on one joined part of it: the part where the two
+   * together are nearest. So a short walkway that is not joined to the rest never stops the way.
+   * @returns {{s, e}|null}  s, e: {a, b, pt, d}
+   */
+  function nearestPair(net, A, B) {
+    var bestA = {}, bestB = {};
     net.edges.forEach(function (list, a) {
       list.forEach(function (e) {
         var b = e[0];
         if (b < a) return;
-        var pr = project(p, net.nodes[a], net.nodes[b]);
-        if (!best || pr.d < best.d) best = { a: a, b: b, pt: pr.pt, d: pr.d };
+        var c = net.part ? net.part[a] : 0, pa = project(A, net.nodes[a], net.nodes[b]), pb = project(B, net.nodes[a], net.nodes[b]);
+        if (!bestA[c] || pa.d < bestA[c].d) bestA[c] = { a: a, b: b, pt: pa.pt, d: pa.d };
+        if (!bestB[c] || pb.d < bestB[c].d) bestB[c] = { a: a, b: b, pt: pb.pt, d: pb.d };
       });
     });
-    return best;
+    var pick = null;
+    Object.keys(bestA).forEach(function (c) { if (!pick || bestA[c].d + bestB[c].d < pick.s.d + pick.e.d) pick = { s: bestA[c], e: bestB[c] }; });
+    return pick;
   }
 
   /**
@@ -261,11 +295,12 @@
    * @returns {{head: number[][], main: number[][], tail: number[][], length: number, direct: boolean}}
    *   head: from the start to the walkway, main: along the walkways, tail: from the walkway to the room.
    *   length is in parts of the picture's width. direct: there are no walkways, so the line goes straight.
+   *   Both ends go to the same joined part of the walkways (see nearestPair), so a way is always found.
    */
   function route(net, from, to) {
     var w = net.w, h = net.h, A = [from[0] * w, from[1] * h], B = [to[0] * w, to[1] * h];
     var back = function (p) { return [Math.round(p[0] / w * 1e6) / 1e6, Math.round(p[1] / h * 1e6) / 1e6]; };
-    var s = nearestOnNetwork(net, A), e = nearestOnNetwork(net, B);
+    var pair = nearestPair(net, A, B), s = pair && pair.s, e = pair && pair.e;
     if (!s || !e) return { head: [], main: [back(A), back(B)], tail: [], length: dist(A, B) / w, direct: true };
     var main;
     if ((s.a === e.a && s.b === e.b)) {
@@ -350,6 +385,66 @@
     return h && h.w >= 0.05 && h.h >= 0.05 ? h : null;
   }
 
+  // ------------------------------------------------------------------ the phone's place on the map (GPS)
+  /*
+   * An Admin ties the map to the ground once: at 2 or more points far apart, a point of the picture and its GPS place
+   * (settings.geo.pts: [{x, y, lat, lng}]). From them the best fit of a turn, a size and a shift is found (least
+   * squares), and a phone's GPS place becomes a point of the picture.
+   */
+  var MAX_GEO_POINTS = 8, GEO_MIN_SPAN_M = 30;
+  function cleanGeoPoint(p) {
+    if (!isObj(p)) return null;
+    var x = Number(p.x), y = Number(p.y), lat = Number(p.lat), lng = Number(p.lng);
+    if (![x, y, lat, lng].every(isFinite) || x < 0 || x > 1 || y < 0 || y > 1 || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    var r = function (v, k) { return Math.round(v * k) / k; };
+    return { x: r(x, 1e6), y: r(y, 1e6), lat: r(lat, 1e7), lng: r(lng, 1e7) };
+  }
+  /** Metres east and south of (lat0, lng0): south, because the picture's y goes down. */
+  function metres(lat, lng, lat0, lng0) {
+    return [(lng - lng0) * Math.cos(lat0 * Math.PI / 180) * 111320, -(lat - lat0) * 110540];
+  }
+  /**
+   * The fit of the points (see above) for a picture of w x h pixels, or null with fewer than 2 points or points too
+   * close together. {lat0, lng0, a: [re, im], b: [re, im], error: metres (0 with 2 points)}: pixel = a * metres + b,
+   * in complex numbers (a turns and sizes, b shifts).
+   */
+  function geoFit(pts, w, h) {
+    var list = (pts || []).map(cleanGeoPoint).filter(Boolean);
+    if (list.length < 2) return null;
+    var lat0 = list[0].lat, lng0 = list[0].lng;
+    var P = list.map(function (p) { return { m: metres(p.lat, p.lng, lat0, lng0), z: [p.x * w, p.y * h] }; });
+    var span = 0;
+    P.forEach(function (p) { P.forEach(function (q) { span = Math.max(span, Math.hypot(p.m[0] - q.m[0], p.m[1] - q.m[1])); }); });
+    if (span < GEO_MIN_SPAN_M) return null;
+    var n = P.length, mw = [0, 0], mz = [0, 0];
+    P.forEach(function (p) { mw[0] += p.m[0] / n; mw[1] += p.m[1] / n; mz[0] += p.z[0] / n; mz[1] += p.z[1] / n; });
+    var num = [0, 0], den = 0;
+    P.forEach(function (p) {
+      var dw = [p.m[0] - mw[0], p.m[1] - mw[1]], dz = [p.z[0] - mz[0], p.z[1] - mz[1]];
+      // (dz) * conj(dw)
+      num[0] += dz[0] * dw[0] + dz[1] * dw[1]; num[1] += dz[1] * dw[0] - dz[0] * dw[1];
+      den += dw[0] * dw[0] + dw[1] * dw[1];
+    });
+    var a = [num[0] / den, num[1] / den], b = [mz[0] - (a[0] * mw[0] - a[1] * mw[1]), mz[1] - (a[0] * mw[1] + a[1] * mw[0])];
+    var fit = { lat0: lat0, lng0: lng0, a: a, b: b, w: w, h: h, error: 0 };
+    if (n > 2) {
+      var k = Math.hypot(a[0], a[1]), sum = 0;   // pixels per metre
+      P.forEach(function (p, i) { var q = geoPoint(fit, list[i].lat, list[i].lng); sum += Math.pow((q[0] * w - p.z[0]) / k, 2) + Math.pow((q[1] * h - p.z[1]) / k, 2); });
+      fit.error = Math.round(Math.sqrt(sum / n) * 10) / 10;
+    }
+    return fit;
+  }
+  /** A GPS place as a point of the picture ([x, y], parts; may be outside 0..1 when off the map). */
+  function geoPoint(fit, lat, lng) {
+    var m = metres(lat, lng, fit.lat0, fit.lng0), a = fit.a, b = fit.b;
+    return [(a[0] * m[0] - a[1] * m[1] + b[0]) / fit.w, (a[0] * m[1] + a[1] * m[0] + b[1]) / fit.h];
+  }
+  /** The GPS points of a camp's map. */
+  function geoOf(doc) {
+    var g = doc && isObj(doc.settings) && isObj(doc.settings.geo) && Array.isArray(doc.settings.geo.pts) ? doc.settings.geo.pts : [];
+    return g.map(cleanGeoPoint).filter(Boolean);
+  }
+
   /** "240 m · 3 min walk" for a length in parts of the picture's width, or '' without a scale. */
   function walkText(length, mPerWidth) {
     if (!(mPerWidth > 0)) return '';
@@ -362,6 +457,8 @@
     key: key, cleanBox: cleanBox, nameProblem: nameProblem, campRooms: campRooms, natural: natural,
     search: search, nearestMark: nearestMark, imageInfo: imageInfo, isOpen: isOpen, scaleOf: scaleOf, cleanScale: cleanScale,
     cleanPath: cleanPath, buildNetwork: buildNetwork, route: route, walkText: walkText,
+    isSpot: isSpot, spotBox: spotBox,
+    MAX_GEO_POINTS: MAX_GEO_POINTS, GEO_MIN_SPAN_M: GEO_MIN_SPAN_M, cleanGeoPoint: cleanGeoPoint, geoFit: geoFit, geoPoint: geoPoint, geoOf: geoOf,
     TILE: TILE, MAX_PART_BYTES: MAX_PART_BYTES, mapLevels: mapLevels, mapParts: mapParts, mapPart: mapPart, homeOf: homeOf
   };
 });

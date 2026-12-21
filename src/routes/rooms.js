@@ -10,7 +10,7 @@
  *   GET  /api/rooms/part?camp=&v=&name=   a phone copy of the picture (see Rooms.mapParts)
  *   PUT  /api/rooms/part?camp=&v=&name=   one phone copy, made in the Admin's browser (Admin)
  *   POST /api/rooms/<step>?camp=    place, unplace, mark, unmark, path, unpath (Editor, Admin),
- *                                   scale, open, home, parts (Admin)
+ *                                   scale, open, home, parts, geo (Admin)
  *
  * Without signing in (/find/<camp>/, only while the Admin keeps the search open):
  *   GET  /find/<camp>/              the search page (its files: /find-files/...)
@@ -82,6 +82,7 @@ function register(router, { apps, rooms, config, staticFiles }) {
   step('open', ADMIN, (u, c, b, ip) => rooms.setOpen(u, c, b, ip));
   step('home', ADMIN, (u, c, b, ip) => rooms.setHome(u, c, b, ip));
   step('parts', ADMIN, (u, c, b, ip) => rooms.finishParts(u, c, b, ip));
+  step('geo', ADMIN, (u, c, b, ip) => rooms.setGeo(u, c, b, ip));
 
   // ------------------------------------------------------------------ without signing in
   const publicCamp = ctx => {
@@ -115,7 +116,7 @@ function register(router, { apps, rooms, config, staticFiles }) {
   });
   router.get('/api/find/:camp', { auth: 'none' }, async ctx => {
     const v = rooms.openView(publicCamp(ctx));
-    ctx.json(200, { camp: { id: v.camp.id, name: v.camp.name }, map: v.map, places: v.places, marks: v.marks, paths: v.paths, mPerWidth: v.mPerWidth, home: v.home });
+    ctx.json(200, { camp: { id: v.camp.id, name: v.camp.name }, map: v.map, places: v.places, marks: v.marks, paths: v.paths, mPerWidth: v.mPerWidth, home: v.home, geo: v.geo });
   });
   router.get('/api/find/:camp/map', { auth: 'none' }, async ctx => {
     const campId = publicCamp(ctx);

@@ -153,8 +153,9 @@ test('room finder', async t => {
     await ok('open', admin, { open: true });
     const f = await P.request('GET', '/api/find/gv');
     assert.equal(f.status, 200, f.text);
-    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'home', 'mPerWidth', 'map', 'marks', 'paths', 'places']);
+    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'geo', 'home', 'mPerWidth', 'map', 'marks', 'paths', 'places']);
     assert.equal(f.json.home, null);
+    assert.equal(f.json.geo, null);
     assert.deepEqual(Object.keys(f.json.places[0]).sort(), ['b', 'block', 'h', 'id', 'n', 'r', 'w', 'x', 'y']);
     assert.deepEqual(Object.keys(f.json.paths[0]).sort(), ['id', 'pts']);
     assert.equal(f.json.mPerWidth, 812.35);
@@ -228,8 +229,55 @@ test('room finder', async t => {
     assert.ok(await P.container.files.get('rooms', 'map-before'), 'the picture before is still kept');
   });
 
+  await t.test('QR spots: a point where a poster hangs, kept a spot when renamed or moved', async () => {
+    await refused(400, 'mark', editor, { name: 'Test QR One', kind: 'spot', box: BOX }, /Tap the QR spot/);
+    await refused(400, 'mark', editor, { name: 'Test QR One', kind: 'spot', at: [1.5, 0.4] }, /Tap the QR spot/);
+    await refused(400, 'mark', editor, { name: 'Test QR One', kind: 'tower', box: BOX }, /"place" or a QR "spot"/);
+    const s = await ok('mark', editor, { name: 'Test QR One', kind: 'spot', at: [0.3, 0.4] });
+    const m = doc().marks[s.id];
+    assert.equal(m.kind, 'spot');
+    assert.equal(m.w, 0.004);
+    assert.ok(Math.abs(m.x + m.w / 2 - 0.3) < 1e-9 && Math.abs(m.y + m.h / 2 - 0.4) < 1e-9, 'centred on the tap');
+    await ok('mark', editor, { id: s.id, name: 'Test QR Block One' });
+    assert.equal(doc().marks[s.id].kind, 'spot', 'renaming keeps the kind');
+    assert.equal(doc().marks[s.id].x, m.x, 'and the point');
+    await ok('mark', editor, { id: s.id, at: [0.31, 0.4] });
+    assert.ok(Math.abs(doc().marks[s.id].x - 0.308) < 1e-9, 'moved');
+    await refused(400, 'mark', editor, { id: s.id, box: BOX }, /Tap the QR spot/);
+    // a spot at the very edge stays on the picture
+    const edge = await ok('mark', editor, { name: 'Test QR Edge', kind: 'spot', at: [1, 0] });
+    assert.deepEqual([doc().marks[edge.id].x, doc().marks[edge.id].y], [0.996, 0]);
+    await ok('unmark', editor, { id: edge.id });
+    const v = await P.request('GET', '/api/rooms/view?camp=gv', { cookie: viewer });
+    assert.deepEqual(v.json.marks.filter(k => k.kind === 'spot').map(k => k.name), ['Test QR Block One']);
+    assert.equal(v.json.marks.find(k => k.name === 'Test Dining').kind, undefined, 'a place has no kind');
+  });
+
+  await t.test('GPS points: phones can show where they are', async () => {
+    // invented points: 1 metre = 1 pixel, the picture's top is north
+    const at = (x, y) => ({ x: x / 3400, y: y / 2000, lat: 10 - y / 110540, lng: 20 + x / (Math.cos(10 * Math.PI / 180) * 111320) });
+    await refused(403, 'geo', editor, { pts: [at(100, 100), at(3000, 1800)] }, /role/);
+    await refused(400, 'geo', admin, { pts: [at(100, 100), at(110, 100)] }, /at least 30 m apart/);
+    await refused(400, 'geo', admin, { pts: [{ x: 0.1, y: 0.1, lat: 95, lng: 20 }, at(3000, 1800)] }, /GPS place/);
+    await refused(400, 'geo', admin, { pts: 'here' }, /0 to 8 points/);
+    const r = await ok('geo', admin, { pts: [at(100, 100), at(3000, 1800), at(3000, 100)] });
+    assert.equal(r.points, 3);
+    assert.ok(r.error < 0.5, `the points agree: ${r.error}`);
+    assert.equal(doc().settings.geo.pts.length, 3);
+    await ok('open', admin, { open: true });
+    const f = await P.request('GET', '/api/find/gv');
+    assert.ok(f.json.geo && Array.isArray(f.json.geo.a), 'the fit, for phones');
+    assert.equal(f.json.geo.pts, undefined, 'not the points');
+    const here = Rooms.geoPoint(f.json.geo, at(1700, 1000).lat, at(1700, 1000).lng);
+    assert.ok(Math.abs(here[0] - 0.5) < 0.001 && Math.abs(here[1] - 0.5) < 0.001, `the middle of the picture: ${here}`);
+    await ok('open', admin, { open: false });
+    await ok('geo', admin, { pts: [] });
+    assert.deepEqual(doc().settings.geo, { pts: [] });
+    assert.equal((await P.request('GET', '/api/rooms/view?camp=gv', { cookie: viewer })).json.geo, null);
+  });
+
   await t.test('every step is in the activity log', async () => {
     const actions = (await P.container.audit.recent(200)).filter(a => String(a.action).startsWith('rooms-')).map(a => a.action);
-    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-path', 'rooms-unpath', 'rooms-scale', 'rooms-open', 'rooms-parts', 'rooms-home']) assert.ok(actions.includes(a), a);
+    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-path', 'rooms-unpath', 'rooms-scale', 'rooms-open', 'rooms-parts', 'rooms-home', 'rooms-geo']) assert.ok(actions.includes(a), a);
   });
 });

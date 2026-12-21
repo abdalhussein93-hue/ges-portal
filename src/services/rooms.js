@@ -166,6 +166,29 @@ class RoomsService {
     return file ? { content: file.content, type: file.savedLabel || 'application/octet-stream', ver: doc.map.ver } : null;
   }
 
+  /**
+   * The GPS points of the map ({pts: [{x, y, lat, lng}]}, the whole list, 0 to 8 points). With 2 or more, phones can
+   * show where they are; they must be at least 30 m apart.
+   */
+  async setGeo(user, campId, input, ip) {
+    if (!Array.isArray(input.pts) || input.pts.length > Rooms.MAX_GEO_POINTS) throw new UserError(`Give 0 to ${Rooms.MAX_GEO_POINTS} points.`);
+    const pts = input.pts.map(Rooms.cleanGeoPoint);
+    if (pts.some(p => !p)) throw new UserError('Each point needs its place on the map and a GPS place (latitude, longitude).');
+    let error = null;
+    const result = await this.save(user, campId, doc => {
+      if (!doc.map) throw new UserError('Put the layout picture first.', 409);
+      if (pts.length >= 2) {
+        const fit = Rooms.geoFit(pts, doc.map.w, doc.map.h);
+        if (!fit) throw new UserError(`The points must be at least ${Rooms.GEO_MIN_SPAN_M} m apart: stand at places far from each other.`);
+        error = fit.error;
+      }
+      const value = { pts };
+      return { ops: [isObj(doc.settings) ? set(['settings', 'geo'], value) : set(['settings'], { geo: value })], result: { points: pts.length, error } };
+    });
+    await this.record(user, campId, 'rooms-geo', { points: pts.length, error }, ip);
+    return result;
+  }
+
   /** Where the map opens ({x, y, w, h} of the picture), or null for the whole picture. */
   async setHome(user, campId, input, ip) {
     let home = null;
@@ -230,18 +253,24 @@ class RoomsService {
       const name = String(input.name === undefined && before ? before.name : input.name || '').trim();
       const problem = Rooms.nameProblem(name);
       if (problem) throw new UserError(problem);
-      const box = input.box === undefined && before ? Rooms.cleanBox(before) : Rooms.cleanBox(input.box);
-      if (!box) throw new UserError('Draw the box of the place on the map.');
+      // a QR spot is a point; a place is a box. A place keeps its kind when it is renamed or moved.
+      const spot = input.kind === undefined && before ? Rooms.isSpot(before) : input.kind === 'spot';
+      if (input.kind !== undefined && input.kind !== 'spot' && input.kind !== 'place') throw new UserError('A place is a "place" or a QR "spot".');
+      let box;
+      if (spot && input.at !== undefined) box = Rooms.spotBox(input.at);
+      else if (input.box !== undefined) box = spot ? null : Rooms.cleanBox(input.box);
+      else box = before && Rooms.isSpot(before) === spot ? Rooms.cleanBox(before) : null;
+      if (!box) throw new UserError(spot ? 'Tap the QR spot on the map.' : 'Draw the box of the place on the map.');
       const same = Object.keys(doc.marks || {}).find(k => k !== id && Rooms.key(doc.marks[k].name) === Rooms.key(name));
       if (same) throw new UserError(`"${doc.marks[same].name}" is already on the map.`, 409);
       if (!before && Object.keys(doc.marks || {}).length >= MAX_MARKS) throw new UserError('The map has too many places.');
       const mid = id || numbering(doc.marks, 'k')();
       saved = name;
       const ops = isObj(doc.marks) ? [] : [set(['marks'], {})];
-      ops.push(set(['marks', mid], Object.assign({ name }, box, this.stamp(user))));
+      ops.push(set(['marks', mid], Object.assign({ name }, box, spot ? { kind: 'spot' } : {}, this.stamp(user))));
       return { ops, result: { id: mid } };
     });
-    await this.record(user, campId, 'rooms-mark', { name: saved, moved: !!input.id }, ip);
+    await this.record(user, campId, 'rooms-mark', { name: saved, moved: !!input.id, spot: input.kind === 'spot' || undefined }, ip);
     return result;
   }
 
@@ -320,11 +349,17 @@ class RoomsService {
       const room = byKey.get(`${p.b}\u0000${p.r}`);
       if (room) places.push({ id, b: p.b, block: room.block, r: p.r, n: room.n, x: p.x, y: p.y, w: p.w, h: p.h });
     }
-    const marks = Object.entries(doc.marks || {}).map(([id, m]) => ({ id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h }));
+    const marks = Object.entries(doc.marks || {}).map(([id, m]) => Object.assign({ id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h }, Rooms.isSpot(m) ? { kind: 'spot' } : {}));
     const paths = Object.entries(doc.paths || {}).map(([id, p]) => ({ id, pts: p.pts }));
     const c = this.camp(campId);
     return { camp: { id: c.id, name: c.name }, open: Rooms.isOpen(doc), map: doc.map ? { w: doc.map.w, h: doc.map.h, ver: doc.map.ver, parts: doc.map.parts === true } : null,
-      places, marks, paths, mPerWidth: Rooms.scaleOf(doc), home: Rooms.homeOf(doc) };
+      places, marks, paths, mPerWidth: Rooms.scaleOf(doc), home: Rooms.homeOf(doc), geo: this.geoView(doc) };
+  }
+
+  /** What a phone needs to show where it is: the fit of the GPS points (not the points), or null. */
+  geoView(doc) {
+    const fit = doc.map ? Rooms.geoFit(Rooms.geoOf(doc), doc.map.w, doc.map.h) : null;
+    return fit ? { lat0: fit.lat0, lng0: fit.lng0, a: fit.a, b: fit.b, w: fit.w, h: fit.h, error: fit.error } : null;
   }
 
   /** For /find: the view, only while the Admin keeps the search open. */

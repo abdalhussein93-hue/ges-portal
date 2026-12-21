@@ -16,6 +16,10 @@
 .mv-box.picked rect{fill:rgba(37,99,235,.25);stroke:#2563eb;stroke-width:3}
 .mv-box text{fill:#0f3f3a;font-family:"Segoe UI",system-ui,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .mv-box.mark text{fill:#7c2d12}
+/* a QR spot: a purple point (drawing pages only) */
+.mv-box.spot rect{fill:#7c3aed;stroke:#7c3aed;stroke-width:7;stroke-linejoin:round}
+.mv-box.spot.picked rect{fill:#2563eb;stroke:#2563eb}
+.mv-box.spot text{fill:#5b21b6}
 .mv-draft{fill:rgba(37,99,235,.18);stroke:#2563eb;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
 .mv-pin{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
 .mv-pin-label{position:absolute;left:0;bottom:16px;transform:translateX(-50%);background:#b91c1c;color:#fff;font:700 14px/1.2 "Segoe UI",system-ui,sans-serif;padding:6px 10px;border-radius:9px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.25)}
