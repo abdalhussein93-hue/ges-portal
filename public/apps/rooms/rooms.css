@@ -28,6 +28,8 @@ body[data-tab="setup"] .rf-panel{width:420px}
 .rf-h small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .rf-pick{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 14px}
 .rf-pick.mark{background:#fffbeb;border-color:#fcd34d}
+.rf-pick.path{background:#f0fdf4;border-color:#bbf7d0}
+.rf-pick.path b{font-size:17px}
 .rf-pick small{text-transform:uppercase;letter-spacing:.06em;font-size:11px;color:var(--muted);font-weight:700}
 .rf-pick b{display:block;font-size:22px;color:#0f172a}
 .rf-pick p{margin:6px 0 0;color:#1e3a8a;font-size:13px}

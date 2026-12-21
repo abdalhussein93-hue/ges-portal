@@ -93,3 +93,71 @@ test('the open search is closed until an Admin opens it', () => {
   assert.equal(R.isOpen({ settings: { open: true } }), true);
   assert.equal(R.isOpen({ settings: { open: false } }), false);
 });
+
+test('a walkway: 2 to 300 points on the picture, repeated points dropped', () => {
+  assert.deepEqual(R.cleanPath([[0.1, 0.2], [0.1, 0.2], [0.5, 0.2]]), [[0.1, 0.2], [0.5, 0.2]]);
+  assert.deepEqual(R.cleanPath([['0.1', '0.2'], [0.30000001, 0.4]]), [[0.1, 0.2], [0.3, 0.4]]);
+  assert.equal(R.cleanPath([[0.1, 0.2]]), null);
+  assert.equal(R.cleanPath([[0.1, 0.2], [0.1, 0.2]]), null, 'one point twice is not a walkway');
+  assert.equal(R.cleanPath([[0.1, 0.2], [1.2, 0.2]]), null, 'off the picture');
+  assert.equal(R.cleanPath([[0.1, 0.2], [0.3]]), null);
+  assert.equal(R.cleanPath('x'), null);
+  assert.equal(R.cleanPath(Array.from({ length: R.MAX_PATH_POINTS + 1 }, (_, i) => [i / 1000, 0.5])), null);
+});
+
+test('the scale', () => {
+  assert.equal(R.cleanScale(850), 850);
+  assert.equal(R.cleanScale('1234.567'), 1234.57);
+  assert.equal(R.cleanScale(0), null);
+  assert.equal(R.cleanScale(-5), null);
+  assert.equal(R.cleanScale('abc'), null);
+  assert.equal(R.cleanScale(200000), null);
+  assert.equal(R.scaleOf({ settings: { mPerWidth: 850 } }), 850);
+  assert.equal(R.scaleOf({}), 0);
+  assert.equal(R.scaleOf(null), 0);
+});
+
+// a 1000 x 1000 picture: a road along y = 0.5, and a side road down x = 0.8 from it
+const ROADS = [{ pts: [[0.1, 0.5], [0.9, 0.5]] }, { pts: [[0.8, 0.5], [0.8, 0.9]] }];
+const near = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+
+test('walkways join where one ends on another, and where they cross', () => {
+  const net = R.buildNetwork(ROADS, 1000, 1000);
+  assert.equal(net.nodes.length, 4, 'the side road starts on the main road: no new point');
+  const t = net.nodes.findIndex(p => near(p, [800, 500]));
+  assert.equal(net.edges[t].length, 3, 'the joining point leads three ways');
+  const crossed = R.buildNetwork([{ pts: [[0.1, 0.5], [0.9, 0.5]] }, { pts: [[0.5, 0.1], [0.5, 0.9]] }], 1000, 1000);
+  const mid = crossed.nodes.findIndex(p => near(p, [500, 500]));
+  assert.ok(mid >= 0, 'a point where they cross');
+  assert.equal(crossed.edges[mid].length, 4);
+});
+
+test('the way to a room follows the walkways', () => {
+  const net = R.buildNetwork(ROADS, 1000, 1000);
+  const way = R.route(net, [0.2, 0.45], [0.85, 0.85]);
+  assert.equal(way.direct, false);
+  assert.deepEqual(way.head, [[0.2, 0.45], [0.2, 0.5]], 'from the start to the nearest walkway');
+  assert.deepEqual(way.tail, [[0.8, 0.85], [0.85, 0.85]], 'from the walkway to the room');
+  assert.ok(way.main.some(p => near(p, [0.8, 0.5])), 'turns at the side road');
+  // 0.05 + 0.6 + 0.35 + 0.05 of the width
+  assert.ok(Math.abs(way.length - 1.05) < 1e-9, String(way.length));
+  // on the same piece of road: straight along it
+  const short = R.route(net, [0.3, 0.5], [0.4, 0.5]);
+  assert.deepEqual(short.main, [[0.3, 0.5], [0.4, 0.5]]);
+});
+
+test('with no walkways, or none that join, the way goes straight', () => {
+  const none = R.route(R.buildNetwork([], 1000, 500), [0, 0], [0.3, 0.8]);
+  assert.equal(none.direct, true);
+  assert.deepEqual(none.main, [[0, 0], [0.3, 0.8]]);
+  assert.ok(Math.abs(none.length - 0.5) < 1e-9, 'in parts of the width: 300 x 400 pixels is 500 of 1000');
+  const apart = R.buildNetwork([{ pts: [[0.1, 0.1], [0.2, 0.1]] }, { pts: [[0.1, 0.9], [0.2, 0.9]] }], 1000, 1000);
+  assert.equal(R.route(apart, [0.15, 0.12], [0.15, 0.88]).direct, true);
+});
+
+test('walking distance and time', () => {
+  assert.equal(R.walkText(0.3, 800), '240 m · 4 min walk');
+  assert.equal(R.walkText(0.01, 800), '10 m · 1 min walk');
+  assert.equal(R.walkText(0.001, 800), '5 m · 1 min walk');
+  assert.equal(R.walkText(0.3, 0), '', 'no scale: no metres');
+});

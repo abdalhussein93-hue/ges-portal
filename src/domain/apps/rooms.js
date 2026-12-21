@@ -12,7 +12,7 @@
  */
 const { defineApp, UserError } = require('./common');
 
-const ROOT_KEYS = new Set(['version', 'map', 'places', 'marks', 'settings']);
+const ROOT_KEYS = new Set(['version', 'map', 'places', 'marks', 'paths', 'settings']);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function checkPermission() { return 'Room Finder is changed with the buttons of its page only. Please reload the page.'; }
@@ -21,7 +21,7 @@ function checkPermission() { return 'Room Finder is changed with the buttons of 
 function importDocument(file) {
   const ok = isObj(file) && isObj(file.places) && Object.values(file.places).every(p => isObj(p) && typeof p.b === 'string' && typeof p.r === 'string');
   if (!ok) throw new UserError('This is not a backup of Room Finder.');
-  const doc = { version: 1, map: null, places: {}, marks: {}, settings: {} };
+  const doc = { version: 1, map: null, places: {}, marks: {}, paths: {}, settings: {} };
   for (const k of ROOT_KEYS) if (k in file) doc[k] = file[k];
   return doc;
 }

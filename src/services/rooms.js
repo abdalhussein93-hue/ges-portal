@@ -13,7 +13,7 @@ const { cleanOps } = require('../domain/operations');
 const { UserError } = require('../domain/apps/common');
 
 const APP = 'rooms', MAP = 'map', MAP_BEFORE = 'map-before';
-const MAX_PLACES = 20000, MAX_MARKS = 500;
+const MAX_PLACES = 20000, MAX_MARKS = 500, MAX_PATHS = 3000;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const own = (o, k) => (isObj(o) && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
@@ -24,7 +24,7 @@ function numbering(list, letter) {
   let next = Object.keys(list || {}).reduce((m, id) => Math.max(m, Number(id.slice(letter.length)) || 0), 0) + 1;
   return () => `${letter}${next++}`;
 }
-function emptyDoc() { return { version: 1, map: null, places: {}, marks: {}, settings: {} }; }
+function emptyDoc() { return { version: 1, map: null, places: {}, marks: {}, paths: {}, settings: {} }; }
 
 class NothingToSave extends Error {
   constructor(result) { super('nothing to save'); this.result = result; }
@@ -196,6 +196,46 @@ class RoomsService {
     return result;
   }
 
+  // ------------------------------------------------------------------ walkways and the scale
+  /** Draws a walkway ({pts}) or draws one again ({id, pts}). */
+  async savePath(user, campId, input, ip) {
+    const pts = Rooms.cleanPath(input.pts);
+    if (!pts) throw new UserError(`A walkway needs 2 to ${Rooms.MAX_PATH_POINTS} points on the map.`);
+    const result = await this.save(user, campId, doc => {
+      if (!doc.map) throw new UserError('Put the layout picture first.', 409);
+      const id = input.id ? String(input.id) : null;
+      if (id && !own(doc.paths, id)) throw new UserError('This walkway is not on the map any more.', 404);
+      if (!id && Object.keys(doc.paths || {}).length >= MAX_PATHS) throw new UserError('The map has too many walkways.');
+      const wid = id || numbering(doc.paths, 'w')();
+      const ops = isObj(doc.paths) ? [] : [set(['paths'], {})];
+      ops.push(set(['paths', wid], Object.assign({ pts }, this.stamp(user))));
+      return { ops, result: { id: wid } };
+    });
+    await this.record(user, campId, 'rooms-path', { points: pts.length, moved: !!input.id }, ip);
+    return result;
+  }
+
+  async removePath(user, campId, input, ip) {
+    const result = await this.save(user, campId, doc => {
+      if (!own(doc.paths, String(input.id || ''))) throw new UserError('This walkway is not on the map any more.', 404);
+      return { ops: [del(['paths', String(input.id)])], result: {} };
+    });
+    await this.record(user, campId, 'rooms-unpath', {}, ip);
+    return result;
+  }
+
+  /** The scale of the map: metres across the whole picture. */
+  async setScale(user, campId, input, ip) {
+    const mPerWidth = Rooms.cleanScale(input.mPerWidth);
+    if (mPerWidth === null) throw new UserError('The scale must be between 1 and 100000 metres across the map.');
+    const result = await this.save(user, campId, doc => {
+      if (!doc.map) throw new UserError('Put the layout picture first.', 409);
+      return { ops: [isObj(doc.settings) ? set(['settings', 'mPerWidth'], mPerWidth) : set(['settings'], { mPerWidth })], result: { mPerWidth } };
+    });
+    await this.record(user, campId, 'rooms-scale', { mPerWidth }, ip);
+    return result;
+  }
+
   /** Open (or close) the search at /find to people who are not signed in. */
   async setOpen(user, campId, input, ip) {
     const open = input.open === true;
@@ -220,8 +260,9 @@ class RoomsService {
       if (room) places.push({ id, b: p.b, block: room.block, r: p.r, n: room.n, x: p.x, y: p.y, w: p.w, h: p.h });
     }
     const marks = Object.entries(doc.marks || {}).map(([id, m]) => ({ id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h }));
+    const paths = Object.entries(doc.paths || {}).map(([id, p]) => ({ id, pts: p.pts }));
     const c = this.camp(campId);
-    return { camp: { id: c.id, name: c.name }, open: Rooms.isOpen(doc), map: doc.map ? { w: doc.map.w, h: doc.map.h, ver: doc.map.ver } : null, places, marks };
+    return { camp: { id: c.id, name: c.name }, open: Rooms.isOpen(doc), map: doc.map ? { w: doc.map.w, h: doc.map.h, ver: doc.map.ver } : null, places, marks, paths, mPerWidth: Rooms.scaleOf(doc) };
   }
 
   /** For /find: the view, only while the Admin keeps the search open. */

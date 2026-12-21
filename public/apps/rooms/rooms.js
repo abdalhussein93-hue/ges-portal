@@ -2,9 +2,10 @@
  * Room Finder - the page. The rules are in /find-files/rooms-core.js (GESRooms), the map in map-view.js,
  * the search in room-search.js. Every change is a step on the server (/api/rooms/...); the page only shows and asks.
  *
- *   Find    everyone: type a room number, the map shows it
- *   Draw    Editor and Admin: pick a room of Camp Management and draw its box on the map; landmarks too
- *   Setup   Admin: the layout picture, and the open search for people who are not signed in (/find/<camp>/)
+ *   Find    everyone: type a room number, the map shows it and the way from where you are
+ *   Draw    Editor and Admin: pick a room of Camp Management and draw its box on the map; landmarks and walkways too
+ *   Setup   Admin: the layout picture, the scale, the open search for people who are not signed in (/find/<camp>/)
+ *           and its posters
  */
 (function () {
   'use strict';
@@ -14,7 +15,7 @@
   function $(id) { return document.getElementById(id); }
 
   var D = null, me = null, role = 'viewer', camp = null, rooms = [];
-  var S = { tab: 'find', block: '', filter: '', pick: null, hand: false, working: false };
+  var S = { tab: 'find', block: '', filter: '', pick: null, hand: false, working: false, scale: null };
   var canDraw = function () { return role === 'operator' || role === 'admin'; };
   var isAdmin = function () { return role === 'admin'; };
 
@@ -29,7 +30,12 @@
   var server = Page.steps('/api/rooms/', engine, { state: S, draw: function () { draw(); } });
   function act(name, body, done) { return server.step(Portal.withCamp(name), body, done); }
 
-  var map = window.GESMapView.create($('map'), { onTap: tapped, onDraw: drawn });
+  var phoneQuery = window.matchMedia('(max-width: 760px)');
+  var map = window.GESMapView.create($('map'), {
+    onTap: tapped, onDraw: drawn,
+    // on a phone the room card covers the bottom of the map
+    padBottom: function () { return phoneQuery.matches && S.tab === 'find' && !$('card').hidden ? $('card').offsetHeight + 20 : 0; }
+  });
   var search = window.GESRoomSearch.create({ input: $('q'), results: $('results'), card: $('card'), map: map });
 
   engine.ready.then(function (r) {
@@ -65,6 +71,10 @@
     return out;
   }
   function marks() { return Object.keys(marksOf()).map(function (id) { var m = marksOf()[id]; return { id: id, name: m.name, x: m.x, y: m.y, w: m.w, h: m.h }; }); }
+  function paths() { var ps = (D && D.paths) || {}; return Object.keys(ps).map(function (id) { return { id: id, pts: ps[id].pts }; }); }
+  function scale() { return R.scaleOf(D); }
+  /** A distance on the picture in pixels (x and y are parts of the picture). */
+  function pixels(a, b) { var m = mapInfo(); return Math.sqrt(Math.pow((a[0] - b[0]) * m.w, 2) + Math.pow((a[1] - b[1]) * m.h, 2)); }
   function placeOf(b, r) {
     var ps = placesOf();
     for (var id in ps) if (Object.prototype.hasOwnProperty.call(ps, id) && ps[id].b === b && ps[id].r === r) return id;
@@ -89,15 +99,26 @@
     if (!m) map.setEmptyText(isAdmin() ? 'There is no layout picture yet. Put one on the Setup page.' : 'There is no layout picture yet. An Admin of Room Finder puts it first.');
 
     var list = joined();
+    if (S.tab === 'find') {
+      map.setMode('pan');
+      map.setLines([]);
+      search.setData({ places: list, marks: marks(), paths: paths(), mPerWidth: scale(), map: m });
+      $('findInfo').textContent = rooms.length ? list.length + ' of ' + rooms.length + ' rooms are on the map.' : '';
+      return;
+    }
+    map.setRoute(null);
+    map.setHere(null);
     if (S.tab === 'draw') { drawPanel(list); return; }
     map.setMode('pan');
-    search.setData({ places: list, marks: marks() });
-    $('findInfo').textContent = rooms.length ? list.length + ' of ' + rooms.length + ' rooms are on the map.' : '';
-    if (S.tab === 'setup') drawSetup(list);
+    map.setBoxes(list.map(function (p) { return { id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, kind: 'room', label: p.n }; })
+      .concat(marks().map(function (k) { return { id: k.id, x: k.x, y: k.y, w: k.w, h: k.h, kind: 'mark', label: k.name }; })));
+    map.setLines(paths().map(function (p) { return { id: p.id, pts: p.pts, kind: 'path' }; })
+      .concat(S.scale && S.scale.pts.length ? [{ id: 'scale', pts: S.scale.pts.length === 1 ? [S.scale.pts[0], S.scale.pts[0]] : S.scale.pts, kind: 'draft' }] : []));
+    drawSetup(list);
   }
   $('tabs').onclick = function (e) {
     var b = e.target.closest('[data-tab]'); if (!b) return;
-    S.tab = b.dataset.tab; S.pick = null; search.clear();
+    S.tab = b.dataset.tab; S.pick = null; S.scale = null; search.clear();
     if (S.tab === 'draw') loadRooms().then(draw); else draw();
   };
 
@@ -137,6 +158,18 @@
         '<div class="rf-acts">' + (pid && !S.pick.redraw ? '<button type="button" class="btn sm" data-do="redraw">Draw again</button><button type="button" class="btn sm bad" data-do="unplace">Remove from the map</button>' : '') +
         (S.pick.redraw ? '<button type="button" class="btn sm" data-do="stop">Cancel</button>' : '') +
         '<button type="button" class="btn sm" data-do="skip">Next room →</button></div></div>';
+    } else if (S.pick && S.pick.type === 'newpath') {
+      var np = S.pick.pts.length;
+      h = '<div class="rf-pick path"><small>Walkway</small><b>' + (S.pick.id ? 'Drawing it again' : 'New walkway') + ' · ' + np + ' point' + (np === 1 ? '' : 's') + '</b>' +
+        '<p>Tap along the middle of the road or walkway, point by point (at every turn). Start or end on another walkway to join them.</p>' +
+        '<div class="rf-acts">' + (np >= 2 ? '<button type="button" class="btn sm main" data-do="psave">Save the walkway</button>' : '') +
+        (np ? '<button type="button" class="btn sm" data-do="pundo">Undo the last point</button>' : '') +
+        '<button type="button" class="btn sm" data-do="stop">Cancel</button></div></div>';
+    } else if (S.pick && S.pick.type === 'path') {
+      if (!((D && D.paths) || {})[S.pick.id]) S.pick = null;
+      else h = '<div class="rf-pick path"><small>Walkway</small><b>' + ((D.paths[S.pick.id].pts || []).length) + ' points</b>' +
+        '<div class="rf-acts"><button type="button" class="btn sm" data-do="predraw">Draw again</button><button type="button" class="btn sm bad" data-do="unpath">Remove</button>' +
+        '<button type="button" class="btn sm" data-do="stop">Close</button></div></div>';
     } else if (S.pick && (S.pick.type === 'mark' || S.pick.type === 'newmark')) {
       var mk = S.pick.type === 'mark' ? marksOf()[S.pick.id] : null;
       if (S.pick.type === 'mark' && !mk) S.pick = null;
@@ -159,6 +192,15 @@
     $('markList').innerHTML = ms.map(function (m) {
       return '<button type="button" class="rf-item done' + (S.pick && S.pick.id === m.id ? ' cur' : '') + '" data-mark="' + esc(m.id) + '"><b>' + esc(m.name) + '</b><span>✓ on the map</span></button>';
     }).join('') + (mapInfo() ? '<button type="button" class="btn sm" data-do="newmark">+ Add a place</button>' : '');
+    var ws = paths();
+    $('pathList').innerHTML = mapInfo() ? '<p class="hint">' + (ws.length ? ws.length + ' walkway' + (ws.length === 1 ? '' : 's') + ' on the map. Tap one on the map to change it.' : 'No walkways yet: the way to a room is then a straight line.') + '</p>' +
+      '<button type="button" class="btn sm" data-do="newpath">+ Draw a walkway</button>' : '';
+
+    // walkways: the picked one and the one being drawn stand out
+    var drafting = S.pick && S.pick.type === 'newpath';
+    map.setLines(ws.filter(function (p) { return !(drafting && p.id === S.pick.id); }).map(function (p) {
+      return { id: p.id, pts: p.pts, kind: 'path' + (S.pick && S.pick.type === 'path' && S.pick.id === p.id ? ' picked' : '') };
+    }).concat(drafting && S.pick.pts.length ? [{ id: 'draft', pts: S.pick.pts.length === 1 ? [S.pick.pts[0], S.pick.pts[0]] : S.pick.pts, kind: 'draft' }] : []));
 
     // the boxes: the picked one stands out
     var pickedId = room ? placeOf(room.b, room.r) : S.pick && S.pick.id;
@@ -198,6 +240,17 @@
       });
     } else if (d === 'newmark') {
       askName('Add a place', '').then(function (name) { if (name) { S.pick = { type: 'newmark', name: name }; S.hand = false; map.clearFocus(); draw(); } });
+    } else if (d === 'newpath') { S.pick = { type: 'newpath', pts: [] }; map.clearFocus(); draw(); }
+    else if (d === 'predraw') { S.pick = { type: 'newpath', id: S.pick.id, pts: [] }; draw(); }
+    else if (d === 'pundo') { S.pick.pts.pop(); draw(); }
+    else if (d === 'psave') {
+      var pk = S.pick;
+      act('path', pk.id ? { id: pk.id, pts: pk.pts } : { pts: pk.pts }, 'The walkway is saved').then(function (r) { if (r) { S.pick = null; draw(); } });
+    } else if (d === 'unpath') {
+      var wid = S.pick.id;
+      ask({ title: 'Remove this walkway?', html: '<p>The way to rooms no longer follows it. You can draw it again later.</p>', ok: 'Remove', danger: true }).then(function (yes) {
+        if (yes) act('unpath', { id: wid }, 'Removed').then(function () { S.pick = null; draw(); });
+      });
     } else if (d === 'mredraw') { S.pick.redraw = true; S.hand = false; map.clearFocus(); draw(); }
     else if (d === 'mrename') {
       var mk = marksOf()[S.pick.id];
@@ -240,16 +293,45 @@
       });
     }
   }
-  /** A tap on the map: on Find it shows the room; on Draw it picks it. */
+  /** The end or turn of a walkway near a point (so walkways join), or the point itself. */
+  function snap(pt) {
+    var best = pt, d = Math.max(mapInfo().w, mapInfo().h) * 0.006;
+    paths().forEach(function (p) { p.pts.forEach(function (q) { var e = pixels(q, pt); if (e < d) { d = e; best = q.slice(); } }); });
+    return best;
+  }
+  /** How far a point is from a walkway, in pixels. */
+  function offPath(pt, p) {
+    var best = Infinity;
+    for (var i = 1; i < p.pts.length; i++) {
+      var a = p.pts[i - 1], b = p.pts[i], m = mapInfo();
+      var ax = a[0] * m.w, ay = a[1] * m.h, bx = b[0] * m.w, by = b[1] * m.h, px = pt[0] * m.w, py = pt[1] * m.h;
+      var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+      best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy));
+    }
+    return best;
+  }
+  /** A tap on the map: on Find it shows the room; on Draw it picks it or adds a point to a walkway; on Setup it measures. */
   function tapped(x, y) {
-    if (S.tab !== 'draw') { search.tapAt(x, y); return; }
+    if (S.tab === 'find') { search.tapAt(x, y); return; }
+    if (S.tab === 'setup') { if (S.scale) scaleTap([x, y]); return; }
+    if (S.pick && S.pick.type === 'newpath') {
+      if (S.pick.pts.length >= R.MAX_PATH_POINTS) { Portal.toast('A walkway can have at most ' + R.MAX_PATH_POINTS + ' points. Save it and draw the next one.'); return; }
+      S.pick.pts.push(snap([x, y]));
+      draw();
+      return;
+    }
     if (wantsBox()) return;
     var best = null, area = Infinity;
     joined().map(function (p) { return { type: 'room', p: p }; }).concat(marks().map(function (m) { return { type: 'mark', p: m }; })).forEach(function (c) {
       var p = c.p;
       if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h && p.w * p.h < area) { best = c; area = p.w * p.h; }
     });
-    if (!best) return;
+    if (!best) {
+      var near = null, d = Math.max(mapInfo().w, mapInfo().h) * 0.01;
+      paths().forEach(function (p) { var e = offPath([x, y], p); if (e < d) { d = e; near = p; } });
+      if (near) { S.pick = { type: 'path', id: near.id }; draw(); }
+      return;
+    }
     if (best.type === 'room') pickRoom(best.p.b, best.p.r);
     else { S.pick = { type: 'mark', id: best.p.id }; draw(); }
   }
@@ -267,7 +349,15 @@
         'Closed: only people signed in to the portal can search the map.') + '</p>' +
       (open ? '<div class="rf-link"><input readonly id="openLink" value="' + esc(link) + '" aria-label="Address of the open search"><button type="button" class="btn sm" id="copyLink">Copy</button></div>' : '') +
       '<button type="button" class="btn ' + (open ? 'bad' : 'main') + '" id="openBtn">' + (open ? 'Close the open search' : 'Open the search to everyone') + '</button></div>' +
-      '<div class="card"><h2>Progress</h2><p>' + list.length + ' of ' + rooms.length + ' rooms and ' + marks().length + ' places are on the map.</p></div>';
+      (m ? scaleCard() + postersCard(open) : '') +
+      '<div class="card"><h2>Progress</h2><p>' + list.length + ' of ' + rooms.length + ' rooms, ' + marks().length + ' places and ' + paths().length + ' walkways are on the map.</p></div>';
+    if ($('scaleBtn')) $('scaleBtn').onclick = function () { S.scale = S.scale ? null : { pts: [] }; draw(); };
+    $('setupPanel').querySelectorAll('[data-poster]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.poster, mk = k ? marksOf()[k] : null;
+        window.open('poster.html?camp=' + encodeURIComponent(camp.id) + (k ? '&from=' + encodeURIComponent(k) + '&at=' + encodeURIComponent(mk ? mk.name : '') : ''), '_blank', 'noopener');
+      };
+    });
     $('mapFile').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) putPicture(f); };
     $('openBtn').onclick = function () {
       var to = !open;
@@ -280,6 +370,41 @@
       $('openLink').select();
       (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { Portal.toast('Address copied'); }, function () { document.execCommand('copy'); Portal.toast('Address copied'); });
     };
+  }
+
+  /** The scale: tap the two ends of something you know the length of, then write its length. */
+  function scaleCard() {
+    var sc = scale(), on = !!S.scale;
+    return '<div class="card"><h2>Scale (for distances)</h2><p>' + (sc ? 'Set: the map is ' + Math.round(sc) + ' m across. ' : 'Not set: the way to a room is shown without metres. ') +
+      'To set it, tap the two ends of something whose length you know (a road, a block), then write its length.</p>' +
+      (on ? '<p class="rf-warn">' + (['Tap the first end on the map.', 'Now tap the other end on the map.', 'Write its length.'][Math.min(2, S.scale.pts.length)]) + '</p>' : '') +
+      '<button type="button" class="btn ' + (on ? '' : 'main') + '" id="scaleBtn">' + (on ? 'Cancel' : sc ? 'Set it again' : 'Set the scale') + '</button></div>';
+  }
+  function scaleTap(pt) {
+    S.scale.pts.push(pt);
+    if (S.scale.pts.length < 2) { draw(); return; }
+    var a = S.scale.pts[0], b = S.scale.pts[1], px = pixels(a, b);
+    draw();
+    if (px < 5) { S.scale = null; draw(); tell('Too short', 'Tap two ends further apart.'); return; }
+    ask({
+      title: 'How long is this line?', ok: 'Save',
+      html: '<label class="rf-field">Length in metres <input id="scaleM" type="number" min="1" step="any" inputmode="decimal" placeholder="e.g. 100"></label>',
+      onOpen: function () { $('scaleM').focus(); },
+      value: function () { var v = Number($('scaleM').value); return v > 0 ? v : '!Write the length in metres.'; }
+    }).then(function (metres) {
+      S.scale = null;
+      draw();
+      if (metres) act('scale', { mPerWidth: metres / (px / mapInfo().w) }, 'The scale is saved');
+    });
+  }
+  /** Posters with a QR code: one for each place, so the way starts where the poster hangs. */
+  function postersCard(open) {
+    var ms = marks();
+    return '<div class="card"><h2>Posters</h2><p>A poster with a QR code to print. Choose where it will hang, so the way to a room starts there.' +
+      (open ? '' : ' <b>The open search is closed:</b> open it before hanging posters.') + '</p><div class="rf-list">' +
+      ms.map(function (k) { return '<button type="button" class="rf-item" data-poster="' + esc(k.id) + '"><b>' + esc(k.name) + '</b><span>Poster ↗</span></button>'; }).join('') +
+      '<button type="button" class="rf-item" data-poster=""><b>No place</b><span>Poster ↗</span></button></div>' +
+      (ms.length ? '' : '<p class="hint">Draw places (Draw page) to make a poster for each of them.</p>') + '</div>';
   }
 
   /** Makes a very large picture smaller in the browser, then puts it on the server. */

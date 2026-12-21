@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex">
 <title>Find a room</title>
 <link rel="icon" href="/favicon.ico">
@@ -12,18 +12,16 @@
 <link rel="stylesheet" href="/find-files/find.css">
 </head>
 <body>
+<div id="map" class="fd-map"></div>
 <header class="fd-top">
-  <div class="fd-brand"><b>Find a room</b><span id="campName"></span></div>
+  <div class="fd-brand"><span class="fd-dot" aria-hidden="true"></span><b>Find a room</b><span id="campName"></span></div>
   <div class="rs-box">
-    <label for="q" class="fd-sr">Room number</label>
-    <input id="q" class="rs-input" type="search" inputmode="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type the room number" disabled>
+    <label for="q" class="rs-sr">Room number</label>
+    <input id="q" class="rs-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type your room number" disabled>
     <div id="results" class="rs-results" hidden></div>
   </div>
 </header>
-<main class="fd-main">
-  <div id="map" class="fd-map"></div>
-  <div id="card" class="rs-card fd-card" hidden aria-live="polite"></div>
-</main>
+<div id="card" class="rs-card fd-card" hidden aria-live="polite"></div>
 <script src="/find-files/rooms-core.js"></script>
 <script src="/find-files/map-view.js"></script>
 <script src="/find-files/room-search.js"></script>

@@ -23,5 +23,23 @@
 .mv-tools button:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
 .mv-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#475569;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
 .mv-empty[hidden]{display:none}
+/* walkways (drawn by editors), and the way to a room. The map is zoomed with a CSS transform (--mv-scale),
+   so line widths are divided by it: they stay the same on the screen at every zoom. */
+.mv-lines,.mv-route{--px:calc(1px / var(--mv-scale, 1))}
+.mv-line polyline{fill:none;stroke:rgba(100,116,139,.55);stroke-width:calc(4 * var(--px));stroke-linecap:round;stroke-linejoin:round}
+.mv-line.picked polyline{stroke:#2563eb;stroke-width:calc(6 * var(--px))}
+.mv-line.draft polyline{stroke:#2563eb;stroke-width:calc(5 * var(--px));stroke-dasharray:calc(8 * var(--px)) calc(6 * var(--px))}
+.mv-line circle{fill:#fff;stroke:#2563eb;stroke-width:calc(2 * var(--px));r:calc(5 * var(--px))}
+.mv-route polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.mv-way-casing{stroke:#fff;stroke-width:calc(11 * var(--px))}
+.mv-way{stroke:#2563eb;stroke-width:calc(7 * var(--px))}
+.mv-flow{stroke:rgba(255,255,255,.9);stroke-width:calc(2.5 * var(--px));stroke-dasharray:calc(3 * var(--px)) calc(21 * var(--px));animation:mv-march 1s linear infinite}
+.mv-leg{stroke:#2563eb;stroke-width:calc(4 * var(--px));stroke-dasharray:calc(1 * var(--px)) calc(9 * var(--px));opacity:.9}
+.mv-here{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
+.mv-here-dot{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 0 0 6px rgba(22,163,74,.25),0 2px 6px rgba(0,0,0,.3);animation:mv-pulse 1.8s ease-out infinite}
+.mv-here-label{position:absolute;left:16px;top:-12px;background:#fff;color:#14532d;font:700 12px/1.2 "Segoe UI",system-ui,sans-serif;padding:4px 8px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.mv-here-label:empty{display:none}
+@keyframes mv-march{to{stroke-dashoffset:calc(-24 * var(--px))}}
+@keyframes mv-pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45),0 2px 6px rgba(0,0,0,.3)}100%{box-shadow:0 0 0 14px rgba(22,163,74,0),0 2px 6px rgba(0,0,0,.3)}}
 @keyframes mv-blink{50%{fill:rgba(220,38,38,.05)}}
-@media (prefers-reduced-motion: reduce){.mv-box.on rect{animation:none}}
+@media (prefers-reduced-motion: reduce){.mv-box.on rect,.mv-flow,.mv-here-dot{animation:none}}

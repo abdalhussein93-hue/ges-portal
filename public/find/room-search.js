@@ -1,10 +1,13 @@
 /*
  * Searching the camp map: the box where a room number is typed, the list of matches, and the card of the
- * room that is shown. Used by the Room Finder page (/rooms/) and the open search (/find/<camp>/).
+ * room that is shown, with the way to it. Used by the Room Finder page (/rooms/) and the open search (/find/<camp>/).
  *
- *   var search = GESRoomSearch.create({input, results, card, map})   map: a GESMapView
- *   search.setData({places: [{id, b, block, r, n, x, y, w, h}], marks: [{id, name, x, y, w, h}]})
- *   search.show(placeId)     search.tapAt(x, y)     search.find(text)
+ *   var search = GESRoomSearch.create({input, results, card, map, from})   map: a GESMapView, from: a landmark id
+ *   search.setData({places: [{id, b, block, r, n, x, y, w, h}], marks: [{id, name, x, y, w, h}],
+ *                   paths: [{id, pts}], mPerWidth, map: {w, h}})
+ *   search.show(placeId)     search.tapAt(x, y)     search.find(text)     search.setFrom(markId)
+ * "From" is where the person stands (the place of the poster they scanned, or one they pick): the way to the
+ * room starts there and follows the walkways.
  */
 (function () {
   'use strict';
@@ -13,9 +16,10 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
+  function centre(b) { return [b.x + b.w / 2, b.y + b.h / 2]; }
 
   function create(o) {
-    var places = [], marks = [], shown = null, timer = 0;
+    var places = [], marks = [], net = null, mPerWidth = 0, mapW = 1, mapH = 1, shown = null, timer = 0, from = o.from || null;
 
     function boxes() {
       return places.map(function (p) { return { id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, kind: 'room', label: p.n }; })
@@ -24,14 +28,28 @@
     function setData(d) {
       places = (d && d.places) || [];
       marks = (d && d.marks) || [];
+      mPerWidth = (d && d.mPerWidth) || 0;
+      var size = d && d.map;
+      mapW = size && size.w || 1; mapH = size && size.h || 1;
+      net =size && size.w && d.paths && d.paths.length ? R.buildNetwork(d.paths, size.w, size.h) : null;
+      if (o.showPaths) o.map.setLines((d.paths || []).map(function (p) { return { id: p.id, pts: p.pts, kind: 'path' }; }));
       o.map.setBoxes(boxes());
+      if (from && !mark(from)) from = null;
+      showHere();
       if (shown && !find(shown)) clear();
       if (o.input.value && !o.results.hidden) list(o.input.value);
     }
     function find(id) {
       for (var i = 0; i < places.length; i++) if (places[i].id === id) return places[i];
+      return mark(id);
+    }
+    function mark(id) {
       for (var j = 0; j < marks.length; j++) if (marks[j].id === id) return marks[j];
       return null;
+    }
+    function showHere() {
+      var m = from && mark(from);
+      o.map.setHere(m ? centre(m) : null, m ? 'You are here' : '');
     }
 
     function list(text) {
@@ -52,27 +70,56 @@
       return found.concat(hitMarks);
     }
 
+    /** The card: the room, where the person stands, and how far it is. */
+    function drawCard(p, way) {
+      var isRoom = !!p.b, label = isRoom ? p.n : p.name;
+      var near = isRoom ? R.nearestMark(p, marks) : null;
+      var choices = marks.filter(function (m) { return m.id !== p.id; });
+      var walk = way ? R.walkText(way.length, mPerWidth) : '';
+      o.card.innerHTML =
+        '<div class="rs-card-head"><div class="rs-card-main"><small>' + (isRoom ? 'Room' : 'Place') + '</small><b>' + esc(label) + '</b>' +
+        (isRoom ? '<span>' + esc(p.block) + (near && !way ? ' · near ' + esc(near.name) : '') + '</span>' : '') + '</div>' +
+        '<button type="button" class="rs-close" aria-label="Close">×</button></div>' +
+        (choices.length ? '<div class="rs-way"><label class="rs-from"><span class="rs-from-dot" aria-hidden="true"></span><span class="rs-sr">I am at</span>' +
+          '<select class="rs-from-pick"><option value="">Where are you now?</option>' + choices.map(function (m) {
+            return '<option value="' + esc(m.id) + '"' + (m.id === from ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+          }).join('') + '</select></label>' +
+          (way ? '<div class="rs-walk">' + (walk ? '<b>' + esc(walk) + '</b>' : '') + (way.direct ? '<span>Straight line: the walkways are not on the map yet.</span>' : '<span>Follow the blue line</span>') + '</div>' :
+            '<div class="rs-walk"><span>Choose where you are to see the way.</span></div>') + '</div>' : '');
+      o.card.hidden = false;
+    }
+
     function show(id) {
       var p = find(id);
       if (!p) return;
       shown = id;
-      var isRoom = !!p.b;
-      var label = isRoom ? p.n : p.name;
-      o.map.focus(p, label);
-      var near = isRoom ? R.nearestMark(p, marks) : null;
-      o.card.innerHTML = '<div class="rs-card-main"><small>' + (isRoom ? 'Room' : 'Place') + '</small><b>' + esc(label) + '</b>' +
-        (isRoom ? '<span>' + esc(p.block) + '</span>' : '') + (near ? '<span class="rs-near">Near: ' + esc(near.name) + '</span>' : '') + '</div>' +
-        '<button type="button" class="rs-close" aria-label="Close">×</button>';
-      o.card.hidden = false;
+      clearTimeout(timer);
+      var label = p.b ? p.n : p.name, start = from && from !== id ? mark(from) : null;
+      var way = start ? R.route(net || { nodes: [], edges: [], w: mapW, h: mapH }, centre(start), centre(p)) : null;
+      drawCard(p, way);
+      o.map.setRoute(way);
       o.results.hidden = true;
       if (document.activeElement === o.input) o.input.blur();
+      if (way) {
+        o.map.focus(p, label, true);
+        o.map.frame(way.head.concat(way.main, way.tail, [[p.x, p.y], [p.x + p.w, p.y + p.h]]));
+      } else {
+        o.map.focus(p, label);
+      }
       if (o.onShow) o.onShow(p);
     }
     function clear() {
       shown = null;
       o.card.hidden = true;
       o.map.clearFocus();
+      o.map.setRoute(null);
       if (o.onShow) o.onShow(null);
+    }
+    function setFrom(id) {
+      from = id && mark(id) ? id : null;
+      showHere();
+      if (shown) show(shown);
+      if (o.onFrom) o.onFrom(from);
     }
 
     /** A tap on the map shows the smallest box under the finger. */
@@ -98,9 +145,11 @@
     o.input.addEventListener('focus', function () { if (o.input.value) list(o.input.value); });
     o.results.addEventListener('click', function (e) { var b = e.target.closest('[data-id]'); if (b) show(b.dataset.id); });
     o.card.addEventListener('click', function (e) { if (e.target.closest('.rs-close')) clear(); });
+    o.card.addEventListener('change', function (e) { if (e.target.matches('.rs-from-pick')) setFrom(e.target.value); });
 
     return {
-      setData: setData, show: show, clear: clear, tapAt: tapAt,
+      setData: setData, show: show, clear: clear, tapAt: tapAt, setFrom: setFrom,
+      from: function () { return from; },
       /** Shows the room typed (e.g. from the address), if it is on the map. */
       find: function (text) { o.input.value = text; var hits = list(text); if (hits.length) show(hits[0].id); return hits.length > 0; }
     };

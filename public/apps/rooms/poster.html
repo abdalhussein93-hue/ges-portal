@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Room Finder poster</title>
+<link rel="icon" href="/favicon.ico">
+<!--
+  A poster (A4) to print, with a QR code of the open search. ?camp=<id>&from=<landmark id>&at=<landmark name>:
+  the QR code opens /find/<camp>/?from=<id>, so the way to a room starts where the poster hangs.
+  Light on purpose: a white page, thin lines, little ink.
+-->
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#e5e7eb}
+body{font-family:"Segoe UI",Arial,sans-serif;color:#1f3a5f;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1f3a5f;color:#fff;font-size:14px}
+.bar button{border:0;border-radius:8px;padding:8px 16px;font:600 14px "Segoe UI",Arial,sans-serif;cursor:pointer;background:#fff;color:#1f3a5f}
+.poster{position:relative;width:210mm;height:297mm;margin:16px auto;overflow:hidden;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.frame{position:absolute;inset:9mm;border:0.4mm solid #d6dee8;border-radius:8mm}
+.map{position:absolute;right:9mm;top:9mm;width:78mm;height:65mm}
+.head{position:absolute;left:20mm;top:22mm;right:20mm}
+.tag{display:inline-flex;align-items:center;gap:2.5mm;font-size:10.5pt;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#6b7c93}
+.tag i{width:2.2mm;height:2.2mm;border-radius:50%;background:#e5262c}
+h1{font-size:44pt;line-height:1.05;font-weight:300;margin-top:7mm;letter-spacing:-.01em}
+h1 b{font-weight:700}
+h1 em{font-style:normal;font-weight:700;color:#e5262c}
+.sub{font-size:13.5pt;margin-top:5mm;color:#6b7c93;max-width:110mm;line-height:1.5}
+.here{display:inline-flex;align-items:center;gap:2.5mm;margin-top:5mm;border:0.4mm solid #bbf7d0;border-radius:20mm;padding:1.6mm 4.5mm;font-size:11.5pt;color:#14532d;font-weight:600}
+.here i{width:3mm;height:3mm;border-radius:50%;background:#16a34a}
+.here[hidden]{display:none}
+.qrbox{position:absolute;left:50%;top:106mm;transform:translateX(-50%);width:112mm;text-align:center}
+.qrwrap{position:relative;width:100mm;height:100mm;margin:0 auto;padding:4mm}
+.qrwrap svg{width:100%;height:100%;display:block}
+.corner{position:absolute;width:12mm;height:12mm;border:0.9mm solid #e5262c}
+.c1{left:0;top:0;border-right:0;border-bottom:0;border-top-left-radius:4mm}
+.c2{right:0;top:0;border-left:0;border-bottom:0;border-top-right-radius:4mm}
+.c3{left:0;bottom:0;border-right:0;border-top:0;border-bottom-left-radius:4mm}
+.c4{right:0;bottom:0;border-left:0;border-top:0;border-bottom-right-radius:4mm}
+.scan{margin-top:5mm;font-size:15pt;font-weight:600}
+.url{margin-top:1.5mm;font-size:8.5pt;color:#8a99ad;word-break:break-all}
+.steps{position:absolute;left:20mm;right:20mm;top:228mm;display:flex;justify-content:space-between;align-items:flex-start}
+.step{width:48mm;text-align:center}
+.num{width:10mm;height:10mm;border-radius:50%;border:0.5mm solid #1f3a5f;font-weight:600;font-size:12pt;display:flex;align-items:center;justify-content:center;margin:0 auto 2.5mm}
+.step:nth-child(5) .num{border-color:#e5262c;color:#e5262c}
+.step b{display:block;font-size:12pt;font-weight:600;margin-bottom:1mm}
+.step span{font-size:9.5pt;color:#6b7c93;line-height:1.4}
+.arrow{margin-top:3mm;color:#c3cdd9;font-size:14pt}
+.foot{position:absolute;left:20mm;right:20mm;bottom:16mm;display:flex;align-items:center;justify-content:space-between;padding-top:5mm;border-top:0.3mm solid #e4e9f0}
+.foot img{height:12mm;mix-blend-mode:multiply}
+.foot p{font-size:9pt;color:#8a99ad;text-align:right;line-height:1.5}
+.foot p b{color:#1f3a5f;font-weight:600}
+@media print{html,body{background:#fff}.bar{display:none}.poster{margin:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="bar"><span id="what"></span><button type="button" id="print">Print</button></div>
+<div class="poster">
+  <div class="frame"></div>
+  <svg class="map" viewBox="0 0 96 80" aria-hidden="true">
+    <g fill="none" stroke="#dbe3ec" stroke-width=".4">
+      <rect x="30" y="12" width="14" height="9" rx="1"/><rect x="47" y="12" width="14" height="9" rx="1"/><rect x="64" y="12" width="14" height="9" rx="1"/>
+      <rect x="30" y="24" width="14" height="9" rx="1"/><rect x="47" y="24" width="14" height="9" rx="1"/><rect x="64" y="24" width="14" height="9" rx="1"/>
+      <rect x="30" y="46" width="31" height="14" rx="1"/><rect x="64" y="46" width="14" height="14" rx="1"/>
+      <path d="M22 40 H90 M26 6 V74" stroke-dasharray="2 2"/>
+    </g>
+    <path d="M26 66 V40 H54 V33" fill="none" stroke="#2563eb" stroke-width=".9" stroke-dasharray="2.5 1.8" stroke-linecap="round"/>
+    <circle cx="26" cy="66" r="2" fill="#16a34a"/>
+    <rect x="47" y="24" width="14" height="9" rx="1" fill="rgba(229,38,44,.08)" stroke="#e5262c" stroke-width=".5"/>
+    <path d="M54 6c-4.2 0-7.2 3.2-7.2 7.2 0 5.3 7.2 12.4 7.2 12.4s7.2-7.1 7.2-12.4c0-4-3-7.2-7.2-7.2z" fill="none" stroke="#e5262c" stroke-width=".9"/>
+    <circle cx="54" cy="13.2" r="2.4" fill="none" stroke="#e5262c" stroke-width=".9"/>
+  </svg>
+  <div class="head">
+    <div class="tag"><i></i><span id="campName">Global Village Camp</span></div>
+    <h1>Find your<br><em>room</em> <b>in seconds</b></h1>
+    <p class="sub">Scan the code, type your room number, and the map shows you the way.</p>
+    <div class="here" id="here" hidden><i></i><span id="hereName"></span></div>
+  </div>
+  <div class="qrbox">
+    <div class="qrwrap"><i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i><div id="qr"></div></div>
+    <div class="scan">Scan with your phone camera</div>
+    <div class="url" id="url"></div>
+  </div>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><b>Scan</b><span>Point your phone camera at the code</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="num">2</div><b>Type</b><span>Your room number as it is on your door</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="num">3</div><b>Go</b><span>Follow the blue line to your room</span></div>
+  </div>
+  <div class="foot"><img src="/find-files/logo.png" alt="Global Emirates Services"><p><b>No sign-in needed</b><br>Need help? Ask the camp office.</p></div>
+</div>
+<script src="/find-files/qrcode.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ask = new URLSearchParams(location.search), camp = ask.get('camp') || 'gv', from = ask.get('from') || '', at = ask.get('at') || '';
+  var link = location.origin + '/find/' + encodeURIComponent(camp) + '/' + (from ? '?from=' + encodeURIComponent(from) : '');
+  var q = window.qrcode(0, 'Q');
+  q.addData(link);
+  q.make();
+  var n = q.getModuleCount(), d = '';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+  document.getElementById('qr').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ' + (n + 8) + ' ' + (n + 8) + '" shape-rendering="crispEdges"><path d="' + d + '" fill="#1f3a5f"/></svg>';
+  document.getElementById('url').textContent = link;
+  if (at) { document.getElementById('here').hidden = false; document.getElementById('hereName').textContent = 'You are here: ' + at; }
+  document.getElementById('what').textContent = 'Poster' + (at ? ' for ' + at : '') + ' · A4';
+  document.title = 'Room Finder poster' + (at ? ' - ' + at : '');
+  document.getElementById('print').onclick = function () { window.print(); };
+})();
+</script>
+</body>
+</html>

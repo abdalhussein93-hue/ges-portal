@@ -5,8 +5,14 @@
  *   var map = GESMapView.create(element, {onTap: function (x, y) {}, onDraw: function (box) {}})
  *   map.setPicture(url, width, height)      map.setBoxes([{id, x, y, w, h, kind, label}])
  *   map.focus(box, label)                   map.clearFocus()       map.fit()
+ *   map.setLines([{id, pts: [[x, y]], kind}])   walkways ('path', 'path picked', 'draft')
+ *   map.setRoute({head, main, tail} | null)     the way to a room, drawn over everything
+ *   map.setHere([x, y] | null, label)           the "You are here" dot
+ *   map.frame([[x, y], ...])                    shows all these points
  *   map.setMode('pan' | 'draw')
  * Every place is in parts of the picture (0 to 1), as in domain/rooms.js.
+ * options.padBottom(): the height covered at the bottom (a card over the map), kept clear when showing things.
+ * options.padTop(): the same at the top (a search box over the map).
  */
 (function () {
   'use strict';
@@ -31,10 +37,15 @@
     img.alt = 'Camp layout';
     img.draggable = false;
     var over = svg('svg', { class: 'mv-over', preserveAspectRatio: 'none' }, layer);
-    var draft = svg('rect', { class: 'mv-draft' });
+    var gLines = svg('g', { class: 'mv-lines' }, over), gBoxes = svg('g', {}, over), gRoute = svg('g', { class: 'mv-route' }, over);
+    var draft = svg('rect', { class: 'mv-draft' }, over);
     var pin = el('div', 'mv-pin', root);
     pin.hidden = true;
     pin.innerHTML = '<span class="mv-pin-label"></span><span class="mv-pin-dot" aria-hidden="true"></span>';
+    var here = el('div', 'mv-here', root);
+    here.hidden = true;
+    here.innerHTML = '<span class="mv-here-dot" aria-hidden="true"></span><span class="mv-here-label"></span>';
+    var hereAt = null, lines = [], routeNow = null;
     var tools = el('div', 'mv-tools', root);
     tools.innerHTML = '<button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit" aria-label="Show the whole map">⤢</button>';
     var empty = el('div', 'mv-empty', root);
@@ -51,7 +62,12 @@
         var px = tx + (focused.x + focused.w / 2) * W * s, py = ty + focused.y * H * s;
         pin.style.transform = 'translate(' + px + 'px,' + py + 'px)';
       }
+      if (hereAt) here.style.transform = 'translate(' + (tx + hereAt[0] * W * s) + 'px,' + (ty + hereAt[1] * H * s) + 'px)';
     }
+    function padBottom() { return o.padBottom ? Math.max(0, o.padBottom() || 0) : 0; }
+    function padTop() { return o.padTop ? Math.max(0, o.padTop() || 0) : 0; }
+    /** The part of the map not covered by the search on top and the card below. */
+    function uncovered() { var full = size(), t = padTop(); return { top: t, w: full.w, h: Math.max(80, full.h - t - padBottom()) }; }
     /** Keeps some of the picture in sight. */
     function keepInside() {
       var v = size(), mw = W * s, mh = H * s, m = 60;
@@ -75,33 +91,56 @@
       tx = (v.w - W * s) / 2; ty = (v.h - H * s) / 2;
       render();
     }
-    /** Moves smoothly to a scale and a point of the picture (in parts) shown at the middle. */
+    /** Moves smoothly to a scale and a point of the picture (in parts) shown at the middle of the part not covered. */
     function flyTo(ns, fx, fy) {
       cancelAnimationFrame(anim);
-      var v = size(), s0 = s, cx0 = (v.w / 2 - tx) / (W * s), cy0 = (v.h / 2 - ty) / (H * s), t0 = performance.now(), ms = 380;
+      var v = uncovered(), my = v.top + v.h / 2;
+      var s0 = s, cx0 = (v.w / 2 - tx) / (W * s), cy0 = (my - ty) / (H * s), t0 = performance.now(), ms = 420;
       var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       (function step(now) {
         var k = reduce ? 1 : clamp((now - t0) / ms, 0, 1), e = 1 - Math.pow(1 - k, 3);
         s = Math.exp(Math.log(s0) + (Math.log(ns) - Math.log(s0)) * e);
         var cx = cx0 + (fx - cx0) * e, cy = cy0 + (fy - cy0) * e;
-        tx = v.w / 2 - cx * W * s; ty = v.h / 2 - cy * H * s;
+        tx = v.w / 2 - cx * W * s; ty = my - cy * H * s;
         render();
         if (k < 1) anim = requestAnimationFrame(step);
       })(t0);
     }
 
+    function clear(g) { while (g.firstChild) g.removeChild(g.firstChild); }
+    function ptsAttr(pts) { return pts.map(function (p) { return (p[0] * W).toFixed(1) + ',' + (p[1] * H).toFixed(1); }).join(' '); }
+    function drawLines() {
+      clear(gLines);
+      lines.forEach(function (l) {
+        if (!l.pts || !l.pts.length) return;
+        var g = svg('g', { class: 'mv-line ' + (l.kind || 'path'), 'data-id': l.id || '' }, gLines);
+        svg('polyline', { points: ptsAttr(l.pts) }, g);
+        if (/draft|picked/.test(l.kind || '')) l.pts.forEach(function (p) { svg('circle', { cx: p[0] * W, cy: p[1] * H, r: 5, class: 'mv-dot' }, g); });
+      });
+    }
+    function drawRoute() {
+      clear(gRoute);
+      if (!routeNow) return;
+      [['head', 'mv-leg'], ['tail', 'mv-leg'], ['main', routeNow.direct ? 'mv-leg' : 'mv-way']].forEach(function (k) {
+        var pts = routeNow[k[0]];
+        if (!pts || pts.length < 2) return;
+        if (k[1] === 'mv-way') svg('polyline', { points: ptsAttr(pts), class: 'mv-way-casing' }, gRoute);
+        svg('polyline', { points: ptsAttr(pts), class: k[1] }, gRoute);
+        if (k[1] === 'mv-way') svg('polyline', { points: ptsAttr(pts), class: 'mv-flow' }, gRoute);
+      });
+    }
     function drawBoxes() {
-      while (over.firstChild) over.removeChild(over.firstChild);
+      clear(gBoxes);
       boxes.forEach(function (b) {
-        var g = svg('g', { class: 'mv-box ' + (b.kind || 'room') + (focused && focused.id === b.id ? ' on' : ''), 'data-id': b.id }, over);
+        var g = svg('g', { class: 'mv-box ' + (b.kind || 'room') + (focused && focused.id === b.id ? ' on' : ''), 'data-id': b.id }, gBoxes);
         svg('rect', { x: b.x * W, y: b.y * H, width: b.w * W, height: b.h * H }, g);
         if (b.label) {
           var t = svg('text', { x: (b.x + b.w / 2) * W, y: (b.y + b.h / 2) * H, 'font-size': Math.max(4, Math.min(b.h * H * 0.55, b.w * W * 0.9 / Math.max(2, b.label.length) * 1.7)) }, g);
           t.textContent = b.label;
         }
       });
-      over.appendChild(draft);
     }
+    function drawAll() { drawLines(); drawBoxes(); drawRoute(); }
 
     // ------------------------------------------------------------------ mouse, fingers and keys
     var pointers = {}, gesture = null;
@@ -187,6 +226,8 @@
       var last = size();
       new ResizeObserver(function () {
         var v = size(); if (!W || (v.w === last.w && v.h === last.h)) return;
+        // shown for the first time (the page was opened hidden, so it had no size): fit the picture
+        if (last.w < 50 || last.h < 50) { last = v; fit(); return; }
         var cx = (last.w / 2 - tx) / (W * s), cy = (last.h / 2 - ty) / (H * s);
         fitScale = Math.min(v.w / W, v.h / H) * 0.98;
         tx = v.w / 2 - cx * W * s; ty = v.h / 2 - cy * H * s; last = v;
@@ -205,21 +246,42 @@
         img.onload = function () { root.classList.remove('loading'); };
         img.onerror = function () { root.classList.remove('loading'); empty.hidden = false; empty.textContent = 'The map picture could not be loaded. Check the connection and reload the page.'; };
         if (img.getAttribute('src') !== url) img.src = url;
-        drawBoxes(); fit();
+        drawAll(); fit();
       },
       setEmptyText: function (t) { empty.textContent = t; },
       setBoxes: function (list) { boxes = list || []; if (W) drawBoxes(); },
+      setLines: function (list) { lines = list || []; if (W) drawLines(); },
+      setRoute: function (r) { routeNow = r || null; if (W) drawRoute(); },
+      setHere: function (pt, label) {
+        hereAt = pt || null;
+        here.hidden = !hereAt;
+        here.querySelector('.mv-here-label').textContent = label || '';
+        render();
+      },
       setMode: function (m) { mode = m === 'draw' ? 'draw' : 'pan'; root.classList.toggle('drawing', mode === 'draw'); hideDraft(); },
       /** Shows a box near the middle, close enough to read, with a pin and its label. */
-      focus: function (box, label) {
+      focus: function (box, label, keepView) {
         if (!W || !box) return;
         focused = box;
         drawBoxes();
         pin.hidden = false;
         pin.querySelector('.mv-pin-label').textContent = label || '';
-        var v = size(), bw = Math.max(box.w * W, 1), bh = Math.max(box.h * H, 1);
+        if (keepView) { render(); return; }
+        var v = uncovered(), bw = Math.max(box.w * W, 1), bh = Math.max(box.h * H, 1);
         var ns = clamp(Math.min(v.w / (bw * 6), v.h / (bh * 6)), fitScale, MAX_SCALE);
         flyTo(ns, box.x + box.w / 2, box.y + box.h / 2);
+      },
+      /** Shows all the points (parts of the picture), with room around them for the pin and the labels. */
+      frame: function (pts) {
+        if (!W || !pts || !pts.length) return;
+        var x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+        pts.forEach(function (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+        // room around the points (screen pixels): the pin and its label above, the "You are here" label on the right
+        var M = { top: 70, bottom: 34, left: 30, right: 120 };
+        var v = uncovered(), room = { w: Math.max(80, v.w - M.left - M.right), h: Math.max(60, v.h - M.top - M.bottom) };
+        var bw = Math.max((x1 - x0) * W, 40), bh = Math.max((y1 - y0) * H, 40);
+        var ns = clamp(Math.min(room.w / bw, room.h / bh), fitScale, MAX_SCALE);
+        flyTo(ns, (x0 + x1) / 2 + (M.right - M.left) / 2 / (W * ns), (y0 + y1) / 2 - (M.top - M.bottom) / 2 / (H * ns));
       },
       clearFocus: function () { focused = null; pin.hidden = true; drawBoxes(); },
       fit: fit,

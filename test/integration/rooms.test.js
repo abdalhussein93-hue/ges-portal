@@ -109,6 +109,31 @@ test('room finder', async t => {
     await ok('mark', editor, { name: 'Test Dining', box: { x: 0.55, y: 0.6, w: 0.05, h: 0.05 } });
   });
 
+  await t.test('walkways and the scale', async () => {
+    await refused(400, 'path', editor, { pts: [[0.1, 0.5]] }, /2 to 300 points/);
+    await refused(400, 'path', editor, { pts: [[0.1, 0.5], [1.5, 0.5]] }, /2 to 300 points/);
+    await refused(403, 'path', viewer, { pts: [[0.1, 0.5], [0.9, 0.5]] }, /role/);
+    const w = await ok('path', editor, { pts: [[0.1, 0.5], [0.9, 0.5]] });
+    assert.deepEqual(doc().paths[w.id].pts, [[0.1, 0.5], [0.9, 0.5]]);
+    assert.equal(doc().paths[w.id].byUser, 'map.editor');
+    await ok('path', editor, { id: w.id, pts: [[0.1, 0.55], [0.9, 0.55]] });
+    assert.equal(doc().paths[w.id].pts[0][1], 0.55, 'drawn again');
+    await refused(404, 'path', editor, { id: 'w999', pts: [[0.1, 0.5], [0.9, 0.5]] }, /not on the map/);
+    const w2 = await ok('path', editor, { pts: [[0.6, 0.55], [0.6, 0.9]] });
+    await ok('unpath', editor, { id: w2.id });
+    assert.equal(doc().paths[w2.id], undefined);
+    await refused(404, 'unpath', editor, { id: w2.id });
+    await ok('path', editor, { pts: [[0.6, 0.55], [0.6, 0.9]] });
+
+    await refused(403, 'scale', editor, { mPerWidth: 800 }, /role/);
+    await refused(400, 'scale', admin, { mPerWidth: 0 }, /between 1 and 100000/);
+    await ok('scale', admin, { mPerWidth: 812.345 });
+    assert.equal(doc().settings.mPerWidth, 812.35);
+    const v = await P.request('GET', '/api/rooms/view?camp=gv', { cookie: viewer });
+    assert.equal(v.json.paths.length, 2);
+    assert.equal(v.json.mPerWidth, 812.35);
+  });
+
   await t.test('the search shows numbers and places, never who lives in a room', async () => {
     const v = await P.request('GET', '/api/rooms/view?camp=gv', { cookie: viewer });
     assert.equal(v.status, 200);
@@ -127,9 +152,13 @@ test('room finder', async t => {
     await ok('open', admin, { open: true });
     const f = await P.request('GET', '/api/find/gv');
     assert.equal(f.status, 200, f.text);
-    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'map', 'marks', 'places']);
+    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'mPerWidth', 'map', 'marks', 'paths', 'places']);
     assert.deepEqual(Object.keys(f.json.places[0]).sort(), ['b', 'block', 'h', 'id', 'n', 'r', 'w', 'x', 'y']);
+    assert.deepEqual(Object.keys(f.json.paths[0]).sort(), ['id', 'pts']);
+    assert.equal(f.json.mPerWidth, 812.35);
     assert.ok(!/Test Resident|map\.editor|byUser/.test(f.text), 'no residents, no user names');
+    for (const file of ['qrcode.js', 'logo.png', 'find.js', 'room-search.css']) assert.equal((await P.request('GET', `/find-files/${file}`)).status, 200, file);
+    assert.equal((await P.request('GET', '/find-files/rooms.js')).status, 404);
     assert.equal((await P.request('GET', '/api/find/gv/map?v=2')).status, 200);
     assert.equal((await P.request('GET', '/find/gv')).status, 302);
     const pageR = await P.request('GET', '/find/gv/');
@@ -143,6 +172,6 @@ test('room finder', async t => {
 
   await t.test('every step is in the activity log', async () => {
     const actions = (await P.container.audit.recent(200)).filter(a => String(a.action).startsWith('rooms-')).map(a => a.action);
-    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-open']) assert.ok(actions.includes(a), a);
+    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-path', 'rooms-unpath', 'rooms-scale', 'rooms-open']) assert.ok(actions.includes(a), a);
   });
 });

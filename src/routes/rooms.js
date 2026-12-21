@@ -7,7 +7,7 @@
  *   GET  /api/rooms/rooms?camp=     the rooms of the camp in Camp Management (block, number, category; no people)
  *   GET  /api/rooms/map?camp=&v=    the layout picture
  *   PUT  /api/rooms/map?camp=&fileName=   a new layout picture (Admin)
- *   POST /api/rooms/<step>?camp=    place, unplace, mark, unmark (Editor, Admin), open (Admin)
+ *   POST /api/rooms/<step>?camp=    place, unplace, mark, unmark, path, unpath (Editor, Admin), scale, open (Admin)
  *
  * Without signing in (/find/<camp>/, only while the Admin keeps the search open):
  *   GET  /find/<camp>/              the search page (its files: /find-files/...)
@@ -59,6 +59,9 @@ function register(router, { apps, rooms, config, staticFiles }) {
   step('unplace', EDIT, (u, c, b, ip) => rooms.removePlace(u, c, b, ip));
   step('mark', EDIT, (u, c, b, ip) => rooms.saveMark(u, c, b, ip));
   step('unmark', EDIT, (u, c, b, ip) => rooms.removeMark(u, c, b, ip));
+  step('path', EDIT, (u, c, b, ip) => rooms.savePath(u, c, b, ip));
+  step('unpath', EDIT, (u, c, b, ip) => rooms.removePath(u, c, b, ip));
+  step('scale', ADMIN, (u, c, b, ip) => rooms.setScale(u, c, b, ip));
   step('open', ADMIN, (u, c, b, ip) => rooms.setOpen(u, c, b, ip));
 
   // ------------------------------------------------------------------ without signing in
@@ -78,8 +81,14 @@ function register(router, { apps, rooms, config, staticFiles }) {
   // the map and search files, used by /find/<camp>/ and by the Room Finder app
   router.get('/find-files/:file', { auth: 'none' }, async ctx => {
     const file = String(ctx.params.file || '');
-    if (file === 'rooms-core.js') {
-      if (!staticFiles.serve(ctx.req, ctx.res, path.join(config.root, 'src', 'domain', 'rooms.js'), 'no-cache')) ctx.send(404, 'Not found'); else ctx.handled();
+    // files kept elsewhere in the project: the rules, and the QR code maker and the company logo of Assets (for the posters)
+    const elsewhere = {
+      'rooms-core.js': ['src', 'domain', 'rooms.js'],
+      'qrcode.js': ['public', 'apps', 'assets', 'vendor', 'qrcode.js'],
+      'logo.png': ['public', 'apps', 'assets', 'logo.png'],
+    }[file];
+    if (elsewhere) {
+      if (!staticFiles.serve(ctx.req, ctx.res, path.join(config.root, ...elsewhere), 'no-cache')) ctx.send(404, 'Not found'); else ctx.handled();
       return;
     }
     if (!/^(find|map-view|room-search)\.(js|css)$/.test(file)) return ctx.send(404, 'Not found');
@@ -87,7 +96,7 @@ function register(router, { apps, rooms, config, staticFiles }) {
   });
   router.get('/api/find/:camp', { auth: 'none' }, async ctx => {
     const v = rooms.openView(publicCamp(ctx));
-    ctx.json(200, { camp: { id: v.camp.id, name: v.camp.name }, map: v.map, places: v.places, marks: v.marks });
+    ctx.json(200, { camp: { id: v.camp.id, name: v.camp.name }, map: v.map, places: v.places, marks: v.marks, paths: v.paths, mPerWidth: v.mPerWidth });
   });
   router.get('/api/find/:camp/map', { auth: 'none' }, async ctx => {
     const campId = publicCamp(ctx);

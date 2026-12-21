@@ -80,6 +80,7 @@
     'assets-item': ['added or changed an asset', 'data'], 'assets-retire': ['retired or brought back an asset', 'data'], 'assets-move': ['recorded a transfer, receiving or damage', 'data'], 'assets-cancel': ['cancelled an asset movement', 'data'], 'assets-setup': ['changed the asset Setup', 'data'], 'assets-import': ['brought in the asset register from Excel', 'data'], 'assets-count': ['opened, closed or cancelled an asset count', 'data'], 'assets-count-line': ['counted an asset', 'data'],
     'rooms-map': ['put a new layout picture in Room Finder', 'data'], 'rooms-place': ['drew or moved a room on the Room Finder map', 'data'], 'rooms-unplace': ['removed a room from the Room Finder map', 'data'],
     'rooms-mark': ['drew or changed a landmark on the Room Finder map', 'data'], 'rooms-unmark': ['removed a landmark from the Room Finder map', 'data'], 'rooms-open': ['opened or closed the Room Finder search to everyone', 'data'],
+    'rooms-path': ['drew a walkway on the Room Finder map', 'data'], 'rooms-unpath': ['removed a walkway from the Room Finder map', 'data'], 'rooms-scale': ['set the scale of the Room Finder map', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 

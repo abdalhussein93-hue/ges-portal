@@ -6,8 +6,10 @@
  *     map:      {w, h, ver, fileName, at, by} | null    the layout picture (the file itself is in app_files, name "map")
  *     places:   {p1: {b, r, x, y, w, h, at, by}}        a room of Camp Management (block b, room r) drawn on the map
  *     marks:    {k1: {name, x, y, w, h, at, by}}        a landmark ("Main gate", "Sr. Dining Hall") drawn on the map
- *     settings: {open: true|false} }                    open: anyone may search the map at /find without signing in
+ *     paths:    {w1: {pts: [[x, y], ...], at, by}}      a walkway: the route to a room follows these lines
+ *     settings: {open: true|false,                      open: anyone may search the map at /find without signing in
  *                                                       (closed until an Admin opens it)
+ *                mPerWidth: 850} }                      metres across the whole picture (for distances), if set
  * x, y, w, h are parts of the picture (0 to 1), so a sharper picture of the same layout keeps every box in place.
  * The rooms and their numbers come from Camp Management; the map never holds the names of the people in them.
  */
@@ -139,9 +141,175 @@
   /** Is the map open to everyone (/find)? Only after an Admin opens it. */
   function isOpen(doc) { return !!(doc && isObj(doc.settings) && doc.settings.open === true); }
 
+  /** Metres across the whole picture, or 0 when the scale is not set. */
+  function scaleOf(doc) {
+    var v = doc && isObj(doc.settings) ? Number(doc.settings.mPerWidth) : 0;
+    return isFinite(v) && v > 0 ? v : 0;
+  }
+  function cleanScale(v) {
+    var n = Number(v);
+    return isFinite(n) && n >= 1 && n <= 100000 ? Math.round(n * 100) / 100 : null;
+  }
+
+  // ------------------------------------------------------------------ walkways and the way to a room
+  var MAX_PATH_POINTS = 300;
+
+  /** A walkway drawn on the map: 2 to 300 points on the picture, or null. */
+  function cleanPath(pts) {
+    if (!Array.isArray(pts) || pts.length < 2 || pts.length > MAX_PATH_POINTS) return null;
+    var out = [];
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (!Array.isArray(p) || p.length !== 2) return null;
+      var x = Number(p[0]), y = Number(p[1]);
+      if (!isFinite(x) || !isFinite(y) || x < 0 || y < 0 || x > 1 || y > 1) return null;
+      var q = [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6];
+      if (!out.length || out[out.length - 1][0] !== q[0] || out[out.length - 1][1] !== q[1]) out.push(q);
+    }
+    return out.length >= 2 ? out : null;
+  }
+
+  function dist(a, b) { return Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])); }
+  /** The nearest point of segment ab to p: {t, pt, d}. */
+  function project(p, a, b) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    var t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    var pt = [a[0] + t * dx, a[1] + t * dy];
+    return { t: t, pt: pt, d: dist(p, pt) };
+  }
+  /** Where segments ab and cd cross (inside both), or null. */
+  function crossing(a, b, c, d) {
+    var r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
+    if (Math.abs(den) < 1e-12) return null;
+    var t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+    if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+    return [a[0] + t * r[0], a[1] + t * r[1]];
+  }
+
+  /**
+   * The walkways as one network. Work is done in pixels of the picture (w x h), so distances are true.
+   * Ends that nearly touch are joined, a walkway that ends on another one joins it, and crossing walkways meet.
+   * @param {{pts}[]} paths
+   * @returns {{nodes: number[][], edges: number[][][], w, h}}  edges[i]: [[j, length], ...]
+   */
+  function buildNetwork(paths, w, h) {
+    var tol = Math.max(w, h) * 0.006, nodes = [], segs = [];
+    function nodeAt(p) {
+      for (var i = 0; i < nodes.length; i++) if (dist(nodes[i], p) <= tol) return i;
+      nodes.push(p);
+      return nodes.length - 1;
+    }
+    (paths || []).forEach(function (path) {
+      var ids = (path.pts || []).map(function (q) { return nodeAt([q[0] * w, q[1] * h]); });
+      for (var i = 1; i < ids.length; i++) if (ids[i] !== ids[i - 1]) segs.push([ids[i - 1], ids[i]]);
+    });
+    var extra = segs.map(function () { return []; });
+    for (var i = 0; i < segs.length; i++) {
+      for (var j = i + 1; j < segs.length; j++) {
+        var s1 = segs[i], s2 = segs[j];
+        if (s1[0] === s2[0] || s1[0] === s2[1] || s1[1] === s2[0] || s1[1] === s2[1]) continue;
+        var x = crossing(nodes[s1[0]], nodes[s1[1]], nodes[s2[0]], nodes[s2[1]]);
+        if (x) { var k = nodeAt(x); extra[i].push(k); extra[j].push(k); }
+      }
+    }
+    for (var n = 0; n < nodes.length; n++) {
+      for (var g = 0; g < segs.length; g++) {
+        if (segs[g][0] === n || segs[g][1] === n) continue;
+        var pr = project(nodes[n], nodes[segs[g][0]], nodes[segs[g][1]]);
+        if (pr.d <= tol && pr.t > 0 && pr.t < 1) extra[g].push(n);
+      }
+    }
+    var edges = nodes.map(function () { return []; });
+    var seen = {};
+    function link(a, b) {
+      if (a === b) return;
+      var k = a < b ? a + ':' + b : b + ':' + a;
+      if (seen[k]) return;
+      seen[k] = 1;
+      var l = dist(nodes[a], nodes[b]);
+      edges[a].push([b, l]); edges[b].push([a, l]);
+    }
+    segs.forEach(function (s, idx) {
+      var a = nodes[s[0]], b = nodes[s[1]];
+      var on = [s[0]].concat(extra[idx], [s[1]]).map(function (id) { return { id: id, t: project(nodes[id], a, b).t }; });
+      on.sort(function (p, q) { return p.t - q.t; });
+      for (var m = 1; m < on.length; m++) link(on[m - 1].id, on[m].id);
+    });
+    return { nodes: nodes, edges: edges, w: w, h: h };
+  }
+
+  /** The nearest point of the network to p (pixels): {a, b, pt, d} or null. */
+  function nearestOnNetwork(net, p) {
+    var best = null;
+    net.edges.forEach(function (list, a) {
+      list.forEach(function (e) {
+        var b = e[0];
+        if (b < a) return;
+        var pr = project(p, net.nodes[a], net.nodes[b]);
+        if (!best || pr.d < best.d) best = { a: a, b: b, pt: pr.pt, d: pr.d };
+      });
+    });
+    return best;
+  }
+
+  /**
+   * The way from one point of the picture to another (parts 0..1), along the walkways.
+   * @returns {{head: number[][], main: number[][], tail: number[][], length: number, direct: boolean}}
+   *   head: from the start to the walkway, main: along the walkways, tail: from the walkway to the room.
+   *   length is in parts of the picture's width. direct: there are no walkways, so the line goes straight.
+   */
+  function route(net, from, to) {
+    var w = net.w, h = net.h, A = [from[0] * w, from[1] * h], B = [to[0] * w, to[1] * h];
+    var back = function (p) { return [Math.round(p[0] / w * 1e6) / 1e6, Math.round(p[1] / h * 1e6) / 1e6]; };
+    var s = nearestOnNetwork(net, A), e = nearestOnNetwork(net, B);
+    if (!s || !e) return { head: [], main: [back(A), back(B)], tail: [], length: dist(A, B) / w, direct: true };
+    var main;
+    if ((s.a === e.a && s.b === e.b)) {
+      main = [s.pt, e.pt];
+    } else {
+      // Dijkstra from the two ends of the start segment to the two ends of the end segment
+      var n = net.nodes.length, best = new Array(n), prev = new Array(n), done = new Array(n);
+      for (var i = 0; i < n; i++) { best[i] = Infinity; prev[i] = -1; }
+      best[s.a] = dist(s.pt, net.nodes[s.a]); best[s.b] = Math.min(best[s.b], dist(s.pt, net.nodes[s.b]));
+      var heap = [[best[s.a], s.a], [best[s.b], s.b]];
+      var push = function (item) { heap.push(item); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } };
+      var pop = function () {
+        var top = heap[0], last = heap.pop();
+        if (heap.length) { heap[0] = last; var c = 0; for (;;) { var l = 2 * c + 1, r = l + 1, m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; var t = heap[m]; heap[m] = heap[c]; heap[c] = t; c = m; } }
+        return top;
+      };
+      heap.sort(function (x, y) { return x[0] - y[0]; });
+      while (heap.length) {
+        var cur = pop(), u = cur[1];
+        if (done[u] || cur[0] > best[u]) continue;
+        done[u] = true;
+        net.edges[u].forEach(function (ed) {
+          var v = ed[0], nd = best[u] + ed[1];
+          if (nd < best[v]) { best[v] = nd; prev[v] = u; push([nd, v]); }
+        });
+      }
+      var ea = best[e.a] + dist(net.nodes[e.a], e.pt), eb = best[e.b] + dist(net.nodes[e.b], e.pt);
+      if (!isFinite(ea) && !isFinite(eb)) return { head: [], main: [back(A), back(B)], tail: [], length: dist(A, B) / w, direct: true };
+      var last = ea <= eb ? e.a : e.b, chain = [];
+      for (var k = last; k !== -1; k = prev[k]) chain.unshift(net.nodes[k]);
+      main = [s.pt].concat(chain, [e.pt]);
+    }
+    var len = dist(A, s.pt) + dist(e.pt, B);
+    for (var q = 1; q < main.length; q++) len += dist(main[q - 1], main[q]);
+    return { head: [back(A), back(s.pt)], main: main.map(back), tail: [back(e.pt), back(B)], length: len / w, direct: false };
+  }
+
+  /** "240 m · 3 min walk" for a length in parts of the picture's width, or '' without a scale. */
+  function walkText(length, mPerWidth) {
+    if (!(mPerWidth > 0)) return '';
+    var m = length * mPerWidth, rounded = m < 100 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 10) * 10;
+    return rounded + ' m · ' + Math.max(1, Math.ceil(m / 75)) + ' min walk';
+  }
+
   return {
-    MIN_BOX: MIN_BOX, MAX_MAP_BYTES: MAX_MAP_BYTES, MAX_MAP_SIDE: MAX_MAP_SIDE, DEFAULT_CAMP_NAME: DEFAULT_CAMP_NAME,
+    MIN_BOX: MIN_BOX, MAX_MAP_BYTES: MAX_MAP_BYTES, MAX_MAP_SIDE: MAX_MAP_SIDE, DEFAULT_CAMP_NAME: DEFAULT_CAMP_NAME, MAX_PATH_POINTS: MAX_PATH_POINTS,
     key: key, cleanBox: cleanBox, nameProblem: nameProblem, campRooms: campRooms, natural: natural,
-    search: search, nearestMark: nearestMark, imageInfo: imageInfo, isOpen: isOpen
+    search: search, nearestMark: nearestMark, imageInfo: imageInfo, isOpen: isOpen, scaleOf: scaleOf, cleanScale: cleanScale,
+    cleanPath: cleanPath, buildNetwork: buildNetwork, route: route, walkText: walkText
   };
 });
