@@ -19,6 +19,7 @@ const { MenuService } = require('./services/menu');
 const { MenuCostService } = require('./services/menu-cost');
 const { ParcelService } = require('./services/parcel');
 const { AssetsService } = require('./services/assets');
+const { RoomsService } = require('./services/rooms');
 const { SummaryService } = require('./services/summary');
 
 /**
@@ -43,8 +44,9 @@ async function createContainer(config, { log = console.log, migrate: runMigratio
   const camps = new CampsService({ db, documents, apps, live, audit, log });
   const parcel = new ParcelService({ documents, camps, scans: dining.scans, live, audit });
   const assets = new AssetsService({ documents, live, audit });
+  const rooms = new RoomsService({ documents, files, camps, live, audit });
   const summary = new SummaryService({ documents, camps, scans: dining.scans, parcel, users, audit, live });
-  return { config, db, apps, users, sessions, audit, files, auth, userAdmin, documents, live, dining, menu, menuCost, parcel, assets, camps, summary };
+  return { config, db, apps, users, sessions, audit, files, auth, userAdmin, documents, live, dining, menu, menuCost, parcel, assets, rooms, camps, summary };
 }
 
 module.exports = { createContainer };

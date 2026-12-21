@@ -19,7 +19,7 @@
   var FIRST_CAMP = 'gv';
   /** The choices for a person in one system: [['', 'No access'], ['viewer', 'Viewer'], ...] */
   function rolesOf(a) { return [['', 'No access']].concat(a.roles.map(function (r) { return [r, Portal.roleLabel(a.id, r)]; })); }
-  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Cost', parcel: 'Parcels', assets: 'Assets' };
+  var TINY = { camp: 'Camp', manpower: 'Manpower', costing: 'Costing', duty: 'Duty', dining: 'Dining', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Cost', parcel: 'Parcels', assets: 'Assets', rooms: 'Rooms' };
   /** What each role can do in each system (shown while choosing, and in the guide). */
   var CAN = {
     camp: {
@@ -59,6 +59,11 @@
       viewer: 'Sees the asset register, scans labels and downloads.',
       operator: 'Adds and changes assets, records transfers, receiving and damage, prints notes and labels.',
       admin: 'Everything: lists, sites and choices, cancels movements, retires assets, and brings in the Excel register.'
+    },
+    rooms: {
+      viewer: 'Searches the camp map for a room.',
+      operator: 'Draws rooms and landmarks on the camp map, moves and removes them.',
+      admin: 'Everything: puts the layout picture, and opens or closes the search to people who are not signed in.'
     }
   };
 

@@ -28,6 +28,7 @@
     menucost: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
     parcel: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9M8 5.2l8 4.6"/>',
     assets: '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>',
+    rooms: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
     // everything else
     home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>',
     users: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
@@ -55,7 +56,7 @@
     return PATHS[id] ? '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + PATHS[id] + '</svg>' : '';
   }
 
-  var SHORT = { camp: 'Camp Management', manpower: 'Manpower', costing: 'Daily Costing', duty: 'Duty Board', dining: 'Dining Halls', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Costing', parcel: 'Parcel Orders', assets: 'Assets' };
+  var SHORT = { camp: 'Camp Management', manpower: 'Manpower', costing: 'Daily Costing', duty: 'Duty Board', dining: 'Dining Halls', petty: 'Petty Cash', menu: 'Menu', menucost: 'Menu Costing', parcel: 'Parcel Orders', assets: 'Assets', rooms: 'Room Finder' };
 
   /** {action: [text after the person's name, group]}  groups: signin, security, people, data */
   var ACTIONS = {
@@ -77,6 +78,8 @@
     'menucost-download': ['downloaded costs and prices', 'data'], 'menucost-share': ['changed how many people take a dish', 'data'], 'menucost-people': ['changed the number of C2 people', 'data'], 'menucost-import': ['brought in recipes from the old program', 'data'],
     'parcel-order': ['changed parcel orders', 'data'], 'parcel-link': ['linked company names for parcel orders', 'data'], 'parcel-halls': ['chose the food categories of dining halls', 'data'], 'parcel-recount': ['compared a meal with the camp of now', 'data'], 'parcel-download': ['downloaded parcel orders', 'data'],
     'assets-item': ['added or changed an asset', 'data'], 'assets-retire': ['retired or brought back an asset', 'data'], 'assets-move': ['recorded a transfer, receiving or damage', 'data'], 'assets-cancel': ['cancelled an asset movement', 'data'], 'assets-setup': ['changed the asset Setup', 'data'], 'assets-import': ['brought in the asset register from Excel', 'data'], 'assets-count': ['opened, closed or cancelled an asset count', 'data'], 'assets-count-line': ['counted an asset', 'data'],
+    'rooms-map': ['put a new layout picture in Room Finder', 'data'], 'rooms-place': ['drew or moved a room on the Room Finder map', 'data'], 'rooms-unplace': ['removed a room from the Room Finder map', 'data'],
+    'rooms-mark': ['drew or changed a landmark on the Room Finder map', 'data'], 'rooms-unmark': ['removed a landmark from the Room Finder map', 'data'], 'rooms-open': ['opened or closed the Room Finder search to everyone', 'data'],
     'dining-backup': ['downloaded a dining backup', 'data'], 'dining-export': ['downloaded dining records', 'data']
   };
 

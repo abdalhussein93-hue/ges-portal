@@ -1,0 +1,148 @@
+'use strict';
+/**
+ * Room Finder on a real database: roles, the layout picture (kept when replaced), drawing rooms and
+ * landmarks, the open search without signing in, and that it never shows who lives in a room. Invented data only.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { testDatabaseUrl, wipeDatabase, startPortal, ADMIN_PASSWORD } = require('./harness');
+const { campDoc } = require('../fixtures/data');
+
+const url = testDatabaseUrl();
+
+/** A PNG header of the given size (the server reads only the size from it). */
+function png(w, h, fill = 0) {
+  const b = Buffer.alloc(64, fill);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+  b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20);
+  return b;
+}
+const BOX = { x: 0.1, y: 0.1, w: 0.05, h: 0.03 };
+
+test('room finder', async t => {
+  await wipeDatabase(url);
+  const P = await startPortal(url);
+  t.after(() => P.close());
+  await P.container.documents.replace('camp', 'admin', campDoc(), 'test');
+  const admin = await P.login('admin', ADMIN_PASSWORD);
+  const person = async (username, body) => {
+    const made = await P.request('POST', '/api/admin/users', { cookie: admin, body: Object.assign({ username, name: username }, body) });
+    assert.equal(made.status, 200, made.text);
+    const first = await P.login(username, made.json.tempPassword);
+    await P.request('POST', '/api/me/password', { cookie: first, body: { oldPassword: made.json.tempPassword, newPassword: 'test-person-pass-1' } });
+    return P.login(username, 'test-person-pass-1');
+  };
+  const editor = await person('map.editor', { apps: { rooms: 'operator' }, camps: ['gv'] });
+  const viewer = await person('map.viewer', { apps: { rooms: 'viewer' }, camps: ['gv'] });
+  const other = await person('menu.two', { apps: { menu: 'viewer' }, camps: ['gv'] });
+
+  const post = (path, cookie, body) => P.request('POST', `/api/rooms/${path}?camp=gv`, { cookie, body });
+  const ok = async (path, cookie, body) => { const r = await post(path, cookie, body); assert.equal(r.status, 200, `${path}: ${r.text}`); return r.json; };
+  const refused = async (status, path, cookie, body, text) => { const r = await post(path, cookie, body); assert.equal(r.status, status, `${path}: ${r.text}`); if (text) assert.match(r.json.error, text); };
+  const putMap = (cookie, content, name = 'test layout.png') => P.request('PUT', `/api/rooms/map?camp=gv&fileName=${encodeURIComponent(name)}`, { cookie, raw: content, headers: { 'Content-Type': 'image/png' } });
+  const doc = () => P.container.documents.get('rooms').doc;
+
+  await t.test('who may do what', async () => {
+    assert.equal((await P.request('GET', '/rooms/', { cookie: other })).status, 302, 'no role: back to the portal');
+    assert.equal((await P.request('GET', '/rooms/', { cookie: viewer })).status, 200);
+    assert.equal((await P.request('GET', '/find-files/rooms-core.js')).status, 200);
+    assert.equal((await P.request('GET', '/find-files/map-view.js')).status, 200);
+    assert.equal((await P.request('GET', '/find-files/..%2Fsecret.js')).status, 404);
+    assert.equal((await P.request('GET', '/api/rooms/view?camp=gv', { cookie: other })).status, 403);
+    assert.equal((await putMap(editor, png(400, 300))).status, 403, 'only an Admin puts the picture');
+    await refused(409, 'place', editor, { b: 'A', r: 'A-1', box: BOX }, /picture first/);
+    await refused(403, 'place', viewer, { b: 'A', r: 'A-1', box: BOX }, /role/);
+    await refused(403, 'open', editor, { open: true }, /role/);
+    const patch = await P.request('POST', '/api/apps/rooms/patch?camp=gv', { cookie: admin, body: { rev: 0, ops: [{ o: 's', p: ['places'], v: {} }] } });
+    assert.notEqual(patch.status, 200, 'the page cannot write the map itself');
+  });
+
+  await t.test('the layout picture: only a real picture, and the one before is kept', async () => {
+    const pdf = await putMap(admin, Buffer.from('%PDF-1.7 not a picture, only a test file for the check'));
+    assert.equal(pdf.status, 400);
+    assert.match(pdf.json.error, /PNG, JPEG or WebP/);
+    assert.equal((await putMap(admin, png(9000, 300))).status, 400, 'too wide');
+    const r = await putMap(admin, png(400, 300, 1));
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([r.json.w, r.json.h, r.json.ver], [400, 300, 1]);
+    assert.equal(doc().map.fileName, 'test layout.png');
+    const pic = await P.request('GET', '/api/rooms/map?camp=gv&v=1', { cookie: viewer });
+    assert.equal(pic.status, 200);
+    assert.equal(pic.headers.get('content-type'), 'image/png');
+    assert.match(pic.headers.get('cache-control'), /immutable/);
+    assert.equal(Buffer.compare(pic.buffer, png(400, 300, 1)), 0);
+
+    await ok('place', editor, { b: 'A', r: 'A-1', box: BOX });
+    const second = await putMap(admin, png(800, 600, 2), 'test layout 2.png');
+    assert.equal(second.status, 200);
+    assert.equal(second.json.ver, 2);
+    const before = await P.container.files.get('rooms', 'map-before');
+    assert.equal(Buffer.compare(before.content, png(400, 300, 1)), 0, 'the picture before is kept');
+    assert.equal(Object.keys(doc().places).length, 1, 'the boxes stay');
+    const snaps = await P.container.documents.repo.listSnapshots('rooms');
+    assert.ok(snaps.some(s => /Before a new layout picture/.test(s.label)), 'a backup was made first');
+  });
+
+  await t.test('drawing rooms: only rooms of this camp, each once, and they can be moved and removed', async () => {
+    await refused(404, 'place', editor, { b: 'A', r: 'NOPE', box: BOX }, /not in Camp Management/);
+    await refused(400, 'place', editor, { b: 'B', r: 'B-1', box: { x: 0.99, y: 0, w: 0.1, h: 0.1 } }, /Draw the box/);
+    await refused(409, 'place', editor, { b: 'A', r: 'A-1', box: BOX }, /already on the map/);
+    const b1 = await ok('place', editor, { b: 'B', r: 'B-1', box: { x: 0.5, y: 0.5, w: 0.04, h: 0.04 } });
+    await ok('place', editor, { id: b1.id, box: { x: 0.6, y: 0.5, w: 0.04, h: 0.04 } });
+    assert.equal(doc().places[b1.id].x, 0.6);
+    assert.equal(doc().places[b1.id].byUser, 'map.editor');
+    await ok('unplace', editor, { id: b1.id });
+    assert.equal(doc().places[b1.id], undefined);
+    await refused(404, 'unplace', editor, { id: b1.id });
+    await ok('place', editor, { b: 'B', r: 'B-1', box: { x: 0.5, y: 0.5, w: 0.04, h: 0.04 } });
+  });
+
+  await t.test('landmarks', async () => {
+    const k = await ok('mark', editor, { name: 'Test Gate', box: { x: 0.08, y: 0.05, w: 0.05, h: 0.03 } });
+    await refused(409, 'mark', editor, { name: 'test  gate', box: BOX }, /already on the map/);
+    await refused(400, 'mark', editor, { name: '<script>', box: BOX }, /cannot contain/);
+    await ok('mark', editor, { id: k.id, name: 'Test Main Gate' });
+    assert.equal(doc().marks[k.id].name, 'Test Main Gate');
+    assert.equal(doc().marks[k.id].x, 0.08, 'renaming keeps the box');
+    const k2 = await ok('mark', editor, { name: 'Test Dining', box: { x: 0.55, y: 0.6, w: 0.05, h: 0.05 } });
+    await ok('unmark', editor, { id: k2.id });
+    await ok('mark', editor, { name: 'Test Dining', box: { x: 0.55, y: 0.6, w: 0.05, h: 0.05 } });
+  });
+
+  await t.test('the search shows numbers and places, never who lives in a room', async () => {
+    const v = await P.request('GET', '/api/rooms/view?camp=gv', { cookie: viewer });
+    assert.equal(v.status, 200);
+    assert.deepEqual(v.json.places.map(p => p.n).sort(), ['A-1', 'B-1']);
+    assert.deepEqual(v.json.marks.map(m => m.name).sort(), ['Test Dining', 'Test Main Gate']);
+    assert.ok(!v.text.includes('Test Resident'), 'no names of residents');
+    const list = await P.request('GET', '/api/rooms/rooms?camp=gv', { cookie: viewer });
+    assert.deepEqual(list.json.rooms.map(x => x.n), ['A-1', 'A-2', 'B-1']);
+    assert.ok(!list.text.includes('Test Resident'));
+  });
+
+  await t.test('the open search: closed until an Admin opens it, and only numbers and places', async () => {
+    assert.equal((await P.request('GET', '/api/find/gv')).status, 404, 'closed at first');
+    assert.equal((await P.request('GET', '/find/gv/')).status, 404);
+    assert.equal((await P.request('GET', '/api/find/gv/map?v=2')).status, 404);
+    await ok('open', admin, { open: true });
+    const f = await P.request('GET', '/api/find/gv');
+    assert.equal(f.status, 200, f.text);
+    assert.deepEqual(Object.keys(f.json).sort(), ['camp', 'map', 'marks', 'places']);
+    assert.deepEqual(Object.keys(f.json.places[0]).sort(), ['b', 'block', 'h', 'id', 'n', 'r', 'w', 'x', 'y']);
+    assert.ok(!/Test Resident|map\.editor|byUser/.test(f.text), 'no residents, no user names');
+    assert.equal((await P.request('GET', '/api/find/gv/map?v=2')).status, 200);
+    assert.equal((await P.request('GET', '/find/gv')).status, 302);
+    const pageR = await P.request('GET', '/find/gv/');
+    assert.equal(pageR.status, 200);
+    assert.match(pageR.text, /Find a room/);
+    assert.equal((await P.request('GET', '/api/find/no-such-camp')).status, 404);
+    assert.equal((await P.request('GET', '/api/find/..%2F..')).status, 404);
+    await ok('open', admin, { open: false });
+    assert.equal((await P.request('GET', '/api/find/gv')).status, 404, 'closed again');
+  });
+
+  await t.test('every step is in the activity log', async () => {
+    const actions = (await P.container.audit.recent(200)).filter(a => String(a.action).startsWith('rooms-')).map(a => a.action);
+    for (const a of ['rooms-map', 'rooms-place', 'rooms-unplace', 'rooms-mark', 'rooms-unmark', 'rooms-open']) assert.ok(actions.includes(a), a);
+  });
+});

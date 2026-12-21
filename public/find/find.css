@@ -1,0 +1,16 @@
+/* The open search page (/find/<camp>/) */
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:#f8fafc;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:#0f172a}
+.fd-top{display:flex;flex-direction:column;gap:10px;padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top));background:#0f766e;color:#fff}
+.fd-brand{display:flex;align-items:baseline;gap:10px}
+.fd-brand b{font-size:19px}
+.fd-brand span{opacity:.85;font-size:14px}
+.fd-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.fd-main{position:relative;flex:1;min-height:0;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.fd-map{position:absolute;inset:10px}
+.fd-card{position:absolute;left:20px;right:20px;bottom:max(20px,env(safe-area-inset-bottom));z-index:5;max-width:520px}
+@media (min-width:800px){
+  .fd-top{flex-direction:row;align-items:center;gap:20px}
+  .fd-top .rs-box{flex:1;max-width:520px}
+  .fd-card{right:auto;width:420px}
+}

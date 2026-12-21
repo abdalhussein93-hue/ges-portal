@@ -1,0 +1,55 @@
+/* Room Finder page (the look of the portal's pages comes from /shared/menu-look.css) */
+html,body{height:100%}
+body{display:flex;flex-direction:column}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+#app[hidden]{display:none}
+.rf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rf-body{flex:1;min-height:0;display:flex;gap:12px;padding:12px}
+.rf-panel{width:360px;flex:none;display:flex;flex-direction:column;gap:10px;overflow:auto;padding-bottom:60px}
+.rf-panel section{display:flex;flex-direction:column;gap:10px}
+.rf-panel section[hidden]{display:none}
+.rf-mapwrap{flex:1;min-width:0;position:relative}
+.rf-map{position:absolute;inset:0;border:1px solid var(--line)}
+body[data-tab="setup"] .rf-panel{width:420px}
+
+.rf-row{display:flex;gap:8px}
+.rf-row select{flex:1.4;min-width:0}
+.rf-row input{flex:1;min-width:0}
+.rf-row select,.rf-row input,.rf-field input,.rf-link input{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+.rf-field{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.rf-list{display:flex;flex-direction:column;gap:4px}
+.rf-item{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 11px;text-align:left;cursor:pointer}
+.rf-item b{font-size:14px}
+.rf-item span{font-size:12px;color:#b45309}
+.rf-item.done span{color:#0f766e}
+.rf-item:hover{background:var(--soft)}
+.rf-item.cur{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.25);background:#eff6ff}
+.rf-h{font-size:14px;color:var(--navy);margin-top:10px}
+.rf-h small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.rf-pick{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 14px}
+.rf-pick.mark{background:#fffbeb;border-color:#fcd34d}
+.rf-pick small{text-transform:uppercase;letter-spacing:.06em;font-size:11px;color:var(--muted);font-weight:700}
+.rf-pick b{display:block;font-size:22px;color:#0f172a}
+.rf-pick p{margin:6px 0 0;color:#1e3a8a;font-size:13px}
+.rf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.rf-progress{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13px;color:var(--muted)}
+.rf-progress b{color:#0f172a;font-size:15px}
+.rf-progress span{flex-basis:100%;height:6px;border-radius:99px;background:linear-gradient(90deg,#0f766e var(--p),#e2e8f0 var(--p))}
+.rf-hand{display:flex;gap:6px;margin-top:8px}
+.rf-warn{color:var(--amber,#b45309);font-weight:600;margin:0}
+.rf-file{position:relative;overflow:hidden;display:inline-block;cursor:pointer}
+.rf-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.rf-file:focus-within{outline:3px solid #60a5fa;outline-offset:2px}
+.rf-link{display:flex;gap:6px;margin-bottom:10px}
+.rf-link input{flex:1;min-width:0;font-size:13px}
+
+/* phones: the map on top, the panel under it */
+@media (max-width:760px){
+  .rf-body{flex-direction:column-reverse;padding:8px;gap:8px}
+  .rf-mapwrap{flex:none;height:58vh;height:58dvh}
+  .rf-panel,body[data-tab="setup"] .rf-panel{width:auto;flex:1;padding-bottom:70px}
+  body[data-tab="find"] .rf-body{flex-direction:column}
+  body[data-tab="find"] .rf-mapwrap{flex:1;height:auto}
+  body[data-tab="find"] .rf-panel{flex:none;overflow:visible;padding-bottom:0}
+  body[data-tab="find"] #card{position:fixed;left:12px;right:12px;bottom:70px;z-index:10}
+}
