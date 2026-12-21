@@ -14,17 +14,17 @@
 
 .rs-card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:14px 14px 14px 16px;box-shadow:0 10px 30px rgba(2,6,23,.16);font-family:"Segoe UI",system-ui,sans-serif}
 .rs-card[hidden]{display:none}
-.rs-card-head{display:flex;align-items:flex-start;gap:12px}
-.rs-card-main{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}
-.rs-card-main small{text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:#94a3b8;font-weight:700}
-.rs-card-main b{font-size:26px;color:#0f172a;line-height:1.15;word-break:break-word}
+.rs-card-head{display:flex;align-items:center;gap:12px}
+.rs-card-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;flex:1;min-width:0}
+.rs-card-main b{font-size:22px;color:#0f172a;line-height:1.2;word-break:break-word}
 .rs-card-main span{font-size:14px;color:#475569}
-.rs-close{border:0;background:#f1f5f9;border-radius:50%;width:36px;height:36px;font-size:22px;line-height:1;cursor:pointer;color:#475569;flex:none}
+.rs-card-main .rs-sum{display:none;font-weight:700;color:#1d4ed8}
+.rs-close{border:0;background:#f1f5f9;border-radius:50%;width:34px;height:34px;font-size:21px;line-height:1;cursor:pointer;color:#475569;flex:none}
 .rs-close:hover{background:#e2e8f0}
-.rs-way{margin-top:12px;padding-top:12px;border-top:1px solid #f1f5f9;display:flex;flex-direction:column;gap:8px}
+.rs-way{margin-top:10px;display:flex;flex-direction:column;gap:7px}
 .rs-from{position:relative;display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:0 12px}
 .rs-from-dot{width:12px;height:12px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.18);flex:none}
-.rs-from-pick{flex:1;min-width:0;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right center/16px;font:600 15px "Segoe UI",system-ui,sans-serif;color:#0f172a;padding:12px 22px 12px 0;-webkit-appearance:none;appearance:none;cursor:pointer}
+.rs-from-pick{flex:1;min-width:0;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right center/16px;font:600 15px "Segoe UI",system-ui,sans-serif;color:#0f172a;padding:10px 22px 10px 0;-webkit-appearance:none;appearance:none;cursor:pointer}
 .rs-from-pick:focus{outline:none}
 .rs-from:focus-within{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
 .rs-walk{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13px;color:#64748b;padding:0 2px}

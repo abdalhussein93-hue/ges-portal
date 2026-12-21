@@ -3,6 +3,7 @@
  * room that is shown, with the way to it. Used by the Room Finder page (/rooms/) and the open search (/find/<camp>/).
  *
  *   var search = GESRoomSearch.create({input, results, card, map, from})   map: a GESMapView, from: a landmark id
+ *     onShow(place | null): a place is shown (or none); onMiss(): a tap beside every box (default: close the card)
  *   search.setData({places: [{id, b, block, r, n, x, y, w, h}], marks: [{id, name, x, y, w, h}],
  *                   paths: [{id, pts}], mPerWidth, map: {w, h}})
  *   search.show(placeId)     search.tapAt(x, y)     search.find(text)     search.setFrom(markId)
@@ -77,8 +78,9 @@
       var choices = marks.filter(function (m) { return m.id !== p.id; });
       var walk = way ? R.walkText(way.length, mPerWidth) : '';
       o.card.innerHTML =
-        '<div class="rs-card-head"><div class="rs-card-main"><small>' + (isRoom ? 'Room' : 'Place') + '</small><b>' + esc(label) + '</b>' +
-        (isRoom ? '<span>' + esc(p.block) + (near && !way ? ' · near ' + esc(near.name) : '') + '</span>' : '') + '</div>' +
+        '<div class="rs-card-head"><div class="rs-card-main"><b>' + esc(label) + '</b>' +
+        '<span>' + (isRoom ? esc(p.block) + (near && !way ? ' · near ' + esc(near.name) : '') : 'Place') + '</span>' +
+        (walk ? '<span class="rs-sum">' + esc(walk.split(' · ')[0]) + '</span>' : '') + '</div>' +
         '<button type="button" class="rs-close" aria-label="Close">×</button></div>' +
         (choices.length ? '<div class="rs-way"><label class="rs-from"><span class="rs-from-dot" aria-hidden="true"></span><span class="rs-sr">I am at</span>' +
           '<select class="rs-from-pick"><option value="">Where are you now?</option>' + choices.map(function (m) {
@@ -100,13 +102,14 @@
       o.map.setRoute(way);
       o.results.hidden = true;
       if (document.activeElement === o.input) o.input.blur();
+      // first the page sets itself out around the card, then the map shows the room in the space left
+      if (o.onShow) o.onShow(p);
       if (way) {
         o.map.focus(p, label, true);
         o.map.frame(way.head.concat(way.main, way.tail, [[p.x, p.y], [p.x + p.w, p.y + p.h]]));
       } else {
         o.map.focus(p, label);
       }
-      if (o.onShow) o.onShow(p);
     }
     function clear() {
       shown = null;
@@ -128,7 +131,8 @@
       places.concat(marks).forEach(function (p) {
         if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h && p.w * p.h < area) { best = p; area = p.w * p.h; }
       });
-      if (best) show(best.id); else if (shown) clear();
+      if (best) show(best.id);
+      else if (shown) { if (o.onMiss) o.onMiss(); else clear(); }
     }
 
     o.input.addEventListener('input', function () {

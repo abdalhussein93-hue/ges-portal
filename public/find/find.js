@@ -11,13 +11,21 @@
   var ask = new URLSearchParams(location.search);
   var map = window.GESMapView.create($('map'), {
     onTap: function (x, y) { search.tapAt(x, y); },
+    // moving the map folds the card to one line, so more of the map is in sight
+    onMove: function () { if (!$('card').hidden) $('card').classList.add('mini'); },
     padBottom: function () { return $('card').hidden ? 0 : $('card').offsetHeight + 20; },
     padTop: function () { var top = document.querySelector('.fd-top'); return top.getBoundingClientRect().bottom; }
   });
   map.setEmptyText('Loading the map…');
   var search = window.GESRoomSearch.create({
     input: $('q'), results: $('results'), card: $('card'), map: map, from: ask.get('from'),
-    onShow: function (p) { document.body.classList.toggle('carded', !!p); }
+    // on a phone a tap beside the room is often by chance: it folds the card, it does not lose the way
+    onMiss: function () { $('card').classList.add('mini'); },
+    onShow: function (p) { $('card').classList.remove('mini'); document.body.classList.toggle('carded', !!p); }
+  });
+  // a tap on the folded card opens it again
+  $('card').addEventListener('click', function (e) {
+    if (this.classList.contains('mini') && !e.target.closest('.rs-close')) this.classList.remove('mini');
   });
 
   fetch('/api/find/' + encodeURIComponent(camp), { credentials: 'omit' }).then(function (r) {

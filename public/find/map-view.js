@@ -13,6 +13,7 @@
  * Every place is in parts of the picture (0 to 1), as in domain/rooms.js.
  * options.padBottom(): the height covered at the bottom (a card over the map), kept clear when showing things.
  * options.padTop(): the same at the top (a search box over the map).
+ * options.onMove(): a finger (or the mouse) starts moving or zooming the map.
  */
 (function () {
   'use strict';
@@ -37,8 +38,13 @@
     img.alt = 'Camp layout';
     img.draggable = false;
     var over = svg('svg', { class: 'mv-over', preserveAspectRatio: 'none' }, layer);
-    var gLines = svg('g', { class: 'mv-lines' }, over), gBoxes = svg('g', {}, over), gRoute = svg('g', { class: 'mv-route' }, over);
+    var gBoxes = svg('g', {}, over);
     var draft = svg('rect', { class: 'mv-draft' }, over);
+    // Walkways and the way to a room are drawn on a layer the size of the screen, not on the picture: moving or
+    // zooming then only moves a few points, and the phone never paints the (very large) picture again.
+    var screen = svg('svg', { class: 'mv-screen', 'aria-hidden': 'true' }, root);
+    var gLines = svg('g', { class: 'mv-lines' }, screen), gRoute = svg('g', { class: 'mv-route' }, screen);
+    var placed = []; // [{el, pts} | {el, at}]: what render() puts on the screen
     var pin = el('div', 'mv-pin', root);
     pin.hidden = true;
     pin.innerHTML = '<span class="mv-pin-label"></span><span class="mv-pin-dot" aria-hidden="true"></span>';
@@ -57,7 +63,7 @@
     function minScale() { return fitScale * 0.7; }
     function render() {
       layer.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
-      root.style.setProperty('--mv-scale', String(s));
+      placeLines();
       if (focused) {
         var px = tx + (focused.x + focused.w / 2) * W * s, py = ty + focused.y * H * s;
         pin.style.transform = 'translate(' + px + 'px,' + py + 'px)';
@@ -68,11 +74,11 @@
     function padTop() { return o.padTop ? Math.max(0, o.padTop() || 0) : 0; }
     /** The part of the map not covered by the search on top and the card below. */
     function uncovered() { var full = size(), t = padTop(); return { top: t, w: full.w, h: Math.max(80, full.h - t - padBottom()) }; }
-    /** Keeps some of the picture in sight. */
+    /** Keeps some of the picture in sight, in the part of the map not covered. */
     function keepInside() {
-      var v = size(), mw = W * s, mh = H * s, m = 60;
+      var v = uncovered(), mw = W * s, mh = H * s, m = 60;
       tx = mw + m < v.w ? (v.w - mw) / 2 : clamp(tx, v.w - mw - m, m);
-      ty = mh + m < v.h ? (v.h - mh) / 2 : clamp(ty, v.h - mh - m, m);
+      ty = mh + m < v.h ? v.top + (v.h - mh) / 2 : clamp(ty, v.top + v.h - mh - m, v.top + m);
     }
     function zoomAt(factor, cx, cy) {
       if (!W) return;
@@ -108,27 +114,55 @@
     }
 
     function clear(g) { while (g.firstChild) g.removeChild(g.firstChild); }
-    function ptsAttr(pts) { return pts.map(function (p) { return (p[0] * W).toFixed(1) + ',' + (p[1] * H).toFixed(1); }).join(' '); }
+    /** Puts the walkways and the way where the picture is now on the screen. */
+    function placeLines() {
+      var k = W * s, m = H * s;
+      for (var i = 0; i < placed.length; i++) {
+        var it = placed[i];
+        if (it.pts) {
+          var out = '';
+          for (var j = 0; j < it.pts.length; j++) out += (j ? ' ' : '') + (tx + it.pts[j][0] * k).toFixed(1) + ',' + (ty + it.pts[j][1] * m).toFixed(1);
+          it.el.setAttribute('points', out);
+        } else {
+          it.el.setAttribute('cx', (tx + it.at[0] * k).toFixed(1));
+          it.el.setAttribute('cy', (ty + it.at[1] * m).toFixed(1));
+        }
+      }
+    }
+    function line(pts, cls, parent) { placed.push({ el: svg('polyline', { class: cls || '' }, parent), pts: pts }); }
     function drawLines() {
       clear(gLines);
+      placed = placed.filter(function (it) { return gRoute.contains(it.el); });
       lines.forEach(function (l) {
         if (!l.pts || !l.pts.length) return;
         var g = svg('g', { class: 'mv-line ' + (l.kind || 'path'), 'data-id': l.id || '' }, gLines);
-        svg('polyline', { points: ptsAttr(l.pts) }, g);
-        if (/draft|picked/.test(l.kind || '')) l.pts.forEach(function (p) { svg('circle', { cx: p[0] * W, cy: p[1] * H, r: 5, class: 'mv-dot' }, g); });
+        line(l.pts, '', g);
+        if (/draft|picked/.test(l.kind || '')) l.pts.forEach(function (p) { placed.push({ el: svg('circle', { r: 5 }, g), at: p }); });
       });
+      placeLines();
     }
     function drawRoute() {
       clear(gRoute);
-      if (!routeNow) return;
-      [['head', 'mv-leg'], ['tail', 'mv-leg'], ['main', routeNow.direct ? 'mv-leg' : 'mv-way']].forEach(function (k) {
-        var pts = routeNow[k[0]];
-        if (!pts || pts.length < 2) return;
-        if (k[1] === 'mv-way') svg('polyline', { points: ptsAttr(pts), class: 'mv-way-casing' }, gRoute);
-        svg('polyline', { points: ptsAttr(pts), class: k[1] }, gRoute);
-        if (k[1] === 'mv-way') svg('polyline', { points: ptsAttr(pts), class: 'mv-flow' }, gRoute);
-      });
+      placed = placed.filter(function (it) { return gLines.contains(it.el); });
+      if (routeNow) {
+        [['head', 'mv-leg'], ['tail', 'mv-leg'], ['main', routeNow.direct ? 'mv-leg' : 'mv-way']].forEach(function (k) {
+          var pts = routeNow[k[0]];
+          if (!pts || pts.length < 2) return;
+          if (k[1] === 'mv-way') line(pts, 'mv-way-casing', gRoute);
+          line(pts, k[1], gRoute);
+          if (k[1] === 'mv-way') line(pts, 'mv-flow', gRoute);
+        });
+      }
+      placeLines();
     }
+    /** The way and the room blink for a short while; they stop at once when the map is touched. */
+    var flashTimer = 0;
+    function flash() {
+      clearTimeout(flashTimer);
+      root.classList.add('mv-flashing');
+      flashTimer = setTimeout(stopFlash, 3200);
+    }
+    function stopFlash() { clearTimeout(flashTimer); root.classList.remove('mv-flashing'); }
     function drawBoxes() {
       clear(gBoxes);
       boxes.forEach(function (b) {
@@ -156,9 +190,10 @@
     root.addEventListener('pointerdown', function (e) {
       if (!W || e.target.closest('.mv-tools') || (e.pointerType === 'mouse' && e.button !== 0)) return;
       cancelAnimationFrame(anim);
+      stopFlash();
       root.setPointerCapture(e.pointerId);
       pointers[e.pointerId] = local(e);
-      if (count() === 2) { hideDraft(); var p = pinchInfo(); gesture = { kind: 'pinch', d: p.d, x: p.x, y: p.y }; return; }
+      if (count() === 2) { hideDraft(); var p = pinchInfo(); gesture = { kind: 'pinch', d: p.d, x: p.x, y: p.y }; if (o.onMove) o.onMove(); return; }
       if (count() > 2) return;
       var at = pointers[e.pointerId];
       gesture = { kind: mode === 'draw' ? 'draw' : 'pan', x: at.x, y: at.y, sx: at.x, sy: at.y, t: performance.now(), moved: false, start: toPicture(at) };
@@ -173,7 +208,10 @@
         gesture.d = p.d; gesture.x = p.x; gesture.y = p.y;
         return;
       }
-      if (Math.hypot(at.x - gesture.sx, at.y - gesture.sy) > TAP_PX) gesture.moved = true;
+      if (!gesture.moved && Math.hypot(at.x - gesture.sx, at.y - gesture.sy) > TAP_PX) {
+        gesture.moved = true;
+        if (gesture.kind === 'pan' && o.onMove) o.onMove();
+      }
       if (gesture.kind === 'pan') {
         tx += at.x - gesture.x; ty += at.y - gesture.y; gesture.x = at.x; gesture.y = at.y;
         keepInside(); render();
@@ -208,6 +246,8 @@
         if (p.x >= 0 && p.y >= 0 && p.x <= 1 && p.y <= 1) o.onTap(p.x, p.y);
       }
     }
+    // older browsers without overflow: clip: never let the box itself scroll (the map is moved by tx, ty only)
+    root.addEventListener('scroll', function () { if (root.scrollLeft || root.scrollTop) { root.scrollLeft = 0; root.scrollTop = 0; } });
     root.addEventListener('pointerup', end);
     root.addEventListener('pointercancel', end);
     root.addEventListener('wheel', function (e) {
@@ -237,8 +277,8 @@
 
     return {
       setPicture: function (url, w, h) {
-        if (!url) { W = H = 0; img.removeAttribute('src'); layer.hidden = true; empty.hidden = false; return; }
-        W = w; H = h; layer.hidden = false; empty.hidden = true;
+        if (!url) { W = H = 0; img.removeAttribute('src'); layer.hidden = true; screen.style.display = 'none'; empty.hidden = false; return; }
+        W = w; H = h; layer.hidden = false; screen.style.display = ''; empty.hidden = true;
         layer.style.width = w + 'px'; layer.style.height = h + 'px';
         over.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
         over.setAttribute('width', w); over.setAttribute('height', h);
@@ -251,7 +291,7 @@
       setEmptyText: function (t) { empty.textContent = t; },
       setBoxes: function (list) { boxes = list || []; if (W) drawBoxes(); },
       setLines: function (list) { lines = list || []; if (W) drawLines(); },
-      setRoute: function (r) { routeNow = r || null; if (W) drawRoute(); },
+      setRoute: function (r) { routeNow = r || null; if (W) drawRoute(); if (routeNow) flash(); },
       setHere: function (pt, label) {
         hereAt = pt || null;
         here.hidden = !hereAt;
@@ -266,6 +306,7 @@
         drawBoxes();
         pin.hidden = false;
         pin.querySelector('.mv-pin-label').textContent = label || '';
+        flash();
         if (keepView) { render(); return; }
         var v = uncovered(), bw = Math.max(box.w * W, 1), bh = Math.max(box.h * H, 1);
         var ns = clamp(Math.min(v.w / (bw * 6), v.h / (bh * 6)), fitScale, MAX_SCALE);
@@ -283,7 +324,7 @@
         var ns = clamp(Math.min(room.w / bw, room.h / bh), fitScale, MAX_SCALE);
         flyTo(ns, (x0 + x1) / 2 + (M.right - M.left) / 2 / (W * ns), (y0 + y1) / 2 - (M.top - M.bottom) / 2 / (H * ns));
       },
-      clearFocus: function () { focused = null; pin.hidden = true; drawBoxes(); },
+      clearFocus: function () { focused = null; pin.hidden = true; stopFlash(); drawBoxes(); },
       fit: fit,
       hasPicture: function () { return !!W; }
     };
