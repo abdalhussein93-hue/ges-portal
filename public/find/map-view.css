@@ -4,23 +4,9 @@
 .mv{position:relative;overflow:hidden;overflow:clip;background:#eef2f6;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;border-radius:12px}
 .mv:active{cursor:grabbing}
 .mv.drawing{cursor:crosshair}
-.mv-layer{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
-.mv-img{display:block;width:100%;height:100%;pointer-events:none;background:#fff}
-.mv.loading .mv-img{opacity:.35}
-.mv-tiles{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-.mv-tile{position:absolute;display:block;max-width:none;pointer-events:none;user-select:none;-webkit-user-select:none}
-.mv-over{position:absolute;left:0;top:0;overflow:visible}
-.mv-box rect{fill:rgba(15,118,110,.10);stroke:#0f766e;stroke-width:1.5;vector-effect:non-scaling-stroke}
-.mv-box.mark rect{fill:rgba(180,83,9,.12);stroke:#b45309;stroke-dasharray:4 3}
-.mv-box.on rect{fill:rgba(220,38,38,.28);stroke:#dc2626;stroke-width:3.5}
-.mv-box.picked rect{fill:rgba(37,99,235,.25);stroke:#2563eb;stroke-width:3}
-.mv-box text{fill:#0f3f3a;font-family:"Segoe UI",system-ui,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
-.mv-box.mark text{fill:#7c2d12}
-/* a QR spot: a purple point (drawing pages only) */
-.mv-box.spot rect{fill:#7c3aed;stroke:#7c3aed;stroke-width:7;stroke-linejoin:round}
-.mv-box.spot.picked rect{fill:#2563eb;stroke:#2563eb}
-.mv-box.spot text{fill:#5b21b6}
-.mv-draft{fill:rgba(37,99,235,.18);stroke:#2563eb;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+/* the picture and the boxes: a canvas the size of the map, painted by map-view.js (colours of the boxes are there) */
+.mv-canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none}
+.mv-canvas[hidden]{display:none}
 .mv-pin{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
 .mv-pin-label{position:absolute;left:0;bottom:16px;transform:translateX(-50%);background:#b91c1c;color:#fff;font:700 14px/1.2 "Segoe UI",system-ui,sans-serif;padding:6px 10px;border-radius:9px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .mv-pin-label:empty{display:none}
@@ -45,7 +31,6 @@
 .mv-leg{stroke:#2563eb;stroke-width:4;stroke-dasharray:1 9;opacity:.9}
 /* things move only for a short while after a room is shown, and stop when the map is touched */
 .mv-flashing .mv-flow{animation:mv-march 1s linear infinite}
-.mv-flashing .mv-box.on rect{animation:mv-blink 1.1s ease-in-out 3}
 .mv-flashing .mv-here-dot{animation:mv-pulse 1.6s ease-out 2}
 .mv-here{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
 .mv-here-dot{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 0 0 6px rgba(22,163,74,.25),0 2px 6px rgba(0,0,0,.3)}
@@ -53,5 +38,4 @@
 .mv-here-label:empty{display:none}
 @keyframes mv-march{to{stroke-dashoffset:-24}}
 @keyframes mv-pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45),0 2px 6px rgba(0,0,0,.3)}100%{box-shadow:0 0 0 14px rgba(22,163,74,0),0 2px 6px rgba(0,0,0,.3)}}
-@keyframes mv-blink{50%{fill:rgba(220,38,38,.05)}}
-@media (prefers-reduced-motion: reduce){.mv-flashing .mv-box.on rect,.mv-flashing .mv-flow,.mv-flashing .mv-here-dot{animation:none}}
+@media (prefers-reduced-motion: reduce){.mv-flashing .mv-flow,.mv-flashing .mv-here-dot{animation:none}}
